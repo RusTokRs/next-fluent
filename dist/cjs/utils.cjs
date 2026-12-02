@@ -61,6 +61,7 @@ function canonicalizeLocale(locale) {
   return resolved;
 }
 function computeCanonicalLocale(locale) {
+  if (new TextEncoder().encode(locale).byteLength > MAX_LOCALE_TAG_LENGTH) return void 0;
   let raw = locale.trim();
   if (!raw) return void 0;
   if (raw.length >= 2 && raw.startsWith('"') && raw.endsWith('"')) {
@@ -70,7 +71,8 @@ function computeCanonicalLocale(locale) {
   const normalized = raw.replaceAll("_", "-");
   try {
     const canonical = Intl.getCanonicalLocales(normalized);
-    return canonical[0];
+    const value = canonical[0];
+    return value && value.length <= MAX_LOCALE_TAG_LENGTH ? value : void 0;
   } catch {
     return void 0;
   }
@@ -78,10 +80,63 @@ function computeCanonicalLocale(locale) {
 function normalizeLocaleTag(value) {
   return canonicalizeLocale(value);
 }
+const REGIONAL_PARENT_GROUPS = [
+  ["en-001", "en-150 en-AG en-AI en-AU en-BB en-BM en-BS en-BW en-BZ en-CC en-CK en-CM en-CX en-CY en-DG en-DM en-ER en-FJ en-FK en-FM en-GB en-GD en-GG en-GH en-GI en-GM en-GS en-GY en-HK en-ID en-IE en-IL en-IM en-IN en-IO en-JE en-JM en-KE en-KI en-KN en-KY en-LC en-LR en-LS en-MG en-MO en-MS en-MT en-MU en-MV en-MW en-MY en-NA en-NF en-NG en-NR en-NU en-NZ en-PG en-PK en-PN en-PW en-RW en-SB en-SC en-SD en-SG en-SH en-SL en-SS en-SX en-SZ en-TC en-TK en-TO en-TT en-TV en-TZ en-UG en-VC en-VG en-VU en-WS en-ZA en-ZM en-ZW"],
+  ["en-150", "en-AT en-BE en-CH en-CZ en-DE en-DK en-EE en-ES en-FI en-FR en-GE en-HU en-IT en-LT en-LV en-NL en-NO en-PL en-PT en-RO en-SE en-SI en-SK en-UA"],
+  ["es-419", "es-AR es-BO es-BR es-BZ es-CL es-CO es-CR es-CU es-DO es-EC es-GT es-HN es-JP es-MX es-NI es-PA es-PE es-PR es-PY es-SV es-US es-UY es-VE"],
+  ["pt-PT", "pt-AO pt-CH pt-CV pt-FR pt-GQ pt-GW pt-LU pt-MO pt-MZ pt-ST pt-TL"],
+  ["zh-Hant-HK", "zh-Hant-MO"]
+];
+
+function regionalParent(tag) {
+  for (const [parent, children] of REGIONAL_PARENT_GROUPS) {
+    if (` ${children} `.includes(` ${tag} `)) return parent;
+  }
+  return void 0;
+}
+
+function likelyRegionalScript(language, region) {
+  const maximized = new Intl.Locale(`${language}-${region}`).maximize();
+  return maximized.language === language && maximized.region === region ? maximized.script : void 0;
+}
+
+function inferredRegionalScript(language, region) {
+  const regional = likelyRegionalScript(language, region);
+  return regional !== new Intl.Locale(language).maximize().script ? regional : void 0;
+}
+
+function pushRegionalParents(language, script, region, push) {
+  const seen = /* @__PURE__ */ new Set();
+  let currentRegion = region;
+  let currentScript = script;
+  while (true) {
+    const ordinaryScript = likelyRegionalScript(language, currentRegion);
+    const effectiveScript = currentScript ?? ordinaryScript;
+    const bare = `${language}-${currentRegion}`;
+    const full = effectiveScript ? `${language}-${effectiveScript}-${currentRegion}` : bare;
+    if (seen.has(full)) return;
+    seen.add(full);
+    const parent = regionalParent(full) ?? (currentScript === void 0 || currentScript === ordinaryScript ? regionalParent(bare) : void 0);
+    if (!parent) return;
+    const locale = new Intl.Locale(parent);
+    if (locale.language !== language || !locale.region || locale.region === currentRegion) return;
+    const parentScript = locale.script ?? likelyRegionalScript(language, locale.region);
+    if (effectiveScript && parentScript !== effectiveScript) return;
+    // Match Rust's compact inferred-script branch for scriptless parents.
+    if (!locale.script) {
+      const inferred = inferredRegionalScript(language, locale.region);
+      if (inferred) push(`${language}-${inferred}-${locale.region}`);
+    }
+    push(parent);
+    currentRegion = locale.region;
+    currentScript = locale.script;
+  }
+}
+
 function localeLookupCandidates(canonical) {
   const candidates = [];
   const pushCandidate = (candidate) => {
-    if (candidate && !candidates.some((item) => item.toLowerCase() === candidate.toLowerCase())) {
+    if (candidate && candidate.length <= MAX_LOCALE_TAG_LENGTH && !candidates.some((item) => item.toLowerCase() === candidate.toLowerCase())) {
       candidates.push(candidate);
     }
   };
@@ -92,7 +147,10 @@ function localeLookupCandidates(canonical) {
     const core = [locale.language, locale.script, locale.region].filter((part) => Boolean(part)).join("-");
     pushCandidate(core);
     if (locale.region) {
-      pushCandidate([locale.language, locale.script].filter(Boolean).join("-"));
+      const inferred = locale.script ? void 0 : inferredRegionalScript(locale.language, locale.region);
+      if (inferred) pushCandidate(`${locale.language}-${inferred}-${locale.region}`);
+      pushRegionalParents(locale.language, locale.script, locale.region, pushCandidate);
+      pushCandidate([locale.language, locale.script ?? inferred].filter(Boolean).join("-"));
     }
     if (locale.script || locale.region) {
       pushCandidate(locale.language);

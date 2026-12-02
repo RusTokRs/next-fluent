@@ -218,3 +218,14 @@ test('both shared and resolving parsers reject malformed ranges without promotin
   assert.deepEqual(acceptedLanguageRanges(Array(65).fill('en').join(',')), []);
   assert.deepEqual(acceptedLanguageRanges(Array(64).fill('en').join(',')), ['en']);
 });
+
+test('raw UTF-8 byte and canonical alias expansion bounds apply to all locale lookups', () => {
+  const padded = '\u00a0'.repeat(31) + 'en-US';
+  assert.ok(padded.length <= 64);
+  assert.equal(normalizeLocaleTag(padded), undefined);
+  const alias = 'sh-abcde-fghij-klmno-pqrst-uvwxy-zabcd-efghi-jklmn-opqrs-tuvwx';
+  assert.ok(alias.length <= 64 && alias.length + 5 > 64);
+  assert.equal(normalizeLocaleTag('sh'), 'sr-Latn');
+  assert.equal(normalizeLocaleTag(alias), undefined);
+  assert.equal(resolveAcceptLanguage(alias + ',en;q=0.5', ['en']), 'en');
+});

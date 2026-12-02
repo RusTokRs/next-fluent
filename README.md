@@ -251,6 +251,8 @@ export const config = {
 
 #### Telling the server which locales exist
 
+Catalog fallback uses structural parents, a CLDR likely-script branch when a region changes a language's usual script (for example `zh-TW → zh-Hant-TW → zh-Hant → zh`), and the same-language regional parent table from CLDR 48.2 (for example `es-MX → es-419 → es`, `en-GB → en-001 → en`). Regional inheritance never introduces another language or an explicitly conflicting script. Exact configured extension-bearing identities remain supported for compatibility. Locale tags are bounded to 64 UTF-8 bytes before parsing and to 64 bytes after canonicalization.
+
 For custom host negotiation, import `parseAcceptLanguage` or `acceptedLanguageRanges` from `next-fluent/utils`. Both bound the raw header to 4096 UTF-8 bytes and 64 comma-separated ranges, skip malformed ranges, and use exact integer thousandths. The former retains wildcard and q=0 preferences; the latter returns distinct positive, non-wildcard canonical locales. `resolveAcceptLanguage` uses the same syntax boundary, with its existing supported-locale and wildcard policy.
 
 `getLocale()` prefers, in order: the locale forwarded by the middleware, the locale cookie, `Accept-Language`, and finally `defaultLocale`. The last two need a list of locales to choose *from* — without one the browser's preference is never consulted and every request falls back to the default. Declare the list once, in a module only the server imports:

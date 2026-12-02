@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Locale lookup now uses region-disambiguated likely-script branches and same-language CLDR 48.2 regional parents before generic catalogs. Raw and canonical locale identity bounds also reject UTF-8 padding and oversized alias expansion.
+
 - Shared `parseAcceptLanguage` and `acceptedLanguageRanges` utilities for custom host negotiation. The parser retains wildcards and zero-quality entries, uses exact thousandths, and rejects malformed HTTP bytes, parameter names and repeated q parameters. All Accept-Language entry points enforce 4096-byte/64-range bounds before parsing.
 
 ### Removed

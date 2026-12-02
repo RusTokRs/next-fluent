@@ -43,3 +43,40 @@ test('Accept-Language negotiation uses the same structured locale matching', () 
     'zh-Hant'
   );
 });
+
+test('region-disambiguated script branches precede the generic language', () => {
+  for (const [requested, regional, script, generic] of [
+    ['zh-TW', 'zh-Hant-TW', 'zh-Hant', 'zh'],
+    ['sr-ME', 'sr-Latn-ME', 'sr-Latn', 'sr'],
+    ['az-IR', 'az-Arab-IR', 'az-Arab', 'az'],
+  ]) {
+    assert.equal(matchSupportedLocale(requested, [generic, script, regional]), regional);
+    assert.equal(matchSupportedLocale(requested, [generic, script]), script);
+    assert.equal(resolveAcceptLanguage(requested + ';q=0.8,en;q=0.5', [generic, script, 'en']), script);
+  }
+  assert.equal(matchSupportedLocale('en', ['en-US', 'en-Latn']), undefined);
+  assert.equal(matchSupportedLocale('und-TW', ['zh-Hant', 'zh']), undefined);
+});
+
+test('CLDR same-language regional parents precede generic catalogs', () => {
+  for (const [requested, parent, generic] of [
+    ['es-MX', 'es-419', 'es'],
+    ['en-GB', 'en-001', 'en'],
+    ['pt-AO', 'pt-PT', 'pt'],
+    ['zh-Hant-MO', 'zh-Hant-HK', 'zh-Hant'],
+    ['zh-MO', 'zh-Hant-HK', 'zh-Hant'],
+  ]) {
+    assert.equal(matchSupportedLocale(requested, [generic, parent]), parent);
+  }
+  assert.equal(matchSupportedLocale('en-AT', ['en', 'en-001', 'en-150']), 'en-150');
+  assert.equal(matchSupportedLocale('en-AT', ['en', 'en-001']), 'en-001');
+  assert.equal(matchSupportedLocale('en-Cyrl-GB', ['en-001', 'en-Cyrl', 'en']), 'en-Cyrl');
+  assert.equal(matchSupportedLocale('hi-Latn-IN', ['en-IN', 'en', 'hi']), 'hi');
+});
+
+test('fallback retains variant and extension compatibility', () => {
+  const requested = 'zh-TW-u-ca-chinese';
+  assert.equal(matchSupportedLocale(requested, ['zh-Hant', 'zh']), 'zh-Hant');
+  assert.equal(matchSupportedLocale(requested, [requested, 'zh-Hant']), requested);
+  assert.equal(matchSupportedLocale('en-GB-oxendict', ['en-GB', 'en-001', 'en']), 'en-GB');
+});
