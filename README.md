@@ -251,6 +251,8 @@ export const config = {
 
 #### Telling the server which locales exist
 
+For custom host negotiation, import `parseAcceptLanguage` or `acceptedLanguageRanges` from `next-fluent/utils`. Both bound the raw header to 4096 UTF-8 bytes and 64 comma-separated ranges, skip malformed ranges, and use exact integer thousandths. The former retains wildcard and q=0 preferences; the latter returns distinct positive, non-wildcard canonical locales. `resolveAcceptLanguage` uses the same syntax boundary, with its existing supported-locale and wildcard policy.
+
 `getLocale()` prefers, in order: the locale forwarded by the middleware, the locale cookie, `Accept-Language`, and finally `defaultLocale`. The last two need a list of locales to choose *from* — without one the browser's preference is never consulted and every request falls back to the default. Declare the list once, in a module only the server imports:
 
 ```typescript

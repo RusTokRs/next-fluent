@@ -1,4 +1,6 @@
 const MAX_LOCALE_TAG_LENGTH = 64;
+const MAX_ACCEPT_LANGUAGE_LEN = 4096;
+const MAX_ACCEPT_LANGUAGE_RANGES = 64;
 const HTTP_QVALUE = /^(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/;
 function localeDiagnosticValue(locale) {
   if (typeof locale !== "string") {
@@ -76,60 +78,87 @@ function matchSupportedLocale(value, locales) {
   }
   return void 0;
 }
+function boundedLanguageRanges(header) {
+  if (typeof header !== "string" || !header || header.length > MAX_ACCEPT_LANGUAGE_LEN || new TextEncoder().encode(header).byteLength > MAX_ACCEPT_LANGUAGE_LEN) return [];
+  const ranges = header.split(",");
+  return ranges.length <= MAX_ACCEPT_LANGUAGE_RANGES ? ranges : [];
+}
+function parseQuality(value) {
+  if (!HTTP_QVALUE.test(value)) return null;
+  const [whole, fraction = ""] = value.split(".");
+  return whole === "1" ? 1e3 : Number.parseInt(fraction.padEnd(3, "0"), 10);
+}
 function parseAcceptLanguageEntry(entry) {
-  const trimmed = entry.trim();
-  if (!trimmed) return void 0;
-  const firstSeparator = trimmed.indexOf(";");
-  const tag = (firstSeparator === -1 ? trimmed : trimmed.slice(0, firstSeparator)).trim();
-  if (!tag) return void 0;
-  let quality = 1;
-  let paramStart = firstSeparator === -1 ? trimmed.length : firstSeparator + 1;
-  while (paramStart < trimmed.length) {
-    const nextSeparator = trimmed.indexOf(";", paramStart);
-    const paramEnd = nextSeparator === -1 ? trimmed.length : nextSeparator;
-    const param = trimmed.slice(paramStart, paramEnd).trim();
-    const qParam = param.match(/^q\s*=\s*(.*)$/i);
-    if (qParam) {
-      const rawQuality = qParam[1].trim();
-      if (!HTTP_QVALUE.test(rawQuality)) return void 0;
-      quality = Number(rawQuality);
-      break;
-    }
-    if (nextSeparator === -1) break;
-    paramStart = nextSeparator + 1;
+  for (let index = 0; index < entry.length; index++) {
+    const unit = entry.charCodeAt(index);
+    if (unit > 126 || unit < 32 && unit !== 9) return null;
   }
-  return { tag, quality };
+  const segments = entry.split(";");
+  const tag = segments[0].trim();
+  if (!tag || tag.length > MAX_LOCALE_TAG_LENGTH) return null;
+  let range = null;
+  if (tag !== "*") {
+    if (!/^[A-Za-z0-9_-]+$/.test(tag)) return null;
+    const canonical = canonicalizeLocale(tag);
+    if (!canonical || canonical.length > MAX_LOCALE_TAG_LENGTH) return null;
+    range = canonical;
+  }
+  let qualityThousandths = 1e3;
+  let qualitySeen = false;
+  for (const parameter of segments.slice(1)) {
+    const trimmed = parameter.trim();
+    const eq = trimmed.indexOf("=");
+    const name = (eq < 0 ? trimmed : trimmed.slice(0, eq)).trim();
+    if (!VALID_HEADER_NAME.test(name)) return null;
+    if (name.toLowerCase() !== "q") continue;
+    if (eq < 0 || qualitySeen) return null;
+    qualitySeen = true;
+    const parsed = parseQuality(trimmed.slice(eq + 1).trim());
+    if (parsed === null) return null;
+    qualityThousandths = parsed;
+  }
+  return { range, qualityThousandths };
+}
+function parseAcceptLanguage(header) {
+  const preferences = [];
+  for (const raw of boundedLanguageRanges(header)) {
+    const preference = parseAcceptLanguageEntry(raw);
+    if (preference !== null) preferences.push(preference);
+  }
+  return preferences.sort((left, right) => right.qualityThousandths - left.qualityThousandths);
+}
+function acceptedLanguageRanges(header) {
+  const ranges = [];
+  for (const preference of parseAcceptLanguage(header)) {
+    if (preference.qualityThousandths === 0 || preference.range === null) continue;
+    if (!ranges.includes(preference.range)) ranges.push(preference.range);
+  }
+  return ranges;
 }
 function resolveAcceptLanguage(header, locales, preferred) {
-  if (!header) return void 0;
   let bestLocale;
   let bestQuality = Number.NEGATIVE_INFINITY;
   let bestIsWildcard = false;
-  let entryStart = 0;
   let refused;
-  while (entryStart <= header.length) {
-    const separator = header.indexOf(",", entryStart);
-    const entryEnd = separator === -1 ? header.length : separator;
-    const candidate = parseAcceptLanguageEntry(header.slice(entryStart, entryEnd));
-    if (candidate && candidate.quality === 0) {
-      const matched = matchSupportedLocale(candidate.tag, locales);
+  for (const raw of boundedLanguageRanges(header)) {
+    const candidate = parseAcceptLanguageEntry(raw);
+    if (candidate && candidate.qualityThousandths === 0) {
+      const matched = matchSupportedLocale(candidate.range, locales);
       if (matched) (refused ??= /* @__PURE__ */ new Set()).add(matched);
-    } else if (candidate && candidate.quality > bestQuality) {
-      if (candidate.tag === "*") {
+    } else if (candidate && candidate.qualityThousandths > bestQuality) {
+      if (candidate.range === null) {
         bestIsWildcard = true;
-        bestQuality = candidate.quality;
+        bestQuality = candidate.qualityThousandths;
         bestLocale = void 0;
       } else {
-        const matched = matchSupportedLocale(candidate.tag, locales);
+        const matched = matchSupportedLocale(candidate.range, locales);
         if (matched) {
           bestIsWildcard = false;
           bestLocale = matched;
-          bestQuality = candidate.quality;
+          bestQuality = candidate.qualityThousandths;
         }
       }
     }
-    if (separator === -1) break;
-    entryStart = separator + 1;
   }
   if (bestIsWildcard) return wildcardMatch(preferred, locales, refused);
   return bestLocale;
@@ -282,6 +311,9 @@ function buildKeyCandidates(namespace, key, options) {
   return candidates;
 }
 export {
+  MAX_ACCEPT_LANGUAGE_LEN,
+  MAX_ACCEPT_LANGUAGE_RANGES,
+  acceptedLanguageRanges,
   buildKeyCandidates,
   canonicalizeLocale,
   getLocaleDirection,
@@ -289,6 +321,7 @@ export {
   localeLookupCandidates,
   matchSupportedLocale,
   normalizeLocaleTag,
+  parseAcceptLanguage,
   resolveAcceptLanguage,
   validateI18nConfig,
   validateLocalePrefix,

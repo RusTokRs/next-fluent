@@ -1,6 +1,8 @@
 import type { LocalePrefixConfig } from './types';
 
 const MAX_LOCALE_TAG_LENGTH = 64;
+export const MAX_ACCEPT_LANGUAGE_LEN = 4096;
+export const MAX_ACCEPT_LANGUAGE_RANGES = 64;
 const HTTP_QVALUE = /^(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/;
 
 function localeDiagnosticValue(locale: unknown): string {
@@ -121,36 +123,71 @@ export function matchSupportedLocale(
   return undefined;
 }
 
-function parseAcceptLanguageEntry(entry: string): { tag: string; quality: number } | undefined {
-  const trimmed = entry.trim();
-  if (!trimmed) return undefined;
+export interface AcceptLanguagePreference {
+  /** Canonical complete locale, or null for the wildcard. */
+  readonly range: string | null;
+  /** Quality as exact integer thousandths. */
+  readonly qualityThousandths: number;
+}
 
-  const firstSeparator = trimmed.indexOf(';');
-  const tag = (firstSeparator === -1 ? trimmed : trimmed.slice(0, firstSeparator)).trim();
-  if (!tag) return undefined;
-
-  let quality = 1.0;
-  let paramStart = firstSeparator === -1 ? trimmed.length : firstSeparator + 1;
-
-  while (paramStart < trimmed.length) {
-    const nextSeparator = trimmed.indexOf(';', paramStart);
-    const paramEnd = nextSeparator === -1 ? trimmed.length : nextSeparator;
-    const param = trimmed.slice(paramStart, paramEnd).trim();
-    const qParam = param.match(/^q\s*=\s*(.*)$/i);
-    if (qParam) {
-      const rawQuality = qParam[1].trim();
-      if (!HTTP_QVALUE.test(rawQuality)) return undefined;
-      quality = Number(rawQuality);
-      break;
-    }
-
-    if (nextSeparator === -1) break;
-    paramStart = nextSeparator + 1;
+function boundedLanguageRanges(header: string | null | undefined): string[] {
+  if (typeof header !== 'string' || !header || header.length > MAX_ACCEPT_LANGUAGE_LEN || new TextEncoder().encode(header).byteLength > MAX_ACCEPT_LANGUAGE_LEN) return [];
+  const ranges = header.split(',');
+  return ranges.length <= MAX_ACCEPT_LANGUAGE_RANGES ? ranges : [];
+}
+function parseQuality(value: string): number | null {
+  if (!HTTP_QVALUE.test(value)) return null;
+  const [whole, fraction = ''] = value.split('.');
+  return whole === '1' ? 1000 : Number.parseInt(fraction.padEnd(3, '0'), 10);
+}
+function parseAcceptLanguageEntry(entry: string): AcceptLanguagePreference | null {
+  for (let index = 0; index < entry.length; index++) {
+    const unit = entry.charCodeAt(index);
+    if (unit > 0x7e || (unit < 0x20 && unit !== 0x09)) return null;
   }
-
-  // `q=0` is reported rather than dropped: RFC 9110 §12.5.4 makes it an explicit
-  // "not acceptable", which the wildcard branch has to respect.
-  return { tag, quality };
+  const segments = entry.split(';');
+  const tag = segments[0].trim();
+  if (!tag || tag.length > MAX_LOCALE_TAG_LENGTH) return null;
+  let range: string | null = null;
+  if (tag !== '*') {
+    if (!/^[A-Za-z0-9_-]+$/.test(tag)) return null;
+    const canonical = canonicalizeLocale(tag);
+    if (!canonical || canonical.length > MAX_LOCALE_TAG_LENGTH) return null;
+    range = canonical;
+  }
+  let qualityThousandths = 1000;
+  let qualitySeen = false;
+  for (const parameter of segments.slice(1)) {
+    const trimmed = parameter.trim();
+    const eq = trimmed.indexOf('=');
+    const name = (eq < 0 ? trimmed : trimmed.slice(0, eq)).trim();
+    if (!VALID_HEADER_NAME.test(name)) return null;
+    if (name.toLowerCase() !== 'q') continue;
+    if (eq < 0 || qualitySeen) return null;
+    qualitySeen = true;
+    const parsed = parseQuality(trimmed.slice(eq + 1).trim());
+    if (parsed === null) return null;
+    qualityThousandths = parsed;
+  }
+  return { range, qualityThousandths };
+}
+/** Parses bounded preferences in descending quality, preserving source order for ties. */
+export function parseAcceptLanguage(header: string | null | undefined): AcceptLanguagePreference[] {
+  const preferences: AcceptLanguagePreference[] = [];
+  for (const raw of boundedLanguageRanges(header)) {
+    const preference = parseAcceptLanguageEntry(raw);
+    if (preference !== null) preferences.push(preference);
+  }
+  return preferences.sort((left, right) => right.qualityThousandths - left.qualityThousandths);
+}
+/** Returns distinct positive, non-wildcard canonical locales in quality order. */
+export function acceptedLanguageRanges(header: string | null | undefined): string[] {
+  const ranges: string[] = [];
+  for (const preference of parseAcceptLanguage(header)) {
+    if (preference.qualityThousandths === 0 || preference.range === null) continue;
+    if (!ranges.includes(preference.range)) ranges.push(preference.range);
+  }
+  return ranges;
 }
 
 export function resolveAcceptLanguage(
@@ -158,49 +195,40 @@ export function resolveAcceptLanguage(
   locales: readonly string[],
   preferred?: string
 ): string | undefined {
-  if (!header) return undefined;
-
-  // Parse candidates one at a time instead of materializing and sorting the
-  // entire request-controlled header. Tracking only the best supported match
-  // preserves descending-q and stable first-seen semantics with bounded
-  // auxiliary memory regardless of candidate count.
+  // Reuse the bounded syntax parser without sorting the preferences: only
+  // the best supported match and wildcard exclusions are needed here.
   let bestLocale: string | undefined;
   let bestQuality = Number.NEGATIVE_INFINITY;
   let bestIsWildcard = false;
-  let entryStart = 0;
   /**
    * Locales the client explicitly refused with `q=0`. Allocated only when such
    * an entry appears, so the common header costs nothing extra.
    */
   let refused: Set<string> | undefined;
 
-  while (entryStart <= header.length) {
-    const separator = header.indexOf(',', entryStart);
-    const entryEnd = separator === -1 ? header.length : separator;
-    const candidate = parseAcceptLanguageEntry(header.slice(entryStart, entryEnd));
+  for (const raw of boundedLanguageRanges(header)) {
+    const candidate = parseAcceptLanguageEntry(raw);
 
-    if (candidate && candidate.quality === 0) {
-      const matched = matchSupportedLocale(candidate.tag, locales);
+    if (candidate && candidate.qualityThousandths === 0) {
+      const matched = matchSupportedLocale(candidate.range, locales);
       if (matched) (refused ??= new Set()).add(matched);
-    } else if (candidate && candidate.quality > bestQuality) {
-      if (candidate.tag === '*') {
+    } else if (candidate && candidate.qualityThousandths > bestQuality) {
+      if (candidate.range === null) {
         // Resolved after the scan: a `q=0` entry further right still applies to
         // the wildcard, and the header has to be read to the end to know.
         bestIsWildcard = true;
-        bestQuality = candidate.quality;
+        bestQuality = candidate.qualityThousandths;
         bestLocale = undefined;
       } else {
-        const matched = matchSupportedLocale(candidate.tag, locales);
+        const matched = matchSupportedLocale(candidate.range, locales);
         if (matched) {
           bestIsWildcard = false;
           bestLocale = matched;
-          bestQuality = candidate.quality;
+          bestQuality = candidate.qualityThousandths;
         }
       }
     }
 
-    if (separator === -1) break;
-    entryStart = separator + 1;
   }
 
   if (bestIsWildcard) return wildcardMatch(preferred, locales, refused);

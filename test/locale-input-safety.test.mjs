@@ -59,11 +59,13 @@ test('Accept-Language rejects malformed or out-of-range qvalues', () => {
   assert.equal(resolveAcceptLanguage('ru;q=0,en', locales), 'en');
 });
 
-test('large Accept-Language candidate sets resolve without candidate-array materialization', () => {
-  const unsupported = Array.from({ length: 4096 }, (_, index) => `x-${index}`).join(',');
-  const header = `${unsupported},ru;q=0.9`;
-
-  assert.equal(resolveAcceptLanguage(header, ['en', 'ru']), 'ru');
+test('Accept-Language bounds are checked before matching', () => {
+  const supported = ['en', 'ru'];
+  const within = Array.from({ length: 63 }, () => 'xx').join(',') + ',ru;q=0.9';
+  assert.equal(resolveAcceptLanguage(within, supported), 'ru');
+  assert.equal(resolveAcceptLanguage(within + ',en', supported), undefined);
+  assert.equal(resolveAcceptLanguage('ru,' + 'é'.repeat(2047), supported), undefined);
+  assert.equal(resolveAcceptLanguage('ru,' + 'é'.repeat(2046), supported), 'ru');
 });
 
 test('bounded surrounding whitespace is still trimmed', () => {
@@ -184,4 +186,35 @@ test('low-level Fluent bundle construction uses the shared locale boundary', () 
       }
     );
   }
+});
+
+test('shared preference API retains wildcards, rejections and canonical aliases', async () => {
+  const { parseAcceptLanguage, acceptedLanguageRanges } = await import('../dist/utils.js');
+  assert.deepEqual(parseAcceptLanguage('iw_IL-u-ca-hebrew;q=0.8, *;q=0.5, en;q=0'), [
+    { range: 'he-IL-u-ca-hebrew', qualityThousandths: 800 },
+    { range: null, qualityThousandths: 500 },
+    { range: 'en', qualityThousandths: 0 },
+  ]);
+  assert.deepEqual(acceptedLanguageRanges('iw;q=0.3, he;q=0.9, fr;q=0.9'), ['he', 'fr']);
+});
+
+test('both shared and resolving parsers reject malformed ranges without promoting them', async () => {
+  const { parseAcceptLanguage, acceptedLanguageRanges } = await import('../dist/utils.js');
+  const supported = ['en', 'ru'];
+  for (const malformed of [
+    'ru;q 0', 'ru;q:0', 'ru;q 0=1', 'ru;=0', 'ru;', 'ru;Q',
+    'ru;q=0;q=1', 'ru;q=1;q=0', '"ru"', 'ru\r\n', 'ru;ignored=\0',
+    '\u00a0ru', 'ru;q=1\x7f',
+  ]) {
+    const header = malformed + ',en;q=0.5';
+    assert.deepEqual(acceptedLanguageRanges(header), ['en'], malformed);
+    assert.equal(resolveAcceptLanguage(header, supported), 'en', malformed);
+  }
+  assert.deepEqual(parseAcceptLanguage('ru;flag;Q = 0.8, en;extra=value;q=0.7'), [
+    { range: 'ru', qualityThousandths: 800 },
+    { range: 'en', qualityThousandths: 700 },
+  ]);
+  assert.deepEqual(parseAcceptLanguage('en,' + 'é'.repeat(2047)), []);
+  assert.deepEqual(acceptedLanguageRanges(Array(65).fill('en').join(',')), []);
+  assert.deepEqual(acceptedLanguageRanges(Array(64).fill('en').join(',')), ['en']);
 });

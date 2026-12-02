@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Shared `parseAcceptLanguage` and `acceptedLanguageRanges` utilities for custom host negotiation. The parser retains wildcards and zero-quality entries, uses exact thousandths, and rejects malformed HTTP bytes, parameter names and repeated q parameters. All Accept-Language entry points enforce 4096-byte/64-range bounds before parsing.
+
 ### Removed
 
 - An unreachable `console.warn` in the bundle cache. It reported errors returned
