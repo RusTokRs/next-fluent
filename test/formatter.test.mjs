@@ -185,3 +185,56 @@ test('inherited object properties are not named formatting presets', () => {
     console.warn = original;
   }
 });
+
+test('number cache never aliases null, NaN or missing options', () => {
+  clearFormatterCache();
+  const f = createFormatter('en');
+  const messages = [];
+  const original = console.warn;
+  console.warn = (message) => messages.push(message);
+  try {
+    const value = 1234.567;
+    assert.equal(f.number(value, { maximumFractionDigits: null }), '1,235');
+    assert.equal(f.number(value, { maximumFractionDigits: NaN }), String(value));
+    assert.equal(f.number(value, { maximumFractionDigits: Infinity }), String(value));
+    assert.equal(f.number(value), '1,234.567');
+    assert.equal(f.number(value, null), String(value));
+    assert.equal(messages.length, 3);
+  } finally {
+    console.warn = original;
+  }
+});
+
+test('formatter cache respects inherited, hidden and accessor Intl options', () => {
+  clearFormatterCache();
+  const f = createFormatter('en');
+  assert.equal(f.number(0.25), '0.25');
+  assert.equal(f.number(0.25, Object.create({ style: 'percent' })), '25%');
+  const hidden = Object.defineProperty({}, 'style', { value: 'percent' });
+  assert.equal(f.number(0.25, hidden), '25%');
+  let style = 'percent';
+  const accessor = { get style() { return style; } };
+  assert.equal(f.number(0.25, accessor), '25%');
+  style = 'decimal';
+  assert.equal(f.number(0.25, accessor), '0.25');
+  const list = ['a', 'b', 'c'];
+  assert.equal(f.list(list), new Intl.ListFormat('en').format(list));
+  const disjunction = Object.create({ type: 'disjunction' });
+  assert.equal(f.list(list, disjunction), new Intl.ListFormat('en', disjunction).format(list));
+  assert.equal(f.relativeTime(-1, 'day'), '1 day ago');
+  assert.equal(f.relativeTime(-1, 'day', Object.create({ numeric: 'auto' })), 'yesterday');
+});
+
+test('non-primitive option values bypass serialization and cache reuse', () => {
+  clearFormatterCache();
+  const f = createFormatter('en');
+  let digits = 1;
+  const option = { valueOf: () => digits, toJSON: () => { throw new Error('not a cache key'); } };
+  const opts = { maximumFractionDigits: option };
+  assert.equal(f.number(1.234, opts), '1.2');
+  digits = 2;
+  assert.equal(f.number(1.234, opts), '1.23');
+  const cyclic = {};
+  cyclic.self = cyclic;
+  assert.equal(f.number(1234, cyclic), '1,234');
+});

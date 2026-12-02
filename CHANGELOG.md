@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Formatter cache keys distinguish primitive option types, include non-enumerable own data properties, and bypass caching for inherited/accessor/object-valued or oversized options. Cache-key creation no longer invokes user getters or toJSON. CURRENCY/PERCENT keys distinguish omitted options from invalid precision/display values.
+
 - `CURRENCY()` and `PERCENT()` preserve bigint values and bounded exact integer strings instead of rounding them through Number, including their plain-text option-error fallbacks.
 - `dateTime()` inherits the configured time zone when a per-call option is undefined, and reports invalid options even without an explicit time zone. Only actual style/component combinations qualify for the style-removal retry. Named format presets no longer resolve inherited object properties.
 

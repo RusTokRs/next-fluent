@@ -56,7 +56,11 @@ export function clearFunctionsCache(): void {
 }
 
 function getCachedNumberFormat(locale: string, options: Intl.NumberFormatOptions): Intl.NumberFormat {
-  const cacheKey = `${locale}::${options.style}::${options.currency ?? ''}::${options.currencyDisplay ?? ''}::${options.minimumFractionDigits ?? ''}::${options.maximumFractionDigits ?? ''}`;
+  const cacheKey = JSON.stringify([
+    locale, options.style, options.currency, options.currencyDisplay,
+    options.minimumFractionDigits === undefined ? undefined : String(options.minimumFractionDigits),
+    options.maximumFractionDigits === undefined ? undefined : String(options.maximumFractionDigits),
+  ]);
   let nf = numberFormatCache.get(cacheKey);
   if (!nf) {
     nf = new Intl.NumberFormat(locale, options);

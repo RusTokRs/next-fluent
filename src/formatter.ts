@@ -4,35 +4,37 @@ import { LRUCache } from './lru';
 
 const MAX_CACHE_SIZE = 200;
 
-/**
- * Stable serialization of `Intl` options for the formatter cache keys.
- *
- * `seen` tracks the objects on the current path so a cyclic options object
- * (any object graph a caller reuses as a cache key can contain one) cannot
- * recurse until the stack overflows mid-render.
- */
-function stringifySorted(obj: unknown, seen?: Set<object>): string {
-  if (obj === null || typeof obj !== 'object') {
-    return JSON.stringify(obj);
-  }
-  const path = seen ?? new Set<object>();
-  if (path.has(obj)) {
-    return '"[circular]"';
-  }
-  path.add(obj);
+// Only cache flat, own-data option records. Intl also reads inherited,
+// non-enumerable and accessor properties, and coerces object-valued options.
+// Those cases must not hit a formatter built for a different option set.
+// Bound the key and avoid calling user getters or toJSON during serialization.
+function formatterCacheKey(locale: string, options: unknown): string | undefined {
+  if (locale.length > 64) return undefined;
+  if (options === undefined) return JSON.stringify([locale, []]);
+  if (options === null || typeof options !== 'object') return undefined;
   try {
-    if (Array.isArray(obj)) {
-      return `[${obj.map((item) => stringifySorted(item, path)).join(',')}]`;
+    const prototype = Object.getPrototypeOf(options);
+    if (prototype !== null && prototype !== Object.prototype) return undefined;
+    const names = Object.getOwnPropertyNames(options).sort();
+    if (names.length > 64) return undefined;
+    const entries: [string, string, string][] = [];
+    let length = locale.length;
+    for (const name of names) {
+      const descriptor = Object.getOwnPropertyDescriptor(options, name);
+      if (!descriptor || !('value' in descriptor)) return undefined;
+      const value: unknown = descriptor.value;
+      if (value === undefined) continue;
+      if (value !== null && typeof value !== 'string' &&
+          typeof value !== 'number' && typeof value !== 'boolean') return undefined;
+      const encoded = String(value);
+      length += name.length + encoded.length;
+      if (length > 4096) return undefined;
+      entries.push([name, value === null ? 'null' : typeof value, encoded]);
     }
-    const keys = Object.keys(obj as Record<string, unknown>).sort();
-    return `{${keys
-      .map(
-        (k) =>
-          `${JSON.stringify(k)}:${stringifySorted((obj as Record<string, unknown>)[k], path)}`
-      )
-      .join(',')}}`;
-  } finally {
-    path.delete(obj);
+    const key = JSON.stringify([locale, entries]);
+    return key.length <= 4096 ? key : undefined;
+  } catch {
+    return undefined;
   }
 }
 
@@ -128,7 +130,7 @@ function warnIntlRefusal(
 ): void {
   warnOnce(
     warnedIntlRefusals,
-    `${kind}::${locale}::${stringifySorted(options ?? {})}`,
+    `${kind}::${formatterCacheKey(locale, options) ?? '<uncacheable>'}`,
     `[next-fluent] Intl refused these ${kind} options for "${locale}" ` +
       `(${Object.keys(options ?? {}).join(', ')}); the value was rendered as ` +
       `${JSON.stringify(fallback)}.`
@@ -167,8 +169,8 @@ export function createFormatter(optionsOrLocale: string | FormatterOptions): For
         timeZone: dtfOptions?.timeZone === undefined ? timeZone : dtfOptions.timeZone,
       };
 
-      const cacheKey = `${locale}::${stringifySorted(mergedOptions)}`;
-      let formatter = dtfCache.get(cacheKey);
+      const cacheKey = formatterCacheKey(locale, mergedOptions);
+      let formatter = cacheKey === undefined ? undefined : dtfCache.get(cacheKey);
       if (!formatter) {
         let candidate: Intl.DateTimeFormat | undefined;
         try {
@@ -211,7 +213,7 @@ export function createFormatter(optionsOrLocale: string | FormatterOptions): For
               candidate = withoutStyle;
               warnOnce(
                 warnedDateTimes,
-                `options::${locale}::${stringifySorted(mergedOptions)}`,
+                `options::${cacheKey ?? '<uncacheable>'}`,
                 `[next-fluent] Intl refused these dateTime options for "${locale}" ` +
                   `(${Object.keys(mergedOptions).join(', ')}): \`dateStyle\` and \`timeStyle\` ` +
                   'cannot be combined with any other component option, so the style was ignored.'
@@ -219,7 +221,7 @@ export function createFormatter(optionsOrLocale: string | FormatterOptions): For
             } else {
               warnOnce(
                 warnedDateTimes,
-                `options::${locale}::${stringifySorted(mergedOptions)}`,
+                `options::${cacheKey ?? '<uncacheable>'}`,
                 `[next-fluent] Intl refused these dateTime options for "${locale}" ` +
                   `(${Object.keys(mergedOptions).join(', ')}); the value was rendered as an ISO string.`
               );
@@ -241,7 +243,7 @@ export function createFormatter(optionsOrLocale: string | FormatterOptions): For
           }
         }
         formatter = candidate;
-        dtfCache.set(cacheKey, formatter);
+        if (cacheKey !== undefined) dtfCache.set(cacheKey, formatter);
       }
 
       try {
@@ -256,12 +258,12 @@ export function createFormatter(optionsOrLocale: string | FormatterOptions): For
       nfOptionsOrName?: Intl.NumberFormatOptions | string
     ): string {
       const nfOptions = resolveFormat(formats?.number, nfOptionsOrName, 'number');
-      const cacheKey = `${locale}::${stringifySorted(nfOptions ?? {})}`;
-      let formatter = nfCache.get(cacheKey);
+      const cacheKey = formatterCacheKey(locale, nfOptions);
+      let formatter = cacheKey === undefined ? undefined : nfCache.get(cacheKey);
       if (!formatter) {
         try {
           formatter = new Intl.NumberFormat(locale, nfOptions);
-          nfCache.set(cacheKey, formatter);
+          if (cacheKey !== undefined) nfCache.set(cacheKey, formatter);
         } catch {
           warnIntlRefusal('number', locale, nfOptions, String(value));
           return String(value);
@@ -284,12 +286,12 @@ export function createFormatter(optionsOrLocale: string | FormatterOptions): For
       rtfOptionsOrName?: Intl.RelativeTimeFormatOptions | string
     ): string {
       const rtfOptions = resolveFormat(formats?.relativeTime, rtfOptionsOrName, 'relativeTime');
-      const cacheKey = `${locale}::${stringifySorted(rtfOptions ?? {})}`;
-      let formatter = rtfCache.get(cacheKey);
+      const cacheKey = formatterCacheKey(locale, rtfOptions);
+      let formatter = cacheKey === undefined ? undefined : rtfCache.get(cacheKey);
       if (!formatter) {
         try {
           formatter = new Intl.RelativeTimeFormat(locale, rtfOptions);
-          rtfCache.set(cacheKey, formatter);
+          if (cacheKey !== undefined) rtfCache.set(cacheKey, formatter);
         } catch {
           const fallback = `${value} ${unit}`;
           warnIntlRefusal('relativeTime', locale, rtfOptions, fallback);
@@ -311,12 +313,12 @@ export function createFormatter(optionsOrLocale: string | FormatterOptions): For
 
       const items = typeof value === 'string' ? [value] : value;
       const lfOptions = resolveFormat(formats?.list, lfOptionsOrName, 'list');
-      const cacheKey = `${locale}::${stringifySorted(lfOptions ?? {})}`;
-      let formatter = lfCache.get(cacheKey);
+      const cacheKey = formatterCacheKey(locale, lfOptions);
+      let formatter = cacheKey === undefined ? undefined : lfCache.get(cacheKey);
       if (!formatter) {
         try {
           formatter = new Intl.ListFormat(locale, lfOptions);
-          lfCache.set(cacheKey, formatter);
+          if (cacheKey !== undefined) lfCache.set(cacheKey, formatter);
         } catch {
           return Array.from(items).join(', ');
         }

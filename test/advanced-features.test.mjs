@@ -275,3 +275,24 @@ ratio-invalid = { PERCENT($value, maximumFractionDigits: -1) }
     }
   }
 });
+
+test('invalid CURRENCY/PERCENT precision cannot reuse a valid cached formatter', () => {
+  const t = createTranslator(createFluentBundle('en', `
+money = { CURRENCY($value, currency: "USD") }
+invalid-money = { CURRENCY($value, currency: "USD", maximumFractionDigits: "NaN") }
+ratio = { PERCENT($value) }
+invalid-ratio = { PERCENT($value, maximumFractionDigits: "NaN") }
+`));
+  assert.equal(stripBidiIsolates(t('money', { value: 12.5 })), '$12.50');
+  assert.equal(stripBidiIsolates(t('ratio', { value: 0.25 })), '25%');
+  const original = console.warn;
+  const warnings = [];
+  console.warn = (message) => warnings.push(message);
+  try {
+    assert.equal(stripBidiIsolates(t('invalid-money', { value: 12.5 })), '12.5 USD');
+    assert.equal(stripBidiIsolates(t('invalid-ratio', { value: 0.25 })), '25%');
+    assert.equal(warnings.length, 2);
+  } finally {
+    console.warn = original;
+  }
+});

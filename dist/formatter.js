@@ -1,25 +1,32 @@
 import { canonicalizeLocale } from "./utils.js";
 import { LRUCache } from "./lru.js";
 const MAX_CACHE_SIZE = 200;
-function stringifySorted(obj, seen) {
-  if (obj === null || typeof obj !== "object") {
-    return JSON.stringify(obj);
-  }
-  const path = seen ?? /* @__PURE__ */ new Set();
-  if (path.has(obj)) {
-    return '"[circular]"';
-  }
-  path.add(obj);
+function formatterCacheKey(locale, options) {
+  if (locale.length > 64) return void 0;
+  if (options === void 0) return JSON.stringify([locale, []]);
+  if (options === null || typeof options !== "object") return void 0;
   try {
-    if (Array.isArray(obj)) {
-      return `[${obj.map((item) => stringifySorted(item, path)).join(",")}]`;
+    const prototype = Object.getPrototypeOf(options);
+    if (prototype !== null && prototype !== Object.prototype) return void 0;
+    const names = Object.getOwnPropertyNames(options).sort();
+    if (names.length > 64) return void 0;
+    const entries = [];
+    let length = locale.length;
+    for (const name of names) {
+      const descriptor = Object.getOwnPropertyDescriptor(options, name);
+      if (!descriptor || !("value" in descriptor)) return void 0;
+      const value = descriptor.value;
+      if (value === void 0) continue;
+      if (value !== null && typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean") return void 0;
+      const encoded = String(value);
+      length += name.length + encoded.length;
+      if (length > 4096) return void 0;
+      entries.push([name, value === null ? "null" : typeof value, encoded]);
     }
-    const keys = Object.keys(obj).sort();
-    return `{${keys.map(
-      (k) => `${JSON.stringify(k)}:${stringifySorted(obj[k], path)}`
-    ).join(",")}}`;
-  } finally {
-    path.delete(obj);
+    const key = JSON.stringify([locale, entries]);
+    return key.length <= 4096 ? key : void 0;
+  } catch {
+    return void 0;
   }
 }
 const dtfCache = new LRUCache(MAX_CACHE_SIZE);
@@ -68,7 +75,7 @@ function usableTimeZone(locale, timeZone) {
 function warnIntlRefusal(kind, locale, options, fallback) {
   warnOnce(
     warnedIntlRefusals,
-    `${kind}::${locale}::${stringifySorted(options ?? {})}`,
+    `${kind}::${formatterCacheKey(locale, options) ?? "<uncacheable>"}`,
     `[next-fluent] Intl refused these ${kind} options for "${locale}" (${Object.keys(options ?? {}).join(", ")}); the value was rendered as ${JSON.stringify(fallback)}.`
   );
 }
@@ -91,8 +98,8 @@ function createFormatter(optionsOrLocale) {
         ...dtfOptions,
         timeZone: dtfOptions?.timeZone === void 0 ? timeZone : dtfOptions.timeZone
       };
-      const cacheKey = `${locale}::${stringifySorted(mergedOptions)}`;
-      let formatter = dtfCache.get(cacheKey);
+      const cacheKey = formatterCacheKey(locale, mergedOptions);
+      let formatter = cacheKey === void 0 ? void 0 : dtfCache.get(cacheKey);
       if (!formatter) {
         let candidate;
         try {
@@ -126,13 +133,13 @@ function createFormatter(optionsOrLocale) {
               candidate = withoutStyle;
               warnOnce(
                 warnedDateTimes,
-                `options::${locale}::${stringifySorted(mergedOptions)}`,
+                `options::${cacheKey ?? "<uncacheable>"}`,
                 `[next-fluent] Intl refused these dateTime options for "${locale}" (${Object.keys(mergedOptions).join(", ")}): \`dateStyle\` and \`timeStyle\` cannot be combined with any other component option, so the style was ignored.`
               );
             } else {
               warnOnce(
                 warnedDateTimes,
-                `options::${locale}::${stringifySorted(mergedOptions)}`,
+                `options::${cacheKey ?? "<uncacheable>"}`,
                 `[next-fluent] Intl refused these dateTime options for "${locale}" (${Object.keys(mergedOptions).join(", ")}); the value was rendered as an ISO string.`
               );
               return date.toISOString();
@@ -152,7 +159,7 @@ function createFormatter(optionsOrLocale) {
           }
         }
         formatter = candidate;
-        dtfCache.set(cacheKey, formatter);
+        if (cacheKey !== void 0) dtfCache.set(cacheKey, formatter);
       }
       try {
         return formatter.format(date);
@@ -162,12 +169,12 @@ function createFormatter(optionsOrLocale) {
     },
     number(value, nfOptionsOrName) {
       const nfOptions = resolveFormat(formats?.number, nfOptionsOrName, "number");
-      const cacheKey = `${locale}::${stringifySorted(nfOptions ?? {})}`;
-      let formatter = nfCache.get(cacheKey);
+      const cacheKey = formatterCacheKey(locale, nfOptions);
+      let formatter = cacheKey === void 0 ? void 0 : nfCache.get(cacheKey);
       if (!formatter) {
         try {
           formatter = new Intl.NumberFormat(locale, nfOptions);
-          nfCache.set(cacheKey, formatter);
+          if (cacheKey !== void 0) nfCache.set(cacheKey, formatter);
         } catch {
           warnIntlRefusal("number", locale, nfOptions, String(value));
           return String(value);
@@ -181,12 +188,12 @@ function createFormatter(optionsOrLocale) {
     },
     relativeTime(value, unit, rtfOptionsOrName) {
       const rtfOptions = resolveFormat(formats?.relativeTime, rtfOptionsOrName, "relativeTime");
-      const cacheKey = `${locale}::${stringifySorted(rtfOptions ?? {})}`;
-      let formatter = rtfCache.get(cacheKey);
+      const cacheKey = formatterCacheKey(locale, rtfOptions);
+      let formatter = cacheKey === void 0 ? void 0 : rtfCache.get(cacheKey);
       if (!formatter) {
         try {
           formatter = new Intl.RelativeTimeFormat(locale, rtfOptions);
-          rtfCache.set(cacheKey, formatter);
+          if (cacheKey !== void 0) rtfCache.set(cacheKey, formatter);
         } catch {
           const fallback = `${value} ${unit}`;
           warnIntlRefusal("relativeTime", locale, rtfOptions, fallback);
@@ -205,12 +212,12 @@ function createFormatter(optionsOrLocale) {
       }
       const items = typeof value === "string" ? [value] : value;
       const lfOptions = resolveFormat(formats?.list, lfOptionsOrName, "list");
-      const cacheKey = `${locale}::${stringifySorted(lfOptions ?? {})}`;
-      let formatter = lfCache.get(cacheKey);
+      const cacheKey = formatterCacheKey(locale, lfOptions);
+      let formatter = cacheKey === void 0 ? void 0 : lfCache.get(cacheKey);
       if (!formatter) {
         try {
           formatter = new Intl.ListFormat(locale, lfOptions);
-          lfCache.set(cacheKey, formatter);
+          if (cacheKey !== void 0) lfCache.set(cacheKey, formatter);
         } catch {
           return Array.from(items).join(", ");
         }
