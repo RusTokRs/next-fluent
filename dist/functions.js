@@ -30,12 +30,20 @@ function getCachedNumberFormat(locale, options) {
   }
   return nf;
 }
+function displayNumber(raw) {
+  if (typeof raw === "bigint") return raw;
+  const number = typeof raw === "number" ? raw : Number(raw);
+  if (typeof raw === "string" && raw.length <= 256 && /^[+-]?\d+$/.test(raw) && !Number.isSafeInteger(number)) {
+    return BigInt(raw);
+  }
+  return number;
+}
 function createDefaultFunctions(locale) {
   return {
     CURRENCY: (positional, named) => {
       const rawVal = unwrapFluentValue(positional[0]);
-      const num = typeof rawVal === "number" ? rawVal : Number(rawVal);
-      if (Number.isNaN(num)) {
+      const num = displayNumber(rawVal);
+      if (typeof num === "number" && Number.isNaN(num)) {
         return String(rawVal ?? "");
       }
       const currency = String(unwrapFluentValue(named.currency) || "USD");
@@ -58,8 +66,8 @@ function createDefaultFunctions(locale) {
     },
     PERCENT: (positional, named) => {
       const rawVal = unwrapFluentValue(positional[0]);
-      const num = typeof rawVal === "number" ? rawVal : Number(rawVal);
-      if (Number.isNaN(num)) {
+      const num = displayNumber(rawVal);
+      if (typeof num === "number" && Number.isNaN(num)) {
         return String(rawVal ?? "");
       }
       const minFraction = named.minimumFractionDigits !== void 0 ? Number(unwrapFluentValue(named.minimumFractionDigits)) : void 0;
@@ -71,7 +79,7 @@ function createDefaultFunctions(locale) {
           maximumFractionDigits: maxFraction
         }).format(num);
       } catch {
-        const fallback = `${num * 100}%`;
+        const fallback = `${typeof num === "bigint" ? num * 100n : num * 100}%`;
         warnRefusedFormat("PERCENT", locale, named, fallback);
         return fallback;
       }

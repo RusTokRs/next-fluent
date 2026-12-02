@@ -65,6 +65,19 @@ function getCachedNumberFormat(locale: string, options: Intl.NumberFormatOptions
   return nf;
 }
 
+// FluentNumber can carry exact integer strings from bigint translation
+// arguments. Do not round those back through binary64 in display helpers.
+// Preserve the existing coercion for other legacy CURRENCY/PERCENT inputs.
+function displayNumber(raw: unknown): number | bigint {
+  if (typeof raw === 'bigint') return raw;
+  const number = typeof raw === 'number' ? raw : Number(raw);
+  if (typeof raw === 'string' && raw.length <= 256 &&
+      /^[+-]?\d+$/.test(raw) && !Number.isSafeInteger(number)) {
+    return BigInt(raw);
+  }
+  return number;
+}
+
 /**
  * Creates standard built-in Intl formatter functions for FluentBundle.
  */
@@ -72,8 +85,8 @@ export function createDefaultFunctions(locale: string): Record<string, FluentFun
   return {
     CURRENCY: (positional, named) => {
       const rawVal = unwrapFluentValue(positional[0]);
-      const num = typeof rawVal === 'number' ? rawVal : Number(rawVal);
-      if (Number.isNaN(num)) {
+      const num = displayNumber(rawVal);
+      if (typeof num === 'number' && Number.isNaN(num)) {
         return String(rawVal ?? '');
       }
 
@@ -108,8 +121,8 @@ export function createDefaultFunctions(locale: string): Record<string, FluentFun
 
     PERCENT: (positional, named) => {
       const rawVal = unwrapFluentValue(positional[0]);
-      const num = typeof rawVal === 'number' ? rawVal : Number(rawVal);
-      if (Number.isNaN(num)) {
+      const num = displayNumber(rawVal);
+      if (typeof num === 'number' && Number.isNaN(num)) {
         return String(rawVal ?? '');
       }
 
@@ -129,7 +142,7 @@ export function createDefaultFunctions(locale: string): Record<string, FluentFun
           maximumFractionDigits: maxFraction,
         }).format(num);
       } catch {
-        const fallback = `${num * 100}%`;
+        const fallback = `${typeof num === 'bigint' ? num * 100n : num * 100}%`;
         warnRefusedFormat('PERCENT', locale, named, fallback);
         return fallback;
       }

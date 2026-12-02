@@ -130,3 +130,58 @@ test('LRU get refreshes recency for an entry holding undefined', () => {
   assert.equal(cache.has('b'), false, 'the untouched entry must be evicted');
   assert.equal(cache.size, 2);
 });
+
+test('dateTime inherits the configured zone when a preset supplies undefined', () => {
+  clearFormatterCache();
+  const date = new Date('2026-01-02T03:04:05Z');
+  const formatter = createFormatter({ locale: 'en', timeZone: 'Pacific/Honolulu' });
+  const options = { dateStyle: 'short', timeStyle: 'short', timeZone: undefined };
+  assert.equal(formatter.dateTime(date, options),
+    new Intl.DateTimeFormat('en', { ...options, timeZone: 'Pacific/Honolulu' }).format(date));
+  assert.equal(formatter.dateTime(date, { ...options, timeZone: 'UTC' }),
+    new Intl.DateTimeFormat('en', { ...options, timeZone: 'UTC' }).format(date));
+});
+
+test('dateTime reports refused options even without an explicit time zone', () => {
+  clearFormatterCache();
+  const formatter = createFormatter('en');
+  const date = new Date('2026-01-02T03:04:05Z');
+  const messages = [];
+  const original = console.warn;
+  console.warn = (message) => messages.push(message);
+  try {
+    const conflict = { dateStyle: 'short', year: 'numeric' };
+    const expected = new Intl.DateTimeFormat('en', { year: 'numeric' }).format(date);
+    assert.equal(formatter.dateTime(date, conflict), expected);
+    assert.equal(formatter.dateTime(date, conflict), expected);
+    assert.equal(messages.length, 1);
+    assert.match(messages[0], /style was ignored/);
+    const invalid = { dateStyle: 'invalid', timeZone: 'UTC' };
+    assert.equal(formatter.dateTime(date, invalid), date.toISOString());
+    assert.match(messages[1], /rendered as an ISO string/);
+    assert.equal(formatter.dateTime(date, { hourCycle: 'invalid' }), date.toISOString());
+    assert.equal(formatter.dateTime(date, { hourCycle: 'invalid' }), date.toISOString());
+    assert.equal(messages.length, 3);
+    assert.match(messages[2], /rendered as an ISO string/);
+  } finally {
+    console.warn = original;
+  }
+});
+
+test('inherited object properties are not named formatting presets', () => {
+  clearFormatterCache();
+  const formatter = createFormatter({ locale: 'en', formats: { number: {} } });
+  const messages = [];
+  const original = console.warn;
+  console.warn = (message) => messages.push(message);
+  try {
+    for (const name of ['constructor', 'toString', '__proto__']) {
+      assert.equal(formatter.number(1234, name), '1,234');
+      assert.equal(formatter.number(1234, name), '1,234');
+    }
+    assert.equal(messages.length, 3);
+    assert.ok(messages.every((message) => message.includes('Unknown number format')));
+  } finally {
+    console.warn = original;
+  }
+});

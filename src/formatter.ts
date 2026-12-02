@@ -78,7 +78,7 @@ function resolveFormat<T>(
   kind: string
 ): T | undefined {
   if (options === undefined || typeof options !== 'string') return options;
-  const preset = presets?.[options];
+  const preset = presets && Object.hasOwn(presets, options) ? presets[options] : undefined;
   if (!preset) {
     warnOnce(
       warnedFormats,
@@ -163,8 +163,8 @@ export function createFormatter(optionsOrLocale: string | FormatterOptions): For
       }
 
       const mergedOptions: Intl.DateTimeFormatOptions = {
-        ...(timeZone && !dtfOptions?.timeZone ? { timeZone } : {}),
         ...dtfOptions,
+        timeZone: dtfOptions?.timeZone === undefined ? timeZone : dtfOptions.timeZone,
       };
 
       const cacheKey = `${locale}::${stringifySorted(mergedOptions)}`;
@@ -181,9 +181,8 @@ export function createFormatter(optionsOrLocale: string | FormatterOptions): For
           // is reported and retried without the zone — the text stays localized
           // instead of turning into `2026-01-02T03:04:05.000Z`.
           const requestedTimeZone = mergedOptions.timeZone;
-          if (requestedTimeZone === undefined) return date.toISOString();
 
-          if (usableTimeZone(locale, requestedTimeZone)) {
+          if (requestedTimeZone === undefined || usableTimeZone(locale, requestedTimeZone)) {
             // The zone is fine, so what Intl refused is the options. One
             // combination is forbidden outright: a `dateStyle` or `timeStyle`
             // next to any component option (`{ dateStyle, timeZoneName }` throws
@@ -193,10 +192,14 @@ export function createFormatter(optionsOrLocale: string | FormatterOptions): For
             // cause. Intl errors with no such rescue (an out-of-range
             // `hourCycle`, say) are reported as refused rather than explained.
             const { dateStyle, timeStyle, ...components } = mergedOptions;
+            const hasComponent = [
+              'weekday', 'era', 'year', 'month', 'day', 'dayPeriod', 'hour',
+              'minute', 'second', 'fractionalSecondDigits', 'timeZoneName',
+            ].some((key) => components[key as keyof Intl.DateTimeFormatOptions] !== undefined);
             let withoutStyle: Intl.DateTimeFormat | undefined;
             if (
               (dateStyle !== undefined || timeStyle !== undefined) &&
-              Object.keys(components).length > 0
+              hasComponent
             ) {
               try {
                 withoutStyle = new Intl.DateTimeFormat(locale, components);

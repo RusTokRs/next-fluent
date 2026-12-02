@@ -250,3 +250,28 @@ welcome-title = Welcome to our shop, { $name }!
   assert.ok(pseudo.includes('['));
   assert.ok(pseudo.includes(']'));
 });
+
+test('CURRENCY and PERCENT preserve bigint translation arguments', () => {
+  const t = createTranslator(createFluentBundle('en', `
+money = { CURRENCY($value, currency: "USD") }
+ratio = { PERCENT($value) }
+money-invalid = { CURRENCY($value, currency: "USD", currencyDisplay: "nope") }
+ratio-invalid = { PERCENT($value, maximumFractionDigits: -1) }
+`));
+  for (const value of [9007199254740993n, -9007199254740993n]) {
+    const money = new Intl.NumberFormat('en', { style: 'currency', currency: 'USD' }).format(value);
+    const percent = new Intl.NumberFormat('en', { style: 'percent' }).format(value);
+    assert.equal(stripBidiIsolates(t('money', { value })), money);
+    assert.equal(stripBidiIsolates(t('ratio', { value })), percent);
+    assert.equal(stripBidiIsolates(t('money', { value: String(value) })), money);
+    assert.equal(stripBidiIsolates(t('ratio', { value: String(value) })), percent);
+    const original = console.warn;
+    console.warn = () => {};
+    try {
+      assert.equal(stripBidiIsolates(t('money-invalid', { value })), `${value} USD`);
+      assert.equal(stripBidiIsolates(t('ratio-invalid', { value })), `${value * 100n}%`);
+    } finally {
+      console.warn = original;
+    }
+  }
+});

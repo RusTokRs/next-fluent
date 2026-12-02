@@ -47,7 +47,7 @@ function warnOnce(store, key, message) {
 }
 function resolveFormat(presets, options, kind) {
   if (options === void 0 || typeof options !== "string") return options;
-  const preset = presets?.[options];
+  const preset = presets && Object.hasOwn(presets, options) ? presets[options] : void 0;
   if (!preset) {
     warnOnce(
       warnedFormats,
@@ -88,8 +88,8 @@ function createFormatter(optionsOrLocale) {
         return String(value);
       }
       const mergedOptions = {
-        ...timeZone && !dtfOptions?.timeZone ? { timeZone } : {},
-        ...dtfOptions
+        ...dtfOptions,
+        timeZone: dtfOptions?.timeZone === void 0 ? timeZone : dtfOptions.timeZone
       };
       const cacheKey = `${locale}::${stringifySorted(mergedOptions)}`;
       let formatter = dtfCache.get(cacheKey);
@@ -99,11 +99,23 @@ function createFormatter(optionsOrLocale) {
           candidate = new Intl.DateTimeFormat(locale, mergedOptions);
         } catch {
           const requestedTimeZone = mergedOptions.timeZone;
-          if (requestedTimeZone === void 0) return date.toISOString();
-          if (usableTimeZone(locale, requestedTimeZone)) {
+          if (requestedTimeZone === void 0 || usableTimeZone(locale, requestedTimeZone)) {
             const { dateStyle, timeStyle, ...components } = mergedOptions;
+            const hasComponent = [
+              "weekday",
+              "era",
+              "year",
+              "month",
+              "day",
+              "dayPeriod",
+              "hour",
+              "minute",
+              "second",
+              "fractionalSecondDigits",
+              "timeZoneName"
+            ].some((key) => components[key] !== void 0);
             let withoutStyle;
-            if ((dateStyle !== void 0 || timeStyle !== void 0) && Object.keys(components).length > 0) {
+            if ((dateStyle !== void 0 || timeStyle !== void 0) && hasComponent) {
               try {
                 withoutStyle = new Intl.DateTimeFormat(locale, components);
               } catch {
