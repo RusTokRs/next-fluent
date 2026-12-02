@@ -87,24 +87,20 @@ const REGIONAL_PARENT_GROUPS = [
   ["pt-PT", "pt-AO pt-CH pt-CV pt-FR pt-GQ pt-GW pt-LU pt-MO pt-MZ pt-ST pt-TL"],
   ["zh-Hant-HK", "zh-Hant-MO"]
 ];
-
 function regionalParent(tag) {
   for (const [parent, children] of REGIONAL_PARENT_GROUPS) {
     if (` ${children} `.includes(` ${tag} `)) return parent;
   }
   return void 0;
 }
-
 function likelyRegionalScript(language, region) {
   const maximized = new Intl.Locale(`${language}-${region}`).maximize();
   return maximized.language === language && maximized.region === region ? maximized.script : void 0;
 }
-
 function inferredRegionalScript(language, region) {
   const regional = likelyRegionalScript(language, region);
   return regional !== new Intl.Locale(language).maximize().script ? regional : void 0;
 }
-
 function pushRegionalParents(language, script, region, push) {
   const seen = /* @__PURE__ */ new Set();
   let currentRegion = region;
@@ -122,7 +118,6 @@ function pushRegionalParents(language, script, region, push) {
     if (locale.language !== language || !locale.region || locale.region === currentRegion) return;
     const parentScript = locale.script ?? likelyRegionalScript(language, locale.region);
     if (effectiveScript && parentScript !== effectiveScript) return;
-    // Match Rust's compact inferred-script branch for scriptless parents.
     if (!locale.script) {
       const inferred = inferredRegionalScript(language, locale.region);
       if (inferred) push(`${language}-${inferred}-${locale.region}`);
@@ -132,7 +127,6 @@ function pushRegionalParents(language, script, region, push) {
     currentScript = locale.script;
   }
 }
-
 function localeLookupCandidates(canonical) {
   const candidates = [];
   const pushCandidate = (candidate) => {

@@ -80,7 +80,7 @@ const REGIONAL_PARENT_GROUPS: readonly (readonly [string, string])[] = [
 
 function regionalParent(tag: string): string | undefined {
   for (const [parent, children] of REGIONAL_PARENT_GROUPS) {
-    if ((` ${children} `).includes(` ${tag} `)) return parent;
+    if (` ${children} `.includes(` ${tag} `)) return parent;
   }
   return undefined;
 }
