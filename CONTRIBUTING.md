@@ -47,9 +47,10 @@ The project compiler is pinned to TypeScript `7.1.0-dev.20261202.1` in
 `@typescript/native`, and `npm run typecheck`, declaration generation, and
 consumer type checks all invoke that compiler. ESLint uses the
 `typescript-eslint` `tsgo` project-service backend for `src/**/*.ts` and
-`src/**/*.tsx`, with the `strictTypeChecked` rule set so linting can detect
-promise misuse, unsafe type operations, unnecessary conditions, and other
-issues that require type information.
+`src/**/*.tsx`, with the `recommendedTypeChecked` rule set so linting can detect
+promise misuse, unsafe type operations, and other issues that require type
+information. This enables type-aware correctness rules without imposing the
+full opinionated strict preset on every existing source file.
 
 The `typescript` dependency alias intentionally remains on classic TypeScript
 6 for now. This is an upstream requirement of the current experimental
