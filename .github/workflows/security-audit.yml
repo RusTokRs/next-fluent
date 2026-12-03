@@ -1,0 +1,104 @@
+name: Dependency security audit
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-security-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: npm audit (all and production dependencies)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Audit dependency lockfile
+        id: audit
+        shell: bash
+        run: |
+          set +e
+          npm audit --json > audit-full.json
+          full_status=$?
+          npm audit --omit=dev --json > audit-production.json
+          production_status=$?
+          echo "full_status=$full_status" >> "$GITHUB_OUTPUT"
+          echo "production_status=$production_status" >> "$GITHUB_OUTPUT"
+
+          node <<'NODE'
+          const fs = require('node:fs');
+
+          function readReport(file) {
+            try {
+              return JSON.parse(fs.readFileSync(file, 'utf8'));
+            } catch (error) {
+              console.error(`Unable to parse ${file}: ${error.message}`);
+              process.exitCode = 1;
+              return null;
+            }
+          }
+
+          const reports = [
+            ['All dependencies', readReport('audit-full.json')],
+            ['Production dependencies', readReport('audit-production.json')],
+          ];
+
+          const lines = ['## Dependency security audit', ''];
+          let highOrCritical = false;
+
+          for (const [label, report] of reports) {
+            if (!report) continue;
+            const counts = report.metadata?.vulnerabilities ?? {};
+            lines.push(`### ${label}`);
+            lines.push('');
+            lines.push(`| Severity | Count |`);
+            lines.push('|---|---:|');
+            for (const severity of ['critical', 'high', 'moderate', 'low', 'info']) {
+              lines.push(`| ${severity} | ${counts[severity] ?? 0} |`);
+            }
+            lines.push('');
+            for (const [name, vulnerability] of Object.entries(report.vulnerabilities ?? {})) {
+              const via = (vulnerability.via ?? []).map((item) =>
+                typeof item === 'string' ? item : `${item.title} (${item.url})`
+              ).join('; ');
+              lines.push(
+                `- **${name}** — ${vulnerability.severity}; direct: ${vulnerability.isDirect}; ` +
+                `range: ${vulnerability.range}; fix: ${JSON.stringify(vulnerability.fixAvailable)}; ` +
+                `via: ${via || 'not specified'}`
+              );
+            }
+            lines.push('');
+            if ((counts.high ?? 0) > 0 || (counts.critical ?? 0) > 0) highOrCritical = true;
+          }
+
+          const summary = lines.join('\n') + '\n';
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+          console.log(summary);
+          if (highOrCritical) {
+            console.error('High or critical dependency vulnerabilities remain.');
+            process.exitCode = 1;
+          }
+          NODE
+
+      - name: Upload machine-readable audit reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-audit-reports
+          path: audit-*.json
+          if-no-files-found: warn
+          retention-days: 14
