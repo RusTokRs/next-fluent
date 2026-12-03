@@ -175,7 +175,7 @@ function validateRouteEnvironment(locales, domains, basePath) {
     if (url.host.toLowerCase() !== entry.domain.toLowerCase() || url.pathname !== "/" || !url.hostname) {
       throw new Error(`[next-fluent] Invalid domain: ${entry.domain}`);
     }
-    const name = entry.domain.toLowerCase().replace(/\\.$/, "");
+    const name = entry.domain.toLowerCase().replace(/\.$/, "");
     if (seen.has(name)) throw new Error(`[next-fluent] Duplicate domain: ${entry.domain}`);
     seen.add(name);
     const domainLocales = entry.locales ?? [entry.defaultLocale];
