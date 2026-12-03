@@ -79,7 +79,8 @@ function readCatalog(file) {
     return (0, import_catalog.jsonToFluent)(JSON.parse(raw));
   } catch (error) {
     throw new Error(
-      `[next-fluent] Cannot read the catalog ${file}: ${error instanceof Error ? error.message : String(error)}`
+      `[next-fluent] Cannot read the catalog ${file}: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error }
     );
   }
 }

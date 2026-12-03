@@ -122,9 +122,9 @@ function resolveLocalizedPathname(options, config) {
   const prefixConfig = domainLocalePrefix(locales, config.localePrefix, targetDomain);
   const sourcePrefixConfig = sourceDomain && sourceDomain !== targetDomain ? domainLocalePrefix(locales, config.localePrefix, sourceDomain) : prefixConfig;
   const localePrefix = prefixConfig.mode;
-  let rawPathname = "";
-  let search = "";
-  let hash = "";
+  let rawPathname;
+  let search;
+  let hash;
   let objectQuery;
   if (typeof href === "string") {
     assertSafeHref(href);
