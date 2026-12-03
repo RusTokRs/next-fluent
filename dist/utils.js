@@ -90,6 +90,11 @@ function pushRegionalParents(language, script, region, push) {
     currentScript = locale.script;
   }
 }
+function localeVariantSuffix(locale) {
+  const corePartCount = [locale.language, locale.script, locale.region].filter(Boolean).length;
+  const variants = locale.baseName.split("-").slice(corePartCount);
+  return variants.length > 0 ? `-${variants.join("-")}` : "";
+}
 function localeLookupCandidates(canonical) {
   const candidates = [];
   const pushCandidate = (candidate) => {
@@ -101,17 +106,32 @@ function localeLookupCandidates(canonical) {
   try {
     const locale = new Intl.Locale(canonical);
     pushCandidate(locale.baseName);
-    const core = [locale.language, locale.script, locale.region].filter((part) => Boolean(part)).join("-");
+    if (!locale.language || locale.language === "und") return candidates;
+    const script = locale.script === "Zzzz" ? void 0 : locale.script;
+    const region = locale.region === "ZZ" ? void 0 : locale.region;
+    const variantSuffix = localeVariantSuffix(locale);
+    const sanitizedBase = [locale.language, script, region].filter((part) => Boolean(part)).join("-") + variantSuffix;
+    if (sanitizedBase !== locale.baseName) pushCandidate(sanitizedBase);
+    const regionalScript = region ? likelyRegionalScript(locale.language, region) : void 0;
+    const pushRegionalEquivalent = (suffix) => {
+      if (!region || !regionalScript) return;
+      if (!script) {
+        pushCandidate(`${locale.language}-${regionalScript}-${region}${suffix}`);
+      } else if (script === regionalScript) {
+        pushCandidate(`${locale.language}-${region}${suffix}`);
+      }
+    };
+    pushRegionalEquivalent(variantSuffix);
+    const core = [locale.language, script, region].filter((part) => Boolean(part)).join("-");
     pushCandidate(core);
-    if (locale.region) {
-      const inferred = locale.script ? void 0 : inferredRegionalScript(locale.language, locale.region);
-      if (inferred) pushCandidate(`${locale.language}-${inferred}-${locale.region}`);
-      pushRegionalParents(locale.language, locale.script, locale.region, pushCandidate);
-      pushCandidate([locale.language, locale.script ?? inferred].filter(Boolean).join("-"));
+    pushRegionalEquivalent("");
+    if (region) {
+      const parentScript = script && script !== regionalScript ? script : void 0;
+      pushRegionalParents(locale.language, parentScript, region, pushCandidate);
     }
-    if (locale.script || locale.region) {
-      pushCandidate(locale.language);
-    }
+    const scriptParent = script ?? regionalScript;
+    if (scriptParent) pushCandidate(`${locale.language}-${scriptParent}`);
+    if (script || region) pushCandidate(locale.language);
   } catch {
   }
   return candidates;

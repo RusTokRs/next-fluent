@@ -197,7 +197,7 @@ export function createFormatter(optionsOrLocale: string | FormatterOptions): For
             const hasComponent = [
               'weekday', 'era', 'year', 'month', 'day', 'dayPeriod', 'hour',
               'minute', 'second', 'fractionalSecondDigits', 'timeZoneName',
-            ].some((key) => components[key as keyof Intl.DateTimeFormatOptions] !== undefined);
+            ].some((key) => components[key as keyof typeof components] !== undefined);
             let withoutStyle: Intl.DateTimeFormat | undefined;
             if (
               (dateStyle !== undefined || timeStyle !== undefined) &&

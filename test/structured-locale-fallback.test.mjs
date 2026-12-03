@@ -56,6 +56,9 @@ test('region-disambiguated script branches precede the generic language', () => 
   }
   assert.equal(matchSupportedLocale('en', ['en-US', 'en-Latn']), undefined);
   assert.equal(matchSupportedLocale('und-TW', ['zh-Hant', 'zh']), undefined);
+  assert.equal(matchSupportedLocale('und-CA', ['ca-CA']), undefined);
+  assert.equal(matchSupportedLocale('und-CA', ['und-CA', 'ca-CA']), 'und-CA');
+  assert.equal(resolveAcceptLanguage('und-CA', ['ca-CA']), undefined);
 });
 
 test('regional script equivalence is symmetric and never crosses an explicit script', () => {

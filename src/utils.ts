@@ -156,6 +156,11 @@ export function localeLookupCandidates(canonical: string): string[] {
     // Probe the extension-free base name before removing variant/core parts.
     pushCandidate(locale.baseName);
 
+    // An undetermined language has no language identity to inherit from. Inferring
+    // a region's likely script can otherwise turn "und-CA" into the unrelated
+    // Catalan catalog "ca-CA". Keep only exact/base-name matches.
+    if (!locale.language || locale.language === 'und') return candidates;
+
     // Preserve exact unknown-marker catalog keys above, then treat Zzzz/ZZ as
     // absent for fallback inference. This keeps a literal marker catalog first
     // without allowing an unknown marker to block a useful parent.
