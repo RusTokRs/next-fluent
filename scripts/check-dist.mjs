@@ -22,6 +22,11 @@ const status = execFileSync(
 if (status.trim().length > 0) {
   console.error('[next-fluent] dist/ differs from the committed build:');
   console.error(status.trimEnd());
+  const diff = execFileSync('git', ['diff', '--', 'dist/'], {
+    cwd: root,
+    encoding: 'utf8',
+  });
+  if (diff.trim()) console.error(diff);
   process.exit(1);
 }
 
