@@ -312,7 +312,10 @@ if (command === 'pseudo') {
   // generated from. `--input messages --output messages` is an easy slip — it
   // looks like "put them where they already are" — and the result was the real
   // catalog replaced by `[Ĥîî]` with no warning at all.
-  const overwritten = destinations.find(({ source, dest }) => source === dest);
+  const normalizedPath = (value) => path.normalize(path.resolve(value)).toLowerCase();
+  const overwritten = destinations.find(({ source, dest }) =>
+    normalizedPath(source) === normalizedPath(dest)
+  );
   if (overwritten) {
     console.error(
       `Error: --output would overwrite the catalog it generates from: ${overwritten.dest}\n` +
@@ -326,7 +329,7 @@ if (command === 'pseudo') {
     const absoluteDest = path.resolve(dest);
     // Treat case-only differences as collisions so the same catalog tree behaves
     // consistently on case-sensitive and case-insensitive filesystems.
-    const destinationKey = absoluteDest.replaceAll('\\\\', '/').toLowerCase();
+        const destinationKey = path.normalize(absoluteDest).toLowerCase();
     const previousSource = outputOwners.get(destinationKey);
     if (previousSource) {
       console.error(
