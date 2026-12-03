@@ -249,55 +249,86 @@ function wildcardMatch(preferred, locales, refused) {
   return void 0;
 }
 const LOCALE_PREFIX_MODES = ["always", "as-needed", "never"];
+function isPlainRecord(value) {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+function isLocalePrefixMode(value) {
+  return typeof value === "string" && LOCALE_PREFIX_MODES.some((mode) => mode === value);
+}
+function hasUnsafePathSegment(path) {
+  return path.split("/").some((segment) => {
+    try {
+      const decoded = decodeURIComponent(segment);
+      return decoded === "." || decoded === ".." || decoded.includes("/") || decoded.includes("\\") || /[\u0000-\u001f\u007f]/.test(decoded);
+    } catch {
+      return true;
+    }
+  });
+}
 function validateLocalePrefix(locales, localePrefix) {
-  if (localePrefix === void 0 || typeof localePrefix === "string") {
-    if (localePrefix !== void 0 && !LOCALE_PREFIX_MODES.includes(localePrefix)) {
+  if (localePrefix === void 0) return;
+  if (typeof localePrefix === "string") {
+    if (!isLocalePrefixMode(localePrefix)) {
       throw new Error(
-        `[next-fluent] "localePrefix" must be one of ${LOCALE_PREFIX_MODES.map((mode2) => `"${mode2}"`).join(", ")} (received "${localePrefix}").`
+        '[next-fluent] "localePrefix" must be one of ' + LOCALE_PREFIX_MODES.map((mode) => '"' + mode + '"').join(", ") + ' (received "' + localePrefix + '").'
       );
     }
     return;
   }
-  const { mode, prefixes } = localePrefix;
-  if (mode !== void 0 && !LOCALE_PREFIX_MODES.includes(mode)) {
+  if (!isPlainRecord(localePrefix)) {
+    throw new Error('[next-fluent] "localePrefix" must be a mode or a plain object.');
+  }
+  const mode = Object.hasOwn(localePrefix, "mode") ? localePrefix.mode : void 0;
+  const prefixes = Object.hasOwn(localePrefix, "prefixes") ? localePrefix.prefixes : void 0;
+  if (mode !== void 0 && !isLocalePrefixMode(mode)) {
     throw new Error(
-      `[next-fluent] "localePrefix.mode" must be one of ${LOCALE_PREFIX_MODES.map((m) => `"${m}"`).join(", ")} (received "${mode}").`
+      '[next-fluent] "localePrefix.mode" must be one of ' + LOCALE_PREFIX_MODES.map((item) => '"' + item + '"').join(", ") + ' (received "' + String(mode) + '").'
     );
   }
   if (prefixes === void 0) return;
-  if (typeof prefixes !== "object" || prefixes === null) {
-    throw new Error('[next-fluent] "localePrefix.prefixes" must be an object.');
+  if (!isPlainRecord(prefixes)) {
+    throw new Error('[next-fluent] "localePrefix.prefixes" must be a plain object.');
   }
   const effective = /* @__PURE__ */ new Map();
   for (const [locale, prefix] of Object.entries(prefixes)) {
     const supported = matchSupportedLocale(locale, locales);
     if (!supported) {
       throw new Error(
-        `[next-fluent] "localePrefix.prefixes" contains an unsupported locale: "${locale}".`
+        '[next-fluent] "localePrefix.prefixes" contains an unsupported locale: "' + locale + '".'
       );
     }
-    if (typeof prefix !== "string" || !prefix.startsWith("/") || prefix.startsWith("//") || prefix.endsWith("/") || /[?#\\]/.test(prefix)) {
+    if (
+      typeof prefix !== "string" || !prefix.startsWith("/") || prefix.startsWith("//") ||
+      prefix.endsWith("/") || /[?#\\\u0000-\u001f\u007f]/.test(prefix) ||
+      prefix.split("/").slice(1).some((segment) => segment === "")
+    ) {
       throw new Error(
-        `[next-fluent] "localePrefix.prefixes.${locale}" must be an absolute path without a trailing slash (received ${JSON.stringify(prefix)}).`
+        '[next-fluent] "localePrefix.prefixes.' + locale +
+          '" must be an absolute path without a trailing slash or repeated separators (received ' +
+          JSON.stringify(prefix) + ').'
       );
     }
-    if (prefix.split("/").some((segment) => segment === "." || segment === "..")) {
+    if (hasUnsafePathSegment(prefix)) {
       throw new Error(
-        `[next-fluent] "localePrefix.prefixes.${locale}" must not contain "." or ".." path segments (received ${JSON.stringify(prefix)}).`
+        '[next-fluent] "localePrefix.prefixes.' + locale +
+          '" must not contain traversal or encoded separator segments (received ' +
+          JSON.stringify(prefix) + ').'
       );
     }
     if (!effective.has(supported)) effective.set(supported, prefix);
   }
   const seen = /* @__PURE__ */ new Set();
   for (const locale of locales) {
-    const prefix = effective.get(locale) ?? `/${locale}`;
+    const prefix = effective.get(locale) ?? "/" + locale;
     const identity = prefix.toLowerCase();
     if (seen.has(identity)) {
-      throw new Error(`[next-fluent] Duplicate locale prefix: ${prefix}`);
+      throw new Error("[next-fluent] Duplicate locale prefix: " + prefix);
     }
     for (const other of seen) {
-      if (other.startsWith(`${identity}/`) || identity.startsWith(`${other}/`)) {
-        throw new Error(`[next-fluent] Ambiguous locale prefixes: ${identity} and ${other}`);
+      if (other.startsWith(identity + "/") || identity.startsWith(other + "/")) {
+        throw new Error("[next-fluent] Ambiguous locale prefixes: " + identity + " and " + other);
       }
     }
     seen.add(identity);
@@ -322,7 +353,12 @@ function getLocaleDirection(locale) {
   }
 }
 function isStringArray(value) {
-  return Array.isArray(value) && value.every((item) => typeof item === "string");
+  if (!Array.isArray(value)) return false;
+  const items = value;
+  for (let index = 0; index < items.length; index++) {
+    if (!Object.hasOwn(items, index) || typeof items[index] !== "string") return false;
+  }
+  return true;
 }
 function validateI18nConfig(options) {
   if (!options || !isStringArray(options.locales) || options.locales.length === 0) {
@@ -356,12 +392,16 @@ function validateI18nConfig(options) {
     );
   }
   validateLocalePrefix(options.locales, options.localePrefix);
-  if (options.cookieName !== void 0 && !VALID_COOKIE_NAME.test(options.cookieName)) {
+  if (options.cookieName !== void 0 && (
+    typeof options.cookieName !== "string" || !VALID_COOKIE_NAME.test(options.cookieName)
+  )) {
     throw new Error(
       `[next-fluent] "cookieName" must be a valid HTTP cookie name (received ${JSON.stringify(options.cookieName)}).`
     );
   }
-  if (options.headerName !== void 0 && !VALID_HEADER_NAME.test(options.headerName)) {
+  if (options.headerName !== void 0 && (
+    typeof options.headerName !== "string" || !VALID_HEADER_NAME.test(options.headerName)
+  )) {
     throw new Error(
       `[next-fluent] "headerName" must be a valid HTTP header name (received ${JSON.stringify(options.headerName)}).`
     );

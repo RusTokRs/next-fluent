@@ -76,27 +76,67 @@ export function absoluteUrlFromObject(urlObj: UrlObject): string | undefined {
     throw new Error('[next-fluent] URL object host must not contain path, query or control characters.');
   }
   if (protocol && protocol !== 'http' && protocol !== 'https') {
-    throw new Error(`[next-fluent] Unsupported URL object protocol: "${protocol}".`);
+    throw new Error('[next-fluent] Unsupported URL object protocol: "' + protocol + '".');
   }
-  const rawPort =
-    urlObj.port !== undefined && urlObj.port !== null ? `${urlObj.port}` : '';
-  // A port is a number, and nothing else. Interpolating it verbatim let a
-  // non-numeric value rewrite the authority: `{ hostname: 'example.com',
-  // port: '@evil.com' }` produced `https://example.com:@evil.com/a`, which the
-  // URL parser reads as userinfo + host — the link pointed at another origin.
-  if (rawPort && !/^\d{1,5}$/.test(rawPort)) {
+
+  const rawPort = urlObj.port !== undefined && urlObj.port !== null ? String(urlObj.port) : '';
+  if (rawPort && (!/^\d{1,5}$/.test(rawPort) || Number(rawPort) > 65535)) {
     throw new Error(
-      `[next-fluent] URL object port must be numeric (received ${JSON.stringify(urlObj.port)}).`
+      '[next-fluent] URL object port must be between 0 and 65535 (received ' +
+        JSON.stringify(urlObj.port) + ').'
     );
   }
-  const port = rawPort ? `:${rawPort}` : '';
-  const auth = typeof urlObj.auth === 'string' && urlObj.auth ? `${urlObj.auth}@` : '';
-  const path = typeof urlObj.pathname === 'string' && urlObj.pathname ? urlObj.pathname : '/';
-  const search = typeof urlObj.search === 'string' ? urlObj.search : '';
-  const hash = typeof urlObj.hash === 'string' ? urlObj.hash : '';
-  const url = `${protocol || 'https'}://${auth}${host}${port}${path}${search}${hash}`;
-  assertSafeHref(url);
-  return url;
+  const port = rawPort ? ':' + rawPort : '';
+
+  let auth = '';
+  if (typeof urlObj.auth === 'string' && urlObj.auth) {
+    try {
+      // Userinfo is part of the authority. Raw '#', '/', '?' or '@' can change
+      // how the browser parses the host, so encode it while retaining the
+      // username/password separator.
+      auth = encodeURIComponent(urlObj.auth).replace(/%3A/gi, ':') + '@';
+    } catch {
+      throw new Error('[next-fluent] URL object auth must be valid Unicode text.');
+    }
+  }
+
+  const rawPath = typeof urlObj.pathname === 'string' && urlObj.pathname ? urlObj.pathname : '/';
+  const pathname = rawPath.startsWith('/') ? rawPath : '/' + rawPath;
+  const hasUnsafeSegment = pathname.split('/').some((segment) => {
+    try {
+      const decoded = decodeURIComponent(segment);
+      return decoded === '.' || decoded === '..' || decoded.includes('/') || decoded.includes('\\') ||
+        /[\u0000-\u001f\u007f]/.test(decoded);
+    } catch {
+      return true;
+    }
+  });
+  if (
+    pathname.startsWith('//') || pathname.includes('\\') ||
+    /[?#\u0000-\u001f\u007f]/.test(pathname) || hasUnsafeSegment
+  ) {
+    throw new Error('[next-fluent] URL object pathname must be an internal path without query, hash, traversal or encoded separators.');
+  }
+
+  const rawSearch = typeof urlObj.search === 'string' ? urlObj.search : '';
+  const search = rawSearch && !rawSearch.startsWith('?') ? '?' + rawSearch : rawSearch;
+  const rawHash = typeof urlObj.hash === 'string' ? urlObj.hash : '';
+  const hash = rawHash && !rawHash.startsWith('#') ? '#' + rawHash : rawHash;
+  if (search.includes('#') || /[\u0000-\u001f\u007f]/.test(search) || /[\u0000-\u001f\u007f]/.test(hash)) {
+    throw new Error('[next-fluent] URL object search and hash must not contain control characters or embedded fragments.');
+  }
+
+  let url: URL;
+  try {
+    url = new URL((protocol || 'https') + '://' + auth + host + port + '/');
+  } catch {
+    throw new Error('[next-fluent] URL object host or port is invalid.');
+  }
+  url.pathname = pathname;
+  url.search = search;
+  url.hash = hash;
+  assertSafeHref(url.href);
+  return url.href;
 }
 
 function isUnknownArray(value: unknown): value is readonly unknown[] {

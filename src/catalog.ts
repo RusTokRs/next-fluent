@@ -45,7 +45,12 @@ export function isJsonCatalog(value: unknown): value is JsonCatalog {
 
 /** Runtime guard for arrays of FTL source strings, including readonly arrays. */
 export function isFluentSourceArray(value: unknown): value is readonly string[] {
-  return Array.isArray(value) && value.every((item: unknown) => typeof item === 'string');
+  if (!Array.isArray(value)) return false;
+  const items: readonly unknown[] = value;
+  for (let index = 0; index < items.length; index++) {
+    if (!Object.hasOwn(items, index) || typeof items[index] !== 'string') return false;
+  }
+  return true;
 }
 
 function invalid(message: string, key = '<catalog>'): FluentError {

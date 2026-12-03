@@ -291,9 +291,10 @@ export interface WatchCatalogsOptions {
   intervalMs?: number;
 }
 
-/** Signature of every catalog file: name, mtime and size. */
-function catalogSnapshot(dir: string): string {
+/** Signature of every catalog file, or null when the watched directory is unavailable. */
+function catalogSnapshot(dir: string): string | null {
   try {
+    if (!fs.statSync(dir).isDirectory()) return null;
     return collectCatalogFiles(dir)
       .map((file) => {
         const stats = fs.statSync(file);
@@ -302,7 +303,7 @@ function catalogSnapshot(dir: string): string {
       .sort()
       .join('|');
   } catch {
-    return '';
+    return null;
   }
 }
 
@@ -325,10 +326,34 @@ export function watchCatalogs(
   handlers: WatchCatalogsOptions = {}
 ): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let targetUnavailable = false;
+
+  const reportUnavailable = () => {
+    if (targetUnavailable) return;
+    targetUnavailable = true;
+    handlers.onError?.(
+      new Error('[next-fluent] Cannot watch ' + input + ': directory is missing or unreadable.')
+    );
+  };
+
+  const ensureWatchDirectory = (): boolean => {
+    try {
+      if (fs.statSync(input).isDirectory()) {
+        targetUnavailable = false;
+        return true;
+      }
+    } catch {
+      // Report below; a removed or unreadable watch target must not be treated
+      // as an empty catalog directory.
+    }
+    reportUnavailable();
+    return false;
+  };
 
   const regenerate = () => {
     clearTimeout(timer);
     timer = setTimeout(() => {
+      if (!ensureWatchDirectory()) return;
       try {
         const result = writeTypeDeclarations(input, output);
         if (result.changed) handlers.onUpdate?.(result);
@@ -359,8 +384,19 @@ export function watchCatalogs(
 
   if (handlers.unref) {
     let signature = catalogSnapshot(input);
+    if (signature === null) reportUnavailable();
     const poller = setInterval(() => {
       const next = catalogSnapshot(input);
+      if (next === null) {
+        reportUnavailable();
+        return;
+      }
+      if (targetUnavailable) {
+        targetUnavailable = false;
+        signature = next;
+        regenerate();
+        return;
+      }
       if (next !== signature) {
         signature = next;
         regenerate();

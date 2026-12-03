@@ -1,6 +1,6 @@
 import { Visitor, type VariableReference } from '@fluent/syntax';
 import { junkEntries, parseFtl, unparsableCatalogError } from './ftl-parse';
-import { toFluentSource, type MessageSource } from './catalog';
+import { isFluentSourceArray, isJsonCatalog, toFluentSource, type MessageSource } from './catalog';
 import { withKebabKey } from './utils';
 
 /**
@@ -77,10 +77,22 @@ export function extractMessagesFromFtl(ftlContent: MessageSource): ExtractedMess
   return messages;
 }
 
+function isMessageSourceArray(value: unknown): value is readonly MessageSource[] {
+  if (!Array.isArray(value)) return false;
+  const items: readonly unknown[] = value;
+  for (let index = 0; index < items.length; index++) {
+    if (!Object.hasOwn(items, index)) return false;
+    const item = items[index];
+    if (typeof item === 'string' || isFluentSourceArray(item) || isJsonCatalog(item)) continue;
+    return false;
+  }
+  return true;
+}
+
 export function generateTypeDeclarations(
   ftlContents: MessageSource | readonly MessageSource[]
 ): string {
-  const contents = Array.isArray(ftlContents) ? ftlContents : [ftlContents];
+  const contents = isMessageSourceArray(ftlContents) ? ftlContents : [ftlContents];
   const allMessages: ExtractedMessage[] = [];
   const seenIds = new Set<string>();
 

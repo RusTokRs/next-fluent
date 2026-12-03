@@ -1,6 +1,6 @@
 import { Visitor } from "@fluent/syntax";
 import { junkEntries, parseFtl, unparsableCatalogError } from "./ftl-parse.js";
-import { toFluentSource } from "./catalog.js";
+import { isFluentSourceArray, isJsonCatalog, toFluentSource } from "./catalog.js";
 import { withKebabKey } from "./utils.js";
 class VariableExtractor extends Visitor {
   variables = /* @__PURE__ */ new Set();
@@ -51,8 +51,19 @@ function extractMessagesFromFtl(ftlContent) {
   }
   return messages;
 }
+function isMessageSourceArray(value) {
+  if (!Array.isArray(value)) return false;
+  const items = value;
+  for (let index = 0; index < items.length; index++) {
+    if (!Object.hasOwn(items, index)) return false;
+    const item = items[index];
+    if (typeof item === "string" || isFluentSourceArray(item) || isJsonCatalog(item)) continue;
+    return false;
+  }
+  return true;
+}
 function generateTypeDeclarations(ftlContents) {
-  const contents = Array.isArray(ftlContents) ? ftlContents : [ftlContents];
+  const contents = isMessageSourceArray(ftlContents) ? ftlContents : [ftlContents];
   const allMessages = [];
   const seenIds = /* @__PURE__ */ new Set();
   for (const content of contents) {

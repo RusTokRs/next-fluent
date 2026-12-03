@@ -4,6 +4,46 @@ import { matchSupportedLocale, validateLocalePrefix } from './utils';
 type Params = Record<string, string | string[]>;
 interface Match { template: string; params: Params; }
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+function isPathnames(value: unknown): value is Pathnames {
+  if (!isPlainRecord(value)) return false;
+  for (const mapped of Object.values(value)) {
+    if (typeof mapped === 'string') continue;
+    if (!isPlainRecord(mapped) || Object.values(mapped).some((item) => typeof item !== 'string')) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function isSafePathnameTemplate(value: unknown): value is string {
+  if (
+    typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') ||
+    /[?#\\\u0000-\u001f\u007f]/.test(value)
+  ) return false;
+  if (value === '/') return true;
+  if (value.endsWith('/')) return false;
+
+  for (const segment of value.slice(1).split('/')) {
+    if (!segment) return false;
+    try {
+      const decoded = decodeURIComponent(segment);
+      if (
+        decoded === '.' || decoded === '..' || decoded.includes('/') || decoded.includes('\\') ||
+        /[\u0000-\u001f\u007f]/.test(decoded)
+      ) return false;
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+
 function isUnknownArray(value: unknown): value is readonly unknown[] {
   return Array.isArray(value);
 }
@@ -85,8 +125,9 @@ export function externalTemplate(
   locale: string,
   pathnames?: Pathnames
 ): string {
-  const mapped = pathnames?.[internal];
-  return typeof mapped === 'string' ? mapped : mapped?.[locale] ?? internal;
+  const mapped = pathnames && Object.hasOwn(pathnames, internal) ? pathnames[internal] : undefined;
+  if (typeof mapped === 'string') return mapped;
+  return mapped && Object.hasOwn(mapped, locale) ? mapped[locale] ?? internal : internal;
 }
 
 export function findInternalPath(
@@ -206,22 +247,35 @@ function routeParameterNames(template: string): string[] {
 }
 
 export function validatePathnames(locales: readonly string[], pathnames?: Pathnames): void {
-  if (!pathnames) return;
+  if (pathnames === undefined) return;
+  if (!isPathnames(pathnames)) {
+    throw new Error('[next-fluent] Pathnames must be a plain object mapping internal paths to localized path templates.');
+  }
+
+  for (const internal of Object.keys(pathnames)) {
+    const mapped = pathnames[internal];
+    const externalPaths = typeof mapped === 'string' ? [mapped] : Object.values(mapped);
+    if (
+      !isSafePathnameTemplate(internal) ||
+      externalPaths.some((external) => !isSafePathnameTemplate(external))
+    ) {
+      throw new Error(
+        '[next-fluent] Pathnames must be internal absolute paths without query, hash, backslashes, control characters, repeated separators or traversal segments.'
+      );
+    }
+  }
+
   for (const locale of locales) {
     const seen = new Set<string>();
     for (const internal of Object.keys(pathnames)) {
       const external = externalTemplate(internal, locale, pathnames);
-      if (!internal.startsWith('/') || internal.startsWith('//') ||
-          !external.startsWith('/') || external.startsWith('//')) {
-        throw new Error('[next-fluent] Pathnames must be internal absolute paths.');
-      }
       const key = external.toLowerCase();
-      if (seen.has(key)) throw new Error(`[next-fluent] Duplicate pathname for ${locale}: ${external}`);
+      if (seen.has(key)) throw new Error('[next-fluent] Duplicate pathname for ' + locale + ': ' + external);
       seen.add(key);
       const internalParams = routeParameterNames(internal);
       const externalParams = routeParameterNames(external);
       if (internalParams.join() !== externalParams.join()) {
-        throw new Error(`[next-fluent] Route parameters differ for ${internal} (${locale}).`);
+        throw new Error('[next-fluent] Route parameters differ for ' + internal + ' (' + locale + ').');
       }
     }
   }
@@ -232,10 +286,9 @@ export function validateRouteEnvironment(
   domains?: readonly DomainConfig[],
   basePath?: string
 ): void {
-  if (basePath !== undefined && (basePath !== '' && (
-    !basePath.startsWith('/') || basePath.startsWith('//') ||
-    basePath.endsWith('/') || /[?#\\]/.test(basePath)
-  ))) {
+  if (basePath !== undefined && basePath !== '' && (
+    !isSafePathnameTemplate(basePath) || basePath === '/'
+  )) {
     throw new Error('[next-fluent] basePath must be an absolute path without a trailing slash.');
   }
   const seen = new Set<string>();

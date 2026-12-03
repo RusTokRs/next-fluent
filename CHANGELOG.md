@@ -209,6 +209,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   harness can still fail.
 
 ### Fixed
+- URL-object navigation can no longer change its authority through a relative pathname or raw auth delimiters. Paths are normalized and validated, userinfo is encoded, and ports are range-checked.
+- Type generation now validates readonly mixed MessageSource arrays without leaking any under the TypeScript 7.1-aware lint configuration. Sparse catalog and locale arrays are rejected rather than silently skipping holes.
+- The catalog polling watcher distinguishes an empty directory from a missing or unreadable one, preserves the last generated declarations while the target is unavailable, and recovers when the directory returns.
+- Routing configuration rejects non-plain localePrefix containers, query/hash/backslash/traversal path templates, encoded separators, malformed escapes, and unsafe basePath values.
+
 
 - The catalog watcher now reports an unusable target for both of its strategies.
   The "is this a directory" check sat after the `unref` branch, and the Next.js

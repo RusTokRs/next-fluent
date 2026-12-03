@@ -185,12 +185,13 @@ function writeTypeDeclarations(input, output) {
 }
 function catalogSnapshot(dir) {
   try {
+    if (!import_node_fs.default.statSync(dir).isDirectory()) return null;
     return collectCatalogFiles(dir).map((file) => {
       const stats = import_node_fs.default.statSync(file);
-      return `${import_node_path.default.relative(dir, file)}:${stats.mtimeMs}:${stats.size}`;
+      return import_node_path.default.relative(dir, file) + ":" + stats.mtimeMs + ":" + stats.size;
     }).sort().join("|");
   } catch {
-    return "";
+    return null;
   }
 }
 function normalizeWatcherError(error) {
@@ -199,9 +200,29 @@ function normalizeWatcherError(error) {
 }
 function watchCatalogs(input, output, handlers = {}) {
   let timer;
+  let targetUnavailable = false;
+  const reportUnavailable = () => {
+    if (targetUnavailable) return;
+    targetUnavailable = true;
+    handlers.onError?.(
+      new Error("[next-fluent] Cannot watch " + input + ": directory is missing or unreadable.")
+    );
+  };
+  const ensureWatchDirectory = () => {
+    try {
+      if (import_node_fs.default.statSync(input).isDirectory()) {
+        targetUnavailable = false;
+        return true;
+      }
+    } catch {
+    }
+    reportUnavailable();
+    return false;
+  };
   const regenerate = () => {
     clearTimeout(timer);
     timer = setTimeout(() => {
+      if (!ensureWatchDirectory()) return;
       try {
         const result = writeTypeDeclarations(input, output);
         if (result.changed) handlers.onUpdate?.(result);
@@ -224,8 +245,19 @@ function watchCatalogs(input, output, handlers = {}) {
   }
   if (handlers.unref) {
     let signature = catalogSnapshot(input);
+    if (signature === null) reportUnavailable();
     const poller = setInterval(() => {
       const next = catalogSnapshot(input);
+      if (next === null) {
+        reportUnavailable();
+        return;
+      }
+      if (targetUnavailable) {
+        targetUnavailable = false;
+        signature = next;
+        regenerate();
+        return;
+      }
       if (next !== signature) {
         signature = next;
         regenerate();

@@ -75,8 +75,19 @@ function extractMessagesFromFtl(ftlContent) {
   }
   return messages;
 }
+function isMessageSourceArray(value) {
+  if (!Array.isArray(value)) return false;
+  const items = value;
+  for (let index = 0; index < items.length; index++) {
+    if (!Object.hasOwn(items, index)) return false;
+    const item = items[index];
+    if (typeof item === "string" || import_catalog.isFluentSourceArray(item) || import_catalog.isJsonCatalog(item)) continue;
+    return false;
+  }
+  return true;
+}
 function generateTypeDeclarations(ftlContents) {
-  const contents = Array.isArray(ftlContents) ? ftlContents : [ftlContents];
+  const contents = isMessageSourceArray(ftlContents) ? ftlContents : [ftlContents];
   const allMessages = [];
   const seenIds = /* @__PURE__ */ new Set();
   for (const content of contents) {

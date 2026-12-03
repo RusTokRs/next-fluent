@@ -38,7 +38,12 @@ function isJsonCatalog(value) {
   return isPlainObject(value);
 }
 function isFluentSourceArray(value) {
-  return Array.isArray(value) && value.every((item) => typeof item === "string");
+  if (!Array.isArray(value)) return false;
+  const items = value;
+  for (let index = 0; index < items.length; index++) {
+    if (!Object.hasOwn(items, index) || typeof items[index] !== "string") return false;
+  }
+  return true;
 }
 function invalid(message, key = "<catalog>") {
   return new import_errors.FluentError({
