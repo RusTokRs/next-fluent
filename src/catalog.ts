@@ -229,7 +229,13 @@ function walk(
       );
     }
     declareId(seen, id, path);
-    out.push(`${id} = ${renderFluentPattern(String(own ?? ''))}`);
+    const ownText =
+      typeof own === 'string'
+        ? own
+        : typeof own === 'number' || typeof own === 'boolean'
+          ? String(own)
+          : '';
+    out.push(`${id} = ${renderFluentPattern(ownText)}`);
     /**
      * Attribute names already emitted for this message, mapped to the JSON path
      * that produced them. The same collision `declareId` guards for message ids
@@ -283,7 +289,7 @@ function walk(
 }
 
 /** Converts a JSON catalog object into FTL source. */
-export function jsonToFluent(catalog: JsonCatalog): string {
+export function jsonToFluent(catalog: unknown): string {
   if (!isPlainObject(catalog)) {
     throw invalid('JSON catalogs must be plain objects.');
   }

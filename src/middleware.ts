@@ -518,7 +518,7 @@ export function createI18nMiddleware(options: I18nMiddlewareOptions) {
     // Strategy 1: 'never' (no prefixes in URL, internal rewrite to /[locale]/... )
     if (localePrefix === 'never') {
       if (isRewriteSignal) {
-        return createSuccessResponse(matchedPrefix!);
+        return createSuccessResponse(matchedPrefix);
       }
       if (matchedPrefix) {
         // Stripping the prefix here would send `/en/about` to `/about`, which is

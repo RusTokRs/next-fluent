@@ -308,7 +308,7 @@ export function createFormatter(optionsOrLocale: string | FormatterOptions): For
 
     list(value: Iterable<string>, lfOptionsOrName?: Intl.ListFormatOptions | string): string {
       if (!value || typeof value[Symbol.iterator] !== 'function') {
-        return String(value ?? '');
+        return '';
       }
 
       const items = typeof value === 'string' ? [value] : value;

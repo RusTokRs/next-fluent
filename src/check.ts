@@ -1,4 +1,3 @@
-import { type Entry } from '@fluent/syntax';
 import { parseFtl } from './ftl-parse';
 import { toFluentSource, type MessageSource } from './catalog';
 
@@ -51,7 +50,7 @@ function collectKeys(source: string | readonly string[]): CatalogKeys {
     keys.add(key);
   };
 
-  for (const entry of resource.body as Entry[]) {
+  for (const entry of resource.body) {
     if (entry.type === 'Junk') {
       parseErrors.push(entry.content.split('\n')[0].slice(0, 120));
       continue;
@@ -91,7 +90,7 @@ export function checkCatalogs(
     const source = toFluentSource(catalogs[locale]);
     parsed.set(
       locale,
-      collectKeys(Array.isArray(source) ? (source as readonly string[]) : (source as string))
+      collectKeys(source)
     );
   }
 

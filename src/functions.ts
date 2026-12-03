@@ -5,14 +5,19 @@ import { LRUCache } from './lru';
  * Unwraps FluentType wrapper to extract raw underlying value.
  */
 export function unwrapFluentValue(val: unknown): unknown {
-  if (
-    val &&
-    typeof val === 'object' &&
-    typeof (val as { valueOf?: () => unknown }).valueOf === 'function'
-  ) {
-    return (val as { valueOf: () => unknown }).valueOf();
+  if (typeof val !== 'object' || val === null) return val;
+  const valueOf: unknown = Reflect.get(val, 'valueOf');
+  if (typeof valueOf !== 'function' || valueOf === Object.prototype.valueOf) return val;
+  return Reflect.apply(valueOf, val, []);
+}
+
+function formatFallbackValue(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'bigint' || typeof value === 'boolean') {
+    return String(value);
   }
-  return val;
+  if (value instanceof Date) return value.toString();
+  return '';
 }
 
 const numberFormatCache = new LRUCache<Intl.NumberFormat>(200);
@@ -38,7 +43,7 @@ function warnRefusedFormat(
   fallback: string
 ): void {
   const key = `${name}::${locale}::${Object.entries(named)
-    .map(([k, v]) => `${k}=${String(unwrapFluentValue(v))}`)
+    .map(([k, v]) => `${k}=${formatFallbackValue(unwrapFluentValue(v))}`)
     .sort()
     .join(',')}`;
   if (refusedNumberFormats.has(key)) return;
@@ -91,13 +96,15 @@ export function createDefaultFunctions(locale: string): Record<string, FluentFun
       const rawVal = unwrapFluentValue(positional[0]);
       const num = displayNumber(rawVal);
       if (typeof num === 'number' && Number.isNaN(num)) {
-        return String(rawVal ?? '');
+        return formatFallbackValue(rawVal);
       }
 
-      const currency = String(unwrapFluentValue(named.currency) || 'USD');
-      const currencyDisplay = named.currencyDisplay
-        ? (String(unwrapFluentValue(named.currencyDisplay)) as Intl.NumberFormatOptions['currencyDisplay'])
-        : undefined;
+      const currency = formatFallbackValue(unwrapFluentValue(named.currency)) || 'USD';
+      const rawCurrencyDisplay = unwrapFluentValue(named.currencyDisplay);
+      const currencyDisplay =
+        rawCurrencyDisplay === undefined || rawCurrencyDisplay === null
+          ? undefined
+          : (formatFallbackValue(rawCurrencyDisplay) as Intl.NumberFormatOptions['currencyDisplay']);
 
       const minFraction =
         named.minimumFractionDigits !== undefined
@@ -127,7 +134,7 @@ export function createDefaultFunctions(locale: string): Record<string, FluentFun
       const rawVal = unwrapFluentValue(positional[0]);
       const num = displayNumber(rawVal);
       if (typeof num === 'number' && Number.isNaN(num)) {
-        return String(rawVal ?? '');
+        return formatFallbackValue(rawVal);
       }
 
       const minFraction =

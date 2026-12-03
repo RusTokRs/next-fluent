@@ -68,7 +68,8 @@ export function readCatalog(file: string): string {
   const raw = stripCatalogBom(fs.readFileSync(file, 'utf8'));
   if (!file.toLowerCase().endsWith('.json')) return raw;
   try {
-    return jsonToFluent(JSON.parse(raw) as Parameters<typeof jsonToFluent>[0]);
+    const parsed: unknown = JSON.parse(raw);
+    return jsonToFluent(parsed);
   } catch (error) {
     // A bare "Unexpected end of JSON input" says nothing about which of the
     // project's many locale files is broken.
@@ -327,7 +328,7 @@ export function watchCatalogs(
         const result = writeTypeDeclarations(input, output);
         if (result.changed) handlers.onUpdate?.(result);
       } catch (error) {
-        handlers.onError?.(error as Error);
+        handlers.onError?.(error);
       }
     }, 50);
   };
@@ -378,14 +379,14 @@ export function watchCatalogs(
       regenerate();
     });
   } catch (error) {
-    handlers.onError?.(error as Error);
+    handlers.onError?.(error);
     return () => clearTimeout(timer);
   }
 
   // Errors raised after the watcher exists (the directory disappears, the
   // inotify limit is reached) are emitted asynchronously; without a listener
   // Node treats them as uncaught exceptions.
-  watcher.on('error', (error) => handlers.onError?.(error as Error));
+  watcher.on('error', (error) => handlers.onError?.(error));
 
   return () => {
     clearTimeout(timer);

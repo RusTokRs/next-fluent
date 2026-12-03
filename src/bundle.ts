@@ -91,6 +91,10 @@ type FormatCandidateResult =
   | { kind: 'missing' };
 type RawCandidateResult = string[] | string | null;
 
+function isFluentBundleArray(value: FluentBundle | readonly FluentBundle[]): value is readonly FluentBundle[] {
+  return Array.isArray(value);
+}
+
 function stripBidiIsolates(value: string): string {
   return value.replace(/[\u2068\u2069]/g, '');
 }
@@ -116,12 +120,12 @@ interface BuiltArgs {
  */
 function unwrapFluentValueObject(value: object): unknown {
   if (!('value' in value)) return undefined;
-  const valueOf = (value as { valueOf?: unknown }).valueOf;
+  const valueOf: unknown = Reflect.get(value, 'valueOf');
   if (typeof valueOf !== 'function' || valueOf === Object.prototype.valueOf) {
     return undefined;
   }
   try {
-    return (valueOf as () => unknown).call(value);
+    return Reflect.apply(valueOf, value, []);
   } catch {
     return undefined;
   }
@@ -183,7 +187,7 @@ function buildFluentArgs(values: Record<string, unknown> | undefined): BuiltArgs
       continue;
     }
     if (v instanceof FluentType) {
-      args[k] = v as FluentVariable;
+      args[k] = v;
       continue;
     }
     if (typeof v === 'object') {
@@ -196,7 +200,7 @@ function buildFluentArgs(values: Record<string, unknown> | undefined): BuiltArgs
         continue;
       }
       if (unwrapped instanceof FluentType) {
-        args[k] = unwrapped as FluentVariable;
+        args[k] = unwrapped;
         continue;
       }
     }
@@ -234,9 +238,9 @@ export function createTranslator(
         allBundles.push(opts.fallbackBundle);
       }
       if (opts.fallbackBundles) {
-        const list: readonly FluentBundle[] = Array.isArray(opts.fallbackBundles)
-          ? (opts.fallbackBundles as readonly FluentBundle[])
-          : [opts.fallbackBundles as FluentBundle];
+        const list = isFluentBundleArray(opts.fallbackBundles)
+          ? opts.fallbackBundles
+          : [opts.fallbackBundles];
         for (const fb of list) {
           if (fb && !allBundles.includes(fb)) allBundles.push(fb);
         }
@@ -433,7 +437,7 @@ export function createTranslator(
       // Declaration order — sorting alphabetically detached the values from the
       // attribute names a caller sees in the catalog.
       return Object.keys(msg.attributes).map((attrKey) =>
-        formatRawPattern(targetBundle, msg.attributes![attrKey], args)
+        formatRawPattern(targetBundle, msg.attributes[attrKey], args)
       );
     }
 
@@ -455,7 +459,7 @@ export function createTranslator(
     }
 
     return report({ code: FluentErrorCode.MISSING_MESSAGE, key, namespace });
-  }) as Translations['raw'];
+  });
 
   tFn.rich = (key: string, values?: RichTranslationValues): React.ReactNode => {
     const mergedValues =
@@ -537,7 +541,7 @@ export function createTranslator(
 
     report({ code: FluentErrorCode.MISSING_MESSAGE, key, namespace });
     return {};
-  }) as Translations['attrs'];
+  });
 
   /**
    * Formats a message to plain text, dropping rich-text markers instead of
@@ -549,7 +553,7 @@ export function createTranslator(
   tFn.plain = ((key: string, args?: FluentArgs): string => {
     const built = buildFluentArgs(args);
     return stripRichText(formatKey(key, built.args, built.rejected));
-  }) as Translations['plain'];
+  });
 
   /**
    * Reports whether `t(key)` can render something for this key.
