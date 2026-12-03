@@ -125,8 +125,11 @@ const BUDGETS = [
     // the rest is the attribute-collision diagnostic, which names both JSON
     // paths and is the part that makes the error actionable. Gzip stays inside
     // the previous budget.
-    maxMinified: 49.5 * 1024,
-    maxGzip: 16.75 * 1024,
+    // The CLDR regional fallback pass adds likely-script inference and parent-locale
+    // traversal to browser-side navigation. This is used by the client API, not
+    // dead root exports. Measured after that pass: 52.3 kB minified / 17.8 kB gzip.
+    maxMinified: 52.5 * 1024,
+    maxGzip: 18.0 * 1024,
   },
   {
     // The library's own code, without the Fluent runtime it depends on.
@@ -143,8 +146,10 @@ const BUDGETS = [
     // after that pass: 37.13 kB minified / 12.56 kB gzip.
     // Raised again by pass 9 for the same diagnostics: measured after it,
     // 37.55 kB minified / 12.71 kB gzip.
-    maxMinified: 38.5 * 1024,
-    maxGzip: 13.25 * 1024,
+    // Same measured CLDR fallback cost with @fluent/bundle external: 41.5 kB
+    // minified / 14.2 kB gzip.
+    maxMinified: 41.75 * 1024,
+    maxGzip: 14.5 * 1024,
   },
   {
     name: '@fluent/bundle (runtime dependency)',
@@ -188,8 +193,10 @@ BUDGETS.push(
     // Raised once more, on measurement, by the FTL-side `Intl` diagnostics this
     // pass added to `CURRENCY()`/`PERCENT()` (+0.9 kB minified / +0.35 kB gzip
     // over the entry above). Measured after: 50.51 kB / 17.24 kB.
-    maxMinified: 51.0 * 1024,
-    maxGzip: 17.5 * 1024,
+    // Measured after regional fallback across every browser-reachable export:
+    // 55.0 kB minified / 18.8 kB gzip.
+    maxMinified: 55.5 * 1024,
+    maxGzip: 19.0 * 1024,
   },
   {
     name: 'own code, every export (ceiling)',
@@ -204,8 +211,10 @@ BUDGETS.push(
     // fallback, not a locale table. The `configureServerI18n` validation this
     // pass added is server-only and costs this ceiling nothing. Gzip is
     // unchanged at 13.7 kB, inside the previous budget.
-    maxMinified: 40.25 * 1024,
-    maxGzip: 14.0 * 1024,
+    // Same regional fallback measurement with @fluent/bundle external: 44.1 kB
+    // minified / 15.3 kB gzip.
+    maxMinified: 44.5 * 1024,
+    maxGzip: 15.5 * 1024,
   }
 );
 
