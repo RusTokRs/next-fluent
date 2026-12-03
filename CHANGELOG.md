@@ -209,6 +209,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   harness can still fail.
 
 ### Fixed
+- Type generation now rejects missing or unsupported catalog inputs without replacing existing declarations; a real empty directory remains valid.
+- Production Next builds now fail fast when message type generation fails instead of continuing with stale or missing declarations.
+
 - Server-side locale defaults are now resolved to the exact configured locale spelling; per-call getLocale locale, cookie and header options are validated before request access.
 - Middleware rejects malformed localeCookie option objects and invalid localeCookie.name values, and ignores inherited cookie-name properties.
 

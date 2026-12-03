@@ -174,8 +174,19 @@ function collectSourceFiles(dir) {
   walk(dir);
   return found;
 }
+function assertCatalogInput(input) {
+  try {
+    const stats = import_node_fs.default.statSync(input);
+    if (stats.isDirectory() || stats.isFile() && isCatalogFile(import_node_path.default.basename(input))) return;
+  } catch (error) {
+    throw new Error("[next-fluent] Catalog input is missing or unreadable: " + input, { cause: error });
+  }
+  throw new Error("[next-fluent] Catalog input must be a directory or a .ftl/.json file: " + input);
+}
 function writeTypeDeclarations(input, output) {
+  assertCatalogInput(input);
   const files = collectCatalogFiles(input);
+  assertCatalogInput(input);
   const content = (0, import_typegen.generateTypeDeclarations)(files.map(readCatalog));
   const previous = import_node_fs.default.existsSync(output) ? import_node_fs.default.readFileSync(output, "utf8") : null;
   if (previous === content) return { files, changed: false, output };

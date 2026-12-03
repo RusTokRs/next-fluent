@@ -260,6 +260,16 @@ export interface TypegenResult {
   output: string;
 }
 
+function assertCatalogInput(input: string): void {
+  try {
+    const stats = fs.statSync(input);
+    if (stats.isDirectory() || (stats.isFile() && isCatalogFile(path.basename(input)))) return;
+  } catch (error) {
+    throw new Error('[next-fluent] Catalog input is missing or unreadable: ' + input, { cause: error });
+  }
+  throw new Error('[next-fluent] Catalog input must be a directory or a .ftl/.json file: ' + input);
+}
+
 /**
  * Generates and writes the message declarations for `input`.
  *
@@ -267,7 +277,11 @@ export interface TypegenResult {
  * are not woken up by no-op regenerations.
  */
 export function writeTypeDeclarations(input: string, output: string): TypegenResult {
+  assertCatalogInput(input);
   const files = collectCatalogFiles(input);
+  // A path can disappear after the initial stat and before the directory walk.
+  // Do not mistake that race for a valid empty catalog directory.
+  assertCatalogInput(input);
   const content = generateTypeDeclarations(files.map(readCatalog));
 
   const previous = fs.existsSync(output) ? fs.readFileSync(output, 'utf8') : null;

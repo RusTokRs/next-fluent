@@ -52,6 +52,9 @@ function createNextFluentPlugin(i18nRequestPath = "./src/i18n/request.ts", optio
         }
       } catch (error) {
         const message = error instanceof Error ? error.message : typeof error === "string" ? error : "Unknown error";
+        if (process.env.NODE_ENV === "production") {
+          throw new Error(`[next-fluent] Type generation failed: ${message}`, { cause: error });
+        }
         console.error(`[next-fluent] Type generation failed: ${message}`);
       }
     }

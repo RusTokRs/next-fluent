@@ -132,8 +132,19 @@ function collectSourceFiles(dir) {
   walk(dir);
   return found;
 }
+function assertCatalogInput(input) {
+  try {
+    const stats = fs.statSync(input);
+    if (stats.isDirectory() || stats.isFile() && isCatalogFile(path.basename(input))) return;
+  } catch (error) {
+    throw new Error("[next-fluent] Catalog input is missing or unreadable: " + input, { cause: error });
+  }
+  throw new Error("[next-fluent] Catalog input must be a directory or a .ftl/.json file: " + input);
+}
 function writeTypeDeclarations(input, output) {
+  assertCatalogInput(input);
   const files = collectCatalogFiles(input);
+  assertCatalogInput(input);
   const content = generateTypeDeclarations(files.map(readCatalog));
   const previous = fs.existsSync(output) ? fs.readFileSync(output, "utf8") : null;
   if (previous === content) return { files, changed: false, output };
