@@ -173,6 +173,11 @@ harness'ем.
 Закрыты пять находок: TypeScript 7.1-aware lint в typegen (P1), sparse arrays в каталогах и списке локалей (P2), authority injection через UrlObject.pathname/auth (P1), потеря сгенерированных деклараций при удалении watch-директории (P1), а также недостаточная валидация localePrefix, pathnames и basePath (P2). Добавлен test/audit-v26.test.mjs. Тесты и typecheck в этом проходе не запускались по просьбе владельца репозитория; текущий CI HEAD до правок проходил build/dist-sync, но останавливался на ESLint до шага TypeScript 7.1 typecheck.
 
 
+## V27 — 2026-12-03
+
+Закрыты ещё две находки: серверный defaultLocale теперь приводится к точному написанию локали из allow-list, а per-call getLocale валидирует локали, cookie/header names и cookieNames; middleware проверяет структуру localeCookie и RFC 6265 имя cookie. Добавлен test/audit-v27.test.mjs. Тесты, typecheck, lint и build не запускались по просьбе владельца репозитория.
+
+
 ## Как читать проход
 
 1. **Резюме** — сколько находок и сколько исправлено.

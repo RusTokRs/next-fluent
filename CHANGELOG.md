@@ -209,6 +209,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   harness can still fail.
 
 ### Fixed
+- Server-side locale defaults are now resolved to the exact configured locale spelling; per-call getLocale locale, cookie and header options are validated before request access.
+- Middleware rejects malformed localeCookie option objects and invalid localeCookie.name values, and ignores inherited cookie-name properties.
+
 - URL-object navigation can no longer change its authority through a relative pathname or raw auth delimiters. Paths are normalized and validated, userinfo is encoded, and ports are range-checked.
 - Type generation now validates readonly mixed MessageSource arrays without leaking any under the TypeScript 7.1-aware lint configuration. Sparse catalog and locale arrays are rejected rather than silently skipping holes.
 - The catalog polling watcher distinguishes an empty directory from a missing or unreadable one, preserves the last generated declarations while the target is unavailable, and recovers when the directory returns.

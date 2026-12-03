@@ -45,10 +45,29 @@ function hostMatchesTrustedList(requestHost, list) {
   }
   return false;
 }
+const VALID_LOCALE_COOKIE_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
+function validateLocaleCookieConfig(localeCookie) {
+  if (localeCookie === void 0 || typeof localeCookie === "boolean") return;
+  if (typeof localeCookie !== "object" || localeCookie === null || Array.isArray(localeCookie)) {
+    throw new Error('[next-fluent] "localeCookie" must be a boolean or a plain cookie-options object.');
+  }
+  const prototype = Object.getPrototypeOf(localeCookie);
+  if (prototype !== Object.prototype && prototype !== null) {
+    throw new Error('[next-fluent] "localeCookie" must be a boolean or a plain cookie-options object.');
+  }
+  if (Object.hasOwn(localeCookie, "name")) {
+    const name = localeCookie.name;
+    if (typeof name !== "string" || !VALID_LOCALE_COOKIE_NAME.test(name)) {
+      throw new Error('[next-fluent] "localeCookie.name" must be a valid HTTP cookie name.');
+    }
+  }
+}
 function resolveCookieConfig(localeCookie, cookieName) {
   if (localeCookie === false) return null;
   const custom = typeof localeCookie === "object" && localeCookie !== null ? localeCookie : {};
-  const { name, ...rest } = custom;
+  const name = Object.hasOwn(custom, "name") ? custom.name : void 0;
+  const rest = { ...custom };
+  delete rest.name;
   return {
     name: name ?? cookieName,
     options: {
@@ -65,6 +84,7 @@ function resolveCookieConfig(localeCookie, cookieName) {
 }
 function createI18nMiddleware(options) {
   validateI18nConfig(options);
+  validateLocaleCookieConfig(options.localeCookie);
   validatePathnames(options.locales, options.pathnames);
   validateRouteEnvironment(options.locales, options.domains, options.basePath);
   const {

@@ -32,6 +32,22 @@ let globalLocales: readonly string[] = ['en'];
 let globalDefaultLocale: string = 'en';
 let globalLocalesConfigured = false;
 
+const VALID_SERVER_COOKIE_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
+
+function validateServerCookieNames(cookieNames?: readonly string[]): void {
+  if (cookieNames === undefined) return;
+  if (!Array.isArray(cookieNames)) {
+    throw new Error('[next-fluent] "cookieNames" must be an array of valid HTTP cookie names.');
+  }
+  const names: readonly unknown[] = cookieNames;
+  for (let index = 0; index < names.length; index++) {
+    const name = names[index];
+    if (!Object.hasOwn(names, index) || typeof name !== 'string' || !VALID_SERVER_COOKIE_NAME.test(name)) {
+      throw new Error('[next-fluent] "cookieNames" must contain only valid HTTP cookie names.');
+    }
+  }
+}
+
 export interface ServerI18nOptions {
   locales?: readonly string[];
   defaultLocale?: string;
@@ -85,9 +101,9 @@ export function configureServerI18n(config: {
     globalLocales = locales;
     globalLocalesConfigured = true;
   }
-  if (config.defaultLocale !== undefined) {
-    globalDefaultLocale = defaultLocale;
-  }
+  globalDefaultLocale = (localesProvided || globalLocalesConfigured)
+    ? matchSupportedLocale(defaultLocale, locales) ?? defaultLocale
+    : canonicalizeLocale(defaultLocale) ?? defaultLocale;
 }
 
 export function setRequestConfig(fn: RequestConfigFn): RequestConfigFn {
@@ -147,13 +163,14 @@ export function setRequestLocale(locale: string, locales?: readonly string[]): v
 }
 
 export async function getLocale(options?: ServerI18nOptions): Promise<string> {
-  const store = getRequestStore();
-  if (store.locale) {
-    const allowed = options?.locales ?? globalLocales;
-    const matched = matchSupportedLocale(store.locale, allowed);
-    if (matched) return matched;
-    if (options?.locales) throw new Error(`[next-fluent] Unsupported request locale: ${store.locale}`);
-    return store.locale;
+  if (options !== undefined && (
+    typeof options !== 'object' || options === null || Array.isArray(options) ||
+    (Object.getPrototypeOf(options) !== Object.prototype && Object.getPrototypeOf(options) !== null)
+  )) {
+    throw new Error('[next-fluent] getLocale options must be a plain object.');
+  }
+  if (options?.locales !== undefined && !Array.isArray(options.locales)) {
+    throw new Error('[next-fluent] "locales" must be a non-empty array.');
   }
 
   const allowedLocales =
@@ -162,8 +179,35 @@ export async function getLocale(options?: ServerI18nOptions): Promise<string> {
       : globalLocalesConfigured && globalLocales.length > 0
         ? globalLocales
         : undefined;
+  const requestedDefaultLocale = options?.defaultLocale ?? globalDefaultLocale;
 
-  const defLocale = options?.defaultLocale ?? globalDefaultLocale;
+  if (options !== undefined) {
+    validateI18nConfig({
+      locales: allowedLocales ?? [requestedDefaultLocale],
+      defaultLocale: requestedDefaultLocale,
+      cookieName: options.cookieName,
+      headerName: options.headerName,
+    });
+    validateServerCookieNames(options.cookieNames);
+  }
+
+  // Resolve aliases to the exact spelling configured in the allow-list. When
+  // no list exists yet, use the canonical BCP 47 spelling instead of returning
+  // an underscore or casing alias as the active locale.
+  const defLocale = allowedLocales
+    ? matchSupportedLocale(requestedDefaultLocale, allowedLocales) ?? requestedDefaultLocale
+    : canonicalizeLocale(requestedDefaultLocale) ?? requestedDefaultLocale;
+
+  const store = getRequestStore();
+  if (store.locale) {
+    const matched = matchSupportedLocale(store.locale, allowedLocales ?? globalLocales);
+    if (matched) return matched;
+    if (options?.locales && options.locales.length > 0) {
+      throw new Error(`[next-fluent] Unsupported request locale: ${store.locale}`);
+    }
+    return store.locale;
+  }
+
   const headerKey = options?.headerName ?? 'x-next-locale';
   const cookieList = options?.cookieNames ?? [
     ...(options?.cookieName ? [options.cookieName] : []),
@@ -224,97 +268,6 @@ export async function getLocale(options?: ServerI18nOptions): Promise<string> {
 
   store.locale = defLocale;
   return defLocale;
-}
-
-function isRequestConfigFn(value: unknown): value is RequestConfigFn {
-  return typeof value === 'function';
-}
-
-async function resolveConfigFn(): Promise<RequestConfigFn | null> {
-  if (globalConfigFn) return globalConfigFn;
-
-  try {
-    // Dynamically attempt to load plugin-aliased configuration if present.
-    // @ts-expect-error Virtual alias created by next-fluent plugin
-    const mod: unknown = await import('next-fluent/config');
-    const candidate =
-      typeof mod === 'object' && mod !== null && 'default' in mod
-        ? mod.default
-        : undefined;
-    if (!isRequestConfigFn(candidate)) {
-      throw new TypeError(
-        '[next-fluent] The aliased request configuration must have a default function export.'
-      );
-    }
-    globalConfigFn = candidate;
-    return candidate;
-  } catch (error) {
-    const message =
-      error instanceof Error ? error.message : typeof error === 'string' ? error : 'Unknown error';
-    const hasPackagePathErrorCode =
-      typeof error === 'object' &&
-      error !== null &&
-      'code' in error &&
-      error.code === 'ERR_PACKAGE_PATH_NOT_EXPORTED';
-    const missingAlias = (
-      /next-fluent\/config/.test(message) ||
-      (message.includes('./config') && hasPackagePathErrorCode)
-    ) && /not found|not exported|not defined|Cannot resolve|Can't resolve/i.test(message);
-    if (!missingAlias) {
-      throw new Error('[next-fluent] Failed to load request configuration.', { cause: error });
-    }
-  }
-
-  return null;
-}
-
-/**
- * Request-scoped dedupe of config loader invocations. `cache()` memoizes within
- * a React request/render scope, so repeated `getTranslations()` calls in one
- * request run `loadMessages` once per (loader, locale) — including the
- * instance-scoped loaders used by `createI18n`.
- */
-const runConfigFn = cache(
-  (fn: RequestConfigFn, locale: string): Promise<RequestConfigResult> =>
-    Promise.resolve().then(() => fn({ locale }))
-);
-
-async function loadConfig(locale: string, override?: RequestConfigFn): Promise<RequestConfigResult> {
-  const configFn = override ?? await resolveConfigFn();
-  if (!configFn) return { locale, messages: '' };
-  const result = await runConfigFn(configFn, locale);
-  if (
-    !result ||
-    (typeof result.messages !== 'string' &&
-      !isFluentSourceArray(result.messages) &&
-      !isJsonCatalog(result.messages))
-  ) {
-    throw new Error(
-      '[next-fluent] Request config must return messages as FTL text, an array of FTL sources, or a JSON catalog object.'
-    );
-  }
-  const resultLocale = result.locale === undefined ? undefined : canonicalizeLocale(result.locale);
-  if (result.locale !== undefined && !resultLocale) {
-    throw new Error('[next-fluent] Request config returned an invalid locale.');
-  }
-  const normalizedResult =
-    resultLocale !== undefined && resultLocale !== result.locale
-      ? { ...result, locale: resultLocale }
-      : result;
-  // Instance-scoped loaders (override) must not leak side-channel values into
-  // the shared request store — those defaults belong to the global config only.
-  if (!override) {
-    const store = getRequestStore();
-    store.defaultTranslationValues ??= normalizedResult.defaultTranslationValues;
-    store.timeZone ??= normalizedResult.timeZone;
-    store.now ??= normalizedResult.now;
-    store.formats ??= normalizedResult.formats;
-    store.useIsolating ??= normalizedResult.useIsolating;
-    store.onError ??= normalizedResult.onError;
-    store.getMessageFallback ??= normalizedResult.getMessageFallback;
-    store.strictNamespace ??= normalizedResult.strictNamespace;
-  }
-  return normalizedResult;
 }
 
 export async function getMessages(localeArg?: string): Promise<MessageSource> {
