@@ -45,7 +45,7 @@ can select an already-installed compatible Chromium in restricted environments.
 
 ESLint uses the experimental `typescript-eslint` `tsgo` backend for TypeScript
 source files via `projectService.EXPERIMENTAL_backend`. The native compiler is
-pinned to the daily TypeScript 7.1 development build in `@typescript/native`.
+pinned to TypeScript `7.1.0-dev.20261202.1` in `@typescript/native` so CI and local installs use the same tested compiler.
 The classic TypeScript 6 compatibility package is installed under the
 `typescript` alias so tools that import the JavaScript compiler API can keep
 using it. The `typescript` compatibility package exposes its executable as
