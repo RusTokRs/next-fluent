@@ -56,7 +56,8 @@ export function createNavigation<Locales extends readonly string[] = readonly st
    * entry (`LocalizedLink`), so this wrapper can be rendered from Server
    * Components as well — it only creates a client-element reference.
    */
-  const Link = forwardRef<HTMLAnchorElement, any>(function NextFluentLink(props, ref) {
+  type LinkProps = React.ComponentPropsWithoutRef<Navigation<Locales>['Link']>;
+  const Link = forwardRef<HTMLAnchorElement, LinkProps>(function NextFluentLink(props, ref) {
     return React.createElement(LocalizedLink, { ...props, navConfig: config, ref });
   });
   Link.displayName = 'I18nLink';
@@ -209,7 +210,7 @@ export function createNavigation<Locales extends readonly string[] = readonly st
   ): never {
     const [href, opts] = redirectArgs(url, options);
     const target = getPathname({ href, locale: redirectLocale(opts.locale), forcePrefix: opts.forcePrefix });
-    return nextRedirect(target, opts.type as Parameters<typeof nextRedirect>[1]);
+    return nextRedirect(target, opts.type);
   }
 
   function permanentRedirect(
@@ -218,7 +219,7 @@ export function createNavigation<Locales extends readonly string[] = readonly st
   ): never {
     const [href, opts] = redirectArgs(url, options);
     const target = getPathname({ href, locale: redirectLocale(opts.locale), forcePrefix: opts.forcePrefix });
-    return nextPermanentRedirect(target, opts.type as Parameters<typeof nextPermanentRedirect>[1]);
+    return nextPermanentRedirect(target, opts.type);
   }
 
   return {

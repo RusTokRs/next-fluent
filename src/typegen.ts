@@ -1,4 +1,4 @@
-import { Visitor, type Message, type VariableReference } from '@fluent/syntax';
+import { Visitor, type VariableReference } from '@fluent/syntax';
 import { junkEntries, parseFtl, unparsableCatalogError } from './ftl-parse';
 import { toFluentSource, type MessageSource } from './catalog';
 import { withKebabKey } from './utils';
@@ -42,7 +42,7 @@ export function extractMessagesFromFtl(ftlContent: MessageSource): ExtractedMess
 
   for (const entry of resource.body) {
     if (entry.type === 'Message') {
-      const msg = entry as Message;
+      const msg = entry;
       const id = msg.id.name;
       const dotId = id.replace(/-/g, '.');
 
@@ -80,9 +80,7 @@ export function extractMessagesFromFtl(ftlContent: MessageSource): ExtractedMess
 export function generateTypeDeclarations(
   ftlContents: MessageSource | readonly MessageSource[]
 ): string {
-  const contents = (Array.isArray(ftlContents)
-    ? (ftlContents as readonly MessageSource[])
-    : [ftlContents as MessageSource]) as readonly MessageSource[];
+  const contents = Array.isArray(ftlContents) ? ftlContents : [ftlContents];
   const allMessages: ExtractedMessage[] = [];
   const seenIds = new Set<string>();
 

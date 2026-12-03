@@ -387,7 +387,7 @@ export function validateLocalePrefix(
   if (localePrefix === undefined || typeof localePrefix === 'string') {
     if (
       localePrefix !== undefined &&
-      !LOCALE_PREFIX_MODES.includes(localePrefix as (typeof LOCALE_PREFIX_MODES)[number])
+      !LOCALE_PREFIX_MODES.includes(localePrefix)
     ) {
       throw new Error(
         `[next-fluent] "localePrefix" must be one of ${LOCALE_PREFIX_MODES.map((mode) => `"${mode}"`).join(', ')} (received "${localePrefix}").`
@@ -488,23 +488,27 @@ export type LocaleDirection = 'ltr' | 'rtl';
  */
 export function getLocaleDirection(locale: string): LocaleDirection {
   try {
-    // `Intl.Locale.prototype.textInfo` is standardized and present in every
-    // runtime this package supports, but TypeScript 6.0 ships no lib
-    // declaration for it under any `lib` setting. Reading it through a narrow
-    // cast keeps the rest of the package on `ES2022`, and the optional chain
-    // means a runtime without the property degrades to `'ltr'` instead of
-    // throwing during a layout render.
-    const info = new Intl.Locale(canonicalizeLocale(locale) ?? locale) as unknown as {
-      textInfo?: { direction?: string };
-    };
-    return info.textInfo?.direction === 'rtl' ? 'rtl' : 'ltr';
+    // `textInfo` is newer than the package's ES2022 lib target. Read the
+    // standardized property as unknown and validate it at runtime so both
+    // TypeScript 6 and 7 can compile without an ambient declaration.
+    const textInfo: unknown = Reflect.get(
+      new Intl.Locale(canonicalizeLocale(locale) ?? locale),
+      'textInfo'
+    );
+    if (typeof textInfo !== 'object' || textInfo === null) return 'ltr';
+    const direction: unknown = Reflect.get(textInfo, 'direction');
+    return direction === 'rtl' ? 'rtl' : 'ltr';
   } catch {
     return 'ltr';
   }
 }
 
+function isStringArray(value: unknown): value is readonly string[] {
+  return Array.isArray(value) && value.every((item: unknown) => typeof item === 'string');
+}
+
 export function validateI18nConfig(options: BaseI18nConfig): void {
-  if (!options || !Array.isArray(options.locales) || options.locales.length === 0) {
+  if (!options || !isStringArray(options.locales) || options.locales.length === 0) {
     throw new Error('[next-fluent] "locales" must be a non-empty array.');
   }
 

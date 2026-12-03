@@ -147,20 +147,20 @@ function wrapPatternEdges(pattern: Pattern, options: PseudoOptions): void {
   const prefix = options.prefix ?? '[';
   const suffix = options.suffix ?? ']';
   const hasText = pattern.elements.some(
-    (el) => el.type === 'TextElement' && (el as TextElement).value.trim()
+    (el) => el.type === 'TextElement' && el.value.trim()
   );
   if (!hasText) return;
 
   const first = pattern.elements[0];
   if (first && first.type === 'TextElement') {
-    (first as TextElement).value = prefix + (first as TextElement).value;
+    first.value = prefix + first.value;
   } else {
     pattern.elements.unshift(new TextElement(prefix));
   }
 
   const last = pattern.elements[pattern.elements.length - 1];
   if (last && last.type === 'TextElement') {
-    (last as TextElement).value = (last as TextElement).value + suffix;
+    last.value = last.value + suffix;
   } else {
     pattern.elements.push(new TextElement(suffix));
   }

@@ -1,4 +1,3 @@
-import { type Entry } from '@fluent/syntax';
 import { parseFtl } from './ftl-parse';
 import { buildKeyCandidates } from './utils';
 import { toFluentSource, type MessageSource } from './catalog';
@@ -696,7 +695,7 @@ export function collectCallSites(file: SourceFile): {
 
   for (let match = callPattern.exec(masked); match; match = callPattern.exec(masked)) {
     const name = match[1];
-    if ((FACTORIES as string[]).includes(name)) continue;
+    if (FACTORIES.includes(name)) continue;
     const openParen = match.index + match[0].length - 1;
     const args = readArgumentList(content, openParen);
     if (args === undefined) continue;
@@ -777,7 +776,7 @@ function indexCatalog(source: MessageSource): CatalogIndex {
   const withValue = new Set<string>();
   const attributeOnly = new Set<string>();
 
-  for (const entry of resource.body as Entry[]) {
+  for (const entry of resource.body) {
     if (entry.type !== 'Message') continue;
     if (entry.value) {
       keys.add(entry.id.name);

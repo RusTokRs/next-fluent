@@ -226,23 +226,39 @@ export async function getLocale(options?: ServerI18nOptions): Promise<string> {
   return defLocale;
 }
 
+function isRequestConfigFn(value: unknown): value is RequestConfigFn {
+  return typeof value === 'function';
+}
+
 async function resolveConfigFn(): Promise<RequestConfigFn | null> {
   if (globalConfigFn) return globalConfigFn;
 
   try {
-    // Dynamically attempt to load plugin-aliased configuration if present
+    // Dynamically attempt to load plugin-aliased configuration if present.
     // @ts-expect-error Virtual alias created by next-fluent plugin
-    const mod = await import('next-fluent/config') as RequestConfigFn & { default?: RequestConfigFn };
-    const fn = mod.default ?? mod;
-    if (typeof fn === 'function') {
-      globalConfigFn = fn;
-      return fn;
+    const mod: unknown = await import('next-fluent/config');
+    const candidate =
+      typeof mod === 'object' && mod !== null && 'default' in mod
+        ? mod.default
+        : undefined;
+    if (!isRequestConfigFn(candidate)) {
+      throw new TypeError(
+        '[next-fluent] The aliased request configuration must have a default function export.'
+      );
     }
+    globalConfigFn = candidate;
+    return candidate;
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message =
+      error instanceof Error ? error.message : typeof error === 'string' ? error : 'Unknown error';
+    const hasPackagePathErrorCode =
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      error.code === 'ERR_PACKAGE_PATH_NOT_EXPORTED';
     const missingAlias = (
       /next-fluent\/config/.test(message) ||
-      (message.includes('./config') && (error as { code?: string })?.code === 'ERR_PACKAGE_PATH_NOT_EXPORTED')
+      (message.includes('./config') && hasPackagePathErrorCode)
     ) && /not found|not exported|not defined|Cannot resolve|Can't resolve/i.test(message);
     if (!missingAlias) {
       throw new Error('[next-fluent] Failed to load request configuration.', { cause: error });
@@ -391,7 +407,7 @@ export function forLocale<Namespace extends string>(
 ): Promise<Translations<NamespaceKeys<Namespace>, NamespaceArgs<Namespace>>>;
 export function forLocale<
   Key extends string = DefaultKey,
-  ArgsMap extends Record<string, any> = FluentMessages
+  ArgsMap extends object = FluentMessages
 >(
   locale: string,
   options?: string | ForLocaleOptions
@@ -519,7 +535,7 @@ export async function forLocale(
     strictNamespace,
     onError,
     getMessageFallback,
-  }) as Translations;
+  });
 }
 
 export function getTranslations<Namespace extends string>(
@@ -527,7 +543,7 @@ export function getTranslations<Namespace extends string>(
 ): Promise<Translations<NamespaceKeys<Namespace>, NamespaceArgs<Namespace>>>;
 export function getTranslations<
   Key extends string = DefaultKey,
-  ArgsMap extends Record<string, any> = FluentMessages
+  ArgsMap extends object = FluentMessages
 >(
   options?: string | ({ locale?: string } & GetTranslationsOptions)
 ): Promise<Translations<Key, ArgsMap>>;
