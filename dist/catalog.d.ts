@@ -32,7 +32,7 @@ export declare function stripCatalogBom(source: string): string;
 /** Renders a value as an inline pattern or an indented block pattern. */
 export declare function renderFluentPattern(text: string): string;
 /** Converts a JSON catalog object into FTL source. */
-export declare function jsonToFluent(catalog: JsonCatalog): string;
+export declare function jsonToFluent(catalog: unknown): string;
 /**
  * Normalizes any accepted catalog shape to what a `FluentBundle` can consume.
  * JSON objects are converted; strings and arrays pass through untouched.

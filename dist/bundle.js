@@ -43,17 +43,20 @@ function createFluentBundle(locale, ftlSource, options = {}) {
   }
   return getCachedFluentBundle(canonicalLocale, toFluentSource(ftlSource), options);
 }
+function isFluentBundleArray(value) {
+  return Array.isArray(value);
+}
 function stripBidiIsolates(value) {
   return value.replace(/[\u2068\u2069]/g, "");
 }
 function unwrapFluentValueObject(value) {
   if (!("value" in value)) return void 0;
-  const valueOf = value.valueOf;
+  const valueOf = Reflect.get(value, "valueOf");
   if (typeof valueOf !== "function" || valueOf === Object.prototype.valueOf) {
     return void 0;
   }
   try {
-    return valueOf.call(value);
+    return Reflect.apply(valueOf, value, []);
   } catch {
     return void 0;
   }
@@ -129,7 +132,7 @@ function createTranslator(bundle, namespaceOrFallbackOrOpts, maybeNamespace) {
         allBundles.push(opts.fallbackBundle);
       }
       if (opts.fallbackBundles) {
-        const list = Array.isArray(opts.fallbackBundles) ? opts.fallbackBundles : [opts.fallbackBundles];
+        const list = isFluentBundleArray(opts.fallbackBundles) ? opts.fallbackBundles : [opts.fallbackBundles];
         for (const fb of list) {
           if (fb && !allBundles.includes(fb)) allBundles.push(fb);
         }
