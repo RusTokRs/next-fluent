@@ -1,4 +1,5 @@
 import path from 'node:path';
+import type { NextConfig } from 'next';
 import { watchCatalogs, writeTypeDeclarations } from './catalog-io';
 
 /** Automatic `next-fluent typegen` wiring for `next dev` / `next build`. */
@@ -15,18 +16,52 @@ export interface NextFluentPluginOptions {
   typegen?: TypegenPluginOptions;
 }
 
-export interface NextConfigLike {
-  webpack?: (config: any, context: any) => any;
-  experimental?: {
-    turbo?: {
-      resolveAlias?: Record<string, string>;
-    };
-    [key: string]: any;
+export type NextConfigLike = NextConfig;
+
+interface WebpackResolveConfig {
+  alias?: Record<string, unknown> | unknown[] | false;
+  [key: string]: unknown;
+}
+
+interface WebpackConfigLike {
+  resolve?: WebpackResolveConfig | false;
+  [key: string]: unknown;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isWebpackConfig(value: unknown): value is WebpackConfigLike {
+  return isRecord(value);
+}
+
+function isWebpackResolveConfig(value: unknown): value is WebpackResolveConfig {
+  return isRecord(value);
+}
+
+function addWebpackAlias(config: WebpackConfigLike, name: string, target: string): void {
+  const resolve = isWebpackResolveConfig(config.resolve) ? config.resolve : {};
+  config.resolve = resolve;
+
+  if (Array.isArray(resolve.alias)) {
+    const aliases: unknown[] = resolve.alias;
+    const existing = aliases.find(
+      (entry): entry is Record<string, unknown> => isRecord(entry) && entry.name === name
+    );
+    if (existing) {
+      existing.alias = target;
+    } else {
+      aliases.push({ name, alias: target });
+    }
+    resolve.alias = aliases;
+    return;
+  }
+
+  resolve.alias = {
+    ...(isRecord(resolve.alias) ? resolve.alias : {}),
+    [name]: target,
   };
-  turbopack?: {
-    resolveAlias?: Record<string, string>;
-  };
-  [key: string]: any;
 }
 
 /**
@@ -64,7 +99,9 @@ export function createNextFluentPlugin(
           });
         }
       } catch (error) {
-        console.error(`[next-fluent] Type generation failed: ${(error as Error).message}`);
+        const message =
+          error instanceof Error ? error.message : typeof error === 'string' ? error : 'Unknown error';
+        console.error(`[next-fluent] Type generation failed: ${message}`);
       }
     }
 
@@ -75,14 +112,27 @@ export function createNextFluentPlugin(
     return {
       ...nextConfig,
       webpack(config, context) {
-        config.resolve = config.resolve || {};
-        config.resolve.alias = config.resolve.alias || {};
-        config.resolve.alias['next-fluent/config'] = resolvedPath;
-
-        if (typeof nextConfig.webpack === 'function') {
-          return nextConfig.webpack(config, context);
+        const initialConfig: unknown = config;
+        if (!isWebpackConfig(initialConfig)) {
+          throw new TypeError('[next-fluent] Next.js supplied an invalid Webpack configuration.');
         }
-        return config;
+
+        let finalConfig = initialConfig;
+        if (typeof nextConfig.webpack === 'function') {
+          const customized: unknown = nextConfig.webpack(initialConfig, context);
+          if (customized !== undefined && customized !== null) {
+            if (!isWebpackConfig(customized)) {
+              throw new TypeError('[next-fluent] The custom Webpack hook must return a configuration object.');
+            }
+            finalConfig = customized;
+          }
+        }
+
+        // Apply the internal alias after the user's hook so returning a fresh
+        // config cannot accidentally remove it. Both Webpack alias shapes are
+        // supported: an object map and an ordered array of alias entries.
+        addWebpackAlias(finalConfig, 'next-fluent/config', resolvedPath);
+        return finalConfig;
       },
       // Top-level `turbopack` is the supported location since Next 15.3; the
       // old `experimental.turbo` spelling is an alias Next keeps for 13.0-15.2,

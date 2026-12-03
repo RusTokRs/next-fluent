@@ -6,6 +6,7 @@ import { domainLocalePrefix, findLocaleDomain } from './domain-routing';
 import type { FluentBundle, FluentFunction } from '@fluent/bundle';
 import type {
   DefaultKey,
+  FluentMessages,
   FormattedMessageProps,
   Formatter,
   Formats,
@@ -22,7 +23,7 @@ import { isJsonCatalog, jsonToFluent, type MessageSource } from './catalog';
 import { createFormatter } from './formatter';
 import { computeSourceHash } from './cache';
 import { resolveLocalizedPathname, switchLocaleHref } from './nav-url';
-import type { NavigationConfig } from './types';
+import type { LocalizedLinkConfig, NavigationHref } from './types';
 
 export type { FormattedMessageProps };
 export { createFormatter };
@@ -107,10 +108,21 @@ function useStableFunctions(
  * removes. A bundler that does not replace it keeps the check, which is the
  * harmless direction to fail in.
  */
+function isCatalogText(source: unknown): source is string | readonly string[] {
+  return typeof source === 'string' ||
+    (Array.isArray(source) && source.every((entry: unknown) => typeof entry === 'string'));
+}
+
+function isFluentBundleArray(
+  value: FluentBundle | readonly FluentBundle[]
+): value is readonly FluentBundle[] {
+  return Array.isArray(value);
+}
+
 function warnAboutUnreadableEntries(locale: string, source: MessageSource | FluentBundle): void {
   if (process.env.NODE_ENV === 'production') return;
-  if (typeof source === 'string' || Array.isArray(source)) {
-    warnAboutDroppedEntries(locale, source as string | readonly string[]);
+  if (isCatalogText(source)) {
+    warnAboutDroppedEntries(locale, source);
   }
 }
 
@@ -174,16 +186,16 @@ export function FluentProvider({
   // for its shape, which cannot change without the normalized value changing.
   const messagesKey = useMemo(
     () =>
-      typeof normalizedMessages === 'string' || Array.isArray(normalizedMessages)
-        ? computeSourceHash(normalizedMessages as string | readonly string[])
+      isCatalogText(normalizedMessages)
+        ? computeSourceHash(normalizedMessages)
         : null,
     [normalizedMessages]
   );
 
   const fallbackMessagesKey = useMemo(
     () =>
-      typeof normalizedFallbackMessages === 'string' || Array.isArray(normalizedFallbackMessages)
-        ? computeSourceHash(normalizedFallbackMessages as string | readonly string[])
+      isCatalogText(normalizedFallbackMessages)
+        ? computeSourceHash(normalizedFallbackMessages)
         : null,
     [normalizedFallbackMessages]
   );
@@ -195,34 +207,34 @@ export function FluentProvider({
 
   const bundle = useMemo<FluentBundle | null>(() => {
     if (!normalizedMessages) return null;
-    if (typeof normalizedMessages === 'string' || Array.isArray(normalizedMessages)) {
-      warnAboutUnreadableEntries(locale, normalizedMessages as string | readonly string[]);
-      return createFluentBundle(locale, normalizedMessages as string | readonly string[], {
+    if (isCatalogText(normalizedMessages)) {
+      warnAboutUnreadableEntries(locale, normalizedMessages);
+      return createFluentBundle(locale, normalizedMessages, {
         functions: stableFunctions,
         useIsolating,
       });
     }
-    return normalizedMessages as FluentBundle;
+    return normalizedMessages;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [locale, bundleIdentity, stableFunctions, useIsolating]);
 
   const fallbackBundle = useMemo<FluentBundle | null>(() => {
     if (!normalizedFallbackMessages) return null;
     const fLocale = fallbackLocale || 'en';
-    if (typeof normalizedFallbackMessages === 'string' || Array.isArray(normalizedFallbackMessages)) {
-      warnAboutUnreadableEntries(fLocale, normalizedFallbackMessages as string | readonly string[]);
-      return createFluentBundle(fLocale, normalizedFallbackMessages as string | readonly string[], {
+    if (isCatalogText(normalizedFallbackMessages)) {
+      warnAboutUnreadableEntries(fLocale, normalizedFallbackMessages);
+      return createFluentBundle(fLocale, normalizedFallbackMessages, {
         functions: stableFunctions,
         useIsolating,
       });
     }
-    return normalizedFallbackMessages as FluentBundle;
+    return normalizedFallbackMessages;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fallbackLocale, fallbackBundleIdentity, stableFunctions, useIsolating]);
 
   const resolvedFallbackBundles = useMemo<readonly FluentBundle[] | undefined>(() => {
     if (fallbackBundles) {
-      return Array.isArray(fallbackBundles) ? fallbackBundles : [fallbackBundles];
+      return isFluentBundleArray(fallbackBundles) ? fallbackBundles : [fallbackBundles];
     }
     if (fallbackBundle) {
       return [fallbackBundle];
@@ -235,8 +247,8 @@ export function FluentProvider({
       locale,
       bundle,
       messages:
-        typeof normalizedMessages === 'string' || Array.isArray(normalizedMessages)
-          ? (normalizedMessages as string | readonly string[])
+        isCatalogText(normalizedMessages)
+          ? (normalizedMessages)
           : undefined,
       fallbackLocale,
       fallbackBundle,
@@ -350,7 +362,7 @@ export function useTranslations(namespace?: string): Translations {
         strictNamespace: context.strictNamespace,
         onError: context.onError,
         getMessageFallback: context.getMessageFallback,
-      }) as Translations,
+      }),
     [
       context.bundle,
       context.fallbackBundle,
@@ -366,8 +378,8 @@ export function useTranslations(namespace?: string): Translations {
 }
 
 export function FormattedMessage<
-  Key extends string = DefaultKey,
-  ArgsMap extends Record<string, any> = Record<string, any>
+  Key extends DefaultKey = DefaultKey,
+  ArgsMap extends object = FluentMessages
 >({
   id,
   args,
@@ -383,7 +395,7 @@ export function FormattedMessage<
   }
 
   const combinedValues: RichTranslationValues = {
-    ...(args as any),
+    ...(args ?? {}),
     ...values,
   };
 
@@ -404,10 +416,20 @@ export function FormattedMessage<
  * Locale-aware link body. It lives in the client entry so that `createNavigation`
  * can expose a hook-free wrapper that Server Components may render.
  */
-export const LocalizedLink = forwardRef<HTMLAnchorElement, any>(
+type LocalizedLinkProps = Omit<
+  React.ComponentPropsWithoutRef<typeof NextLink>,
+  'href' | 'locale'
+> & {
+  navConfig: LocalizedLinkConfig;
+  href: NavigationHref;
+  locale?: string;
+  forcePrefix?: boolean;
+};
+
+export const LocalizedLink = forwardRef<HTMLAnchorElement, LocalizedLinkProps>(
   function LocalizedLink({ navConfig, href, locale: propLocale, forcePrefix, ...rest }, ref) {
     const currentLocale = useLocale();
-    const targetLocale = propLocale ?? currentLocale ?? (navConfig as NavigationConfig).defaultLocale;
+    const targetLocale = propLocale ?? currentLocale ?? navConfig.defaultLocale;
     const localizedHref = switchLocaleHref(
       resolveLocalizedPathname({ href, locale: targetLocale, forcePrefix }, navConfig),
       propLocale,

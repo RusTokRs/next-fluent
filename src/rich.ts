@@ -26,6 +26,25 @@ const TOKEN_OR_TAG_PATTERN =
 
 const STRIP_PATTERN = new RegExp(TOKEN_OR_TAG_PATTERN, 'g');
 
+function interpolationText(value: unknown): string | undefined {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'bigint' || typeof value === 'boolean') {
+    return String(value);
+  }
+  if (value instanceof Date) return value.toString();
+  if (typeof value !== 'object' || value === null) return undefined;
+
+  const valueOf: unknown = Reflect.get(value, 'valueOf');
+  if (typeof valueOf !== 'function' || valueOf === Object.prototype.valueOf) return undefined;
+  const primitive: unknown = Reflect.apply(valueOf, value, []);
+  return typeof primitive === 'string' ||
+    typeof primitive === 'number' ||
+    typeof primitive === 'bigint' ||
+    typeof primitive === 'boolean'
+    ? String(primitive)
+    : undefined;
+}
+
 /**
  * Removes rich-text markers (React element tokens and `<tag>` markup) from a
  * formatted message, leaving readable plain text. Bidi isolation marks are
@@ -98,7 +117,10 @@ export function parseRichText(
         } else if (typeof val === 'function') {
           stack[stack.length - 1].children.push(val(null));
         } else if (val !== undefined && val !== null) {
-          stack[stack.length - 1].children.push(String(val));
+          const textValue = interpolationText(val);
+          if (textValue !== undefined) {
+            stack[stack.length - 1].children.push(textValue);
+          }
         }
       } else {
         stack[stack.length - 1].children.push(fullMatch);

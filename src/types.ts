@@ -37,40 +37,40 @@ declare global {
 type AppFluentMessages = FluentMessages;
 export type { AppFluentMessages as FluentMessages };
 
-export type DefaultKey = keyof FluentMessages extends never
-  ? string
-  : keyof FluentMessages & string;
+type FluentMessageKeys = Extract<keyof FluentMessages, string>;
 
-export type NamespaceKeys<Namespace extends string> = keyof FluentMessages extends never
+export type DefaultKey = FluentMessageKeys extends never ? string : FluentMessageKeys;
+
+export type NamespaceKeys<Namespace extends string> = FluentMessageKeys extends never
   ? string
   : {
-      [K in keyof FluentMessages & string]: K extends `${Namespace}.${infer Rest}`
+      [K in FluentMessageKeys]: K extends `${Namespace}.${infer Rest}`
         ? Rest
         : K extends `${Namespace}-${infer Rest}`
           ? Rest
           : never;
-    }[keyof FluentMessages & string];
+    }[FluentMessageKeys];
 
-export type NamespaceArgs<Namespace extends string> = keyof FluentMessages extends never
-  ? Record<string, any>
+export type NamespaceArgs<Namespace extends string> = FluentMessageKeys extends never
+  ? FluentArgs
   : {
-      [K in keyof FluentMessages & string as K extends `${Namespace}.${infer Rest}`
+      [K in FluentMessageKeys as K extends `${Namespace}.${infer Rest}`
         ? Rest
         : K extends `${Namespace}-${infer Rest}`
           ? Rest
           : never]: FluentMessages[K];
     };
 
-export type MessageArgsFor<K extends string, ArgsMap> =
+export type MessageArgsFor<K extends string, ArgsMap extends object> =
   K extends keyof ArgsMap
     ? ArgsMap[K] extends Record<string, never> | undefined
       ? [args?: never]
-      : [args: ArgsMap[K]]
+      : [args: ArgsMap[K] & FluentArgs]
     : [args?: FluentArgs];
 
 export interface TranslationFn<
   Key extends string = DefaultKey,
-  ArgsMap extends Record<string, any> = AppFluentMessages
+  ArgsMap extends object = AppFluentMessages
 > {
   <K extends Key>(key: K, ...args: MessageArgsFor<K, ArgsMap>): string;
   raw<K extends Key>(key: K, ...args: MessageArgsFor<K, ArgsMap>): string[] | string;
@@ -84,20 +84,26 @@ export interface TranslationFn<
 
 export type Translations<
   Key extends string = DefaultKey,
-  ArgsMap extends Record<string, any> = AppFluentMessages
+  ArgsMap extends object = AppFluentMessages
 > = TranslationFn<Key, ArgsMap>;
 
-export interface FormattedMessageProps<
-  Key extends string = DefaultKey,
-  ArgsMap extends Record<string, any> = AppFluentMessages
-> {
+type FormattedMessageArgs<Key extends DefaultKey, ArgsMap extends object> =
+  Key extends keyof ArgsMap
+    ? ArgsMap[Key] extends Record<string, never> | undefined
+      ? { args?: never }
+      : { args: ArgsMap[Key] & FluentArgs }
+    : { args?: FluentArgs };
+
+export type FormattedMessageProps<
+  Key extends DefaultKey = DefaultKey,
+  ArgsMap extends object = AppFluentMessages
+> = {
   id: Key;
-  args?: Key extends keyof ArgsMap ? ArgsMap[Key] : FluentArgs;
   values?: RichTranslationValues;
   fallback?: React.ReactNode;
   className?: string;
   as?: React.ElementType;
-}
+} & FormattedMessageArgs<Key, ArgsMap>;
 
 export interface FormatterOptions {
   locale: string;
@@ -171,6 +177,11 @@ export interface NavigationConfig<Locales extends readonly string[] = readonly s
   basePath?: string;
 }
 
+/** Internal link config widened across locale-specific pathname maps. */
+export type LocalizedLinkConfig = Omit<NavigationConfig, 'pathnames'> & {
+  pathnames?: Pathnames<any>;
+};
+
 export interface UrlObject {
   auth?: string | null;
   hash?: string | null;
@@ -182,7 +193,7 @@ export interface UrlObject {
   search?: string | null;
   slashes?: boolean | null;
   port?: string | number | null;
-  query?: Record<string, any> | string | null;
+  query?: Record<string, unknown> | string | null;
 }
 
 export type Href = string | UrlObject;
@@ -349,7 +360,7 @@ export interface I18nMiddlewareOptions {
   localePrefix?: LocalePrefixConfig;
   cookieName?: string;
   headerName?: string;
-  pathnames?: Pathnames<any>;
+  pathnames?: Pathnames;
   domains?: readonly DomainConfig[];
   basePath?: string;
   /**
@@ -381,7 +392,7 @@ export interface I18nConfig {
   localePrefix?: LocalePrefixConfig;
   cookieName?: string;
   headerName?: string;
-  pathnames?: Pathnames<any>;
+  pathnames?: Pathnames;
   domains?: readonly DomainConfig[];
   basePath?: string;
   trustedHosts?: readonly string[];

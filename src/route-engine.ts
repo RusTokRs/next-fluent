@@ -4,6 +4,29 @@ import { matchSupportedLocale, validateLocalePrefix } from './utils';
 type Params = Record<string, string | string[]>;
 interface Match { template: string; params: Params; }
 
+function isUnknownArray(value: unknown): value is readonly unknown[] {
+  return Array.isArray(value);
+}
+
+function routeParamValue(value: unknown): string | string[] | undefined {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'bigint' || typeof value === 'boolean') {
+    return String(value);
+  }
+  if (!isUnknownArray(value)) return undefined;
+
+  const result: string[] = [];
+  for (const item of value) {
+    if (typeof item === 'string') result.push(item);
+    else if (typeof item === 'number' || typeof item === 'bigint' || typeof item === 'boolean') {
+      result.push(String(item));
+    } else {
+      return undefined;
+    }
+  }
+  return result;
+}
+
 function segments(path: string): string[] {
   return path.split('/').filter(Boolean);
 }
@@ -135,8 +158,9 @@ export function localizePath(
   if (!match) return { pathname, consumed: [] };
   const params = { ...match.params };
   for (const [name, value] of Object.entries(query ?? {})) {
-    if (value !== undefined && value !== null) {
-      params[name] = Array.isArray(value) ? value.map(String) : String(value);
+    const normalized = routeParamValue(value);
+    if (normalized !== undefined) {
+      params[name] = normalized;
     }
   }
   const target = externalTemplate(match.template, targetLocale, pathnames);

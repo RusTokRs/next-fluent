@@ -16,7 +16,7 @@ export interface AlternateLinksOptions {
   pathname: string;
   /** Internal route template matched for the current request, when known. */
   internalTemplate?: string;
-  pathnames?: Pathnames<any>;
+  pathnames?: Pathnames;
   domains?: readonly DomainConfig[];
   basePath?: string;
   search?: string;
