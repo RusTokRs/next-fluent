@@ -301,18 +301,24 @@ export interface WatchCatalogsOptions {
    * to exit even though the config evaluated a watcher.
    */
   unref?: boolean;
-  /** Polling interval in ms when `unref` is set. Defaults to 300. */
+  /** Polling interval in ms when polling is used. Defaults to 300. */
   intervalMs?: number;
 }
 
 /** Signature of every catalog file, or null when the watched directory is unavailable. */
-function catalogSnapshot(dir: string): string | null {
+function catalogSnapshot(input: string): string | null {
   try {
-    if (!fs.statSync(dir).isDirectory()) return null;
-    return collectCatalogFiles(dir)
+    const targetStats = fs.statSync(input);
+    const isDirectory = targetStats.isDirectory();
+    if (!isDirectory && !(targetStats.isFile() && isCatalogFile(path.basename(input)))) {
+      return null;
+    }
+    const files = isDirectory ? collectCatalogFiles(input) : [input];
+    const root = isDirectory ? input : path.dirname(input);
+    return files
       .map((file) => {
         const stats = fs.statSync(file);
-        return `${path.relative(dir, file)}:${stats.mtimeMs}:${stats.size}`;
+        return path.relative(root, file) + ':' + stats.mtimeMs + ':' + stats.ctimeMs + ':' + stats.size + ':' + stats.ino;
       })
       .sort()
       .join('|');
@@ -323,11 +329,12 @@ function catalogSnapshot(dir: string): string | null {
 
 /**
  * Regenerates on every catalog change (debounced). Returns a stop function.
- * Errors are reported through `onError` instead of killing the watcher.
+ * Errors are reported through onError instead of killing the watcher.
  *
- * With `unref` the watcher polls on an unref'd timer instead of using
- * `fs.watch`: a recursive `fs.watch` keeps the event loop alive even after
- * `unref()` on Linux, which would stop `next build` from ever exiting.
+ * With unref the watcher polls on an unref'd timer instead of using fs.watch:
+ * a recursive fs.watch keeps the event loop alive even after unref() on Linux,
+ * which would stop next build from ever exiting. Polling is also used for a
+ * single catalog file and for an input path that has not been created yet.
  */
 function normalizeWatcherError(error: unknown): Error {
   if (error instanceof Error) return error;
@@ -340,19 +347,26 @@ export function watchCatalogs(
   handlers: WatchCatalogsOptions = {}
 ): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let poller: ReturnType<typeof setInterval> | undefined;
+  let watcher: fs.FSWatcher | undefined;
   let targetUnavailable = false;
+  let stopped = false;
 
   const reportUnavailable = () => {
     if (targetUnavailable) return;
     targetUnavailable = true;
     handlers.onError?.(
-      new Error('[next-fluent] Cannot watch ' + input + ': directory is missing or unreadable.')
+      new Error(
+        '[next-fluent] Cannot watch ' + input +
+          ': directory is missing or unreadable, or catalog file is not yet available.'
+      )
     );
   };
 
-  const ensureWatchDirectory = (): boolean => {
+  const ensureWatchTarget = (): boolean => {
     try {
-      if (fs.statSync(input).isDirectory()) {
+      const stats = fs.statSync(input);
+      if (stats.isDirectory() || (stats.isFile() && isCatalogFile(path.basename(input)))) {
         targetUnavailable = false;
         return true;
       }
@@ -367,7 +381,7 @@ export function watchCatalogs(
   const regenerate = () => {
     clearTimeout(timer);
     timer = setTimeout(() => {
-      if (!ensureWatchDirectory()) return;
+      if (stopped || !ensureWatchTarget()) return;
       try {
         const result = writeTypeDeclarations(input, output);
         if (result.changed) handlers.onUpdate?.(result);
@@ -377,29 +391,20 @@ export function watchCatalogs(
     }, 50);
   };
 
-  // Checked before either watch strategy, not just the `fs.watch` one. The
-  // polling branch used with `unref` compares snapshots, and a snapshot of
-  // something unreadable is always the same empty string — so an unusable target
-  // there never changes, never regenerates and never says anything. The Next.js
-  // plugin always passes `unref`, which made a `typegen.input` pointing at a
-  // single catalog file look like it was being watched while nothing was.
-  let stats: fs.Stats | undefined;
-  try {
-    stats = fs.statSync(input, { throwIfNoEntry: false });
-  } catch {
-    stats = undefined;
-  }
-  if (!stats?.isDirectory()) {
-    handlers.onError?.(
-      new Error(`[next-fluent] Cannot watch ${input}: it is not a directory.`)
-    );
-    return () => clearTimeout(timer);
-  }
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    clearTimeout(timer);
+    if (poller) clearInterval(poller);
+    watcher?.close();
+  };
 
-  if (handlers.unref) {
-    let signature = catalogSnapshot(input);
+  const startPolling = (initialSignature: string | null) => {
+    if (poller || stopped) return;
+    let signature = initialSignature;
     if (signature === null) reportUnavailable();
-    const poller = setInterval(() => {
+    poller = setInterval(() => {
+      if (stopped) return;
       const next = catalogSnapshot(input);
       if (next === null) {
         reportUnavailable();
@@ -416,35 +421,71 @@ export function watchCatalogs(
         regenerate();
       }
     }, handlers.intervalMs ?? 300);
-    poller.unref?.();
-    return () => {
-      clearInterval(poller);
-      clearTimeout(timer);
-    };
+    if (handlers.unref) poller.unref?.();
+  };
+
+  let stats: fs.Stats | undefined;
+  try {
+    stats = fs.statSync(input);
+  } catch {
+    stats = undefined;
+  }
+  if (
+    stats &&
+    !stats.isDirectory() &&
+    !(stats.isFile() && isCatalogFile(path.basename(input)))
+  ) {
+    handlers.onError?.(
+      new Error('[next-fluent] Cannot watch ' + input + ': input must be a directory or a .ftl/.json file.')
+    );
+    return stop;
   }
 
-  // `fs.watch` does not fail consistently: on Linux/Node 22 a missing directory
-  // throws synchronously, but Node 24 and Windows hand back a watcher that never
-  // fires and never reports, leaving the dev watcher silently dead. Checking the
-  // target first turns that into the `onError` the callers already expect.
-  let watcher: fs.FSWatcher;
+  const initialSignature = catalogSnapshot(input);
+  if (initialSignature === null) reportUnavailable();
+
+  // The Next.js plugin uses unref polling so it cannot keep next build alive.
+  // Files and not-yet-created paths also need polling: fs.watch cannot observe
+  // a file's replacement reliably or attach to a directory that does not exist.
+  if (handlers.unref || !stats?.isDirectory() || initialSignature === null) {
+    startPolling(initialSignature);
+    return stop;
+  }
+
   try {
-    watcher = fs.watch(input, { recursive: true }, (_event, filename) => {
-      if (filename && !isCatalogFile(String(filename))) return;
+    watcher = fs.watch(input, { recursive: true }, (eventType) => {
+      if (stopped) return;
+      // A rename may mean the watched directory itself was replaced. Switch
+      // to polling so we follow the new inode and do not stay attached to the old one.
+      if (eventType === 'rename') {
+        watcher?.close();
+        startPolling(catalogSnapshot(input));
+        regenerate();
+        return;
+      }
+      if (!ensureWatchTarget()) {
+        watcher?.close();
+        startPolling(catalogSnapshot(input));
+        return;
+      }
       regenerate();
     });
   } catch (error) {
     handlers.onError?.(normalizeWatcherError(error));
-    return () => clearTimeout(timer);
+    startPolling(catalogSnapshot(input));
+    return stop;
   }
 
   // Errors raised after the watcher exists (the directory disappears, the
   // inotify limit is reached) are emitted asynchronously; without a listener
-  // Node treats them as uncaught exceptions.
-  watcher.on('error', (error) => handlers.onError?.(error));
+  // Node treats them as uncaught exceptions. Fall back to polling so a removed
+  // directory can be recreated without restarting the process.
+  watcher.on('error', (error) => {
+    if (stopped) return;
+    handlers.onError?.(error);
+    watcher?.close();
+    startPolling(catalogSnapshot(input));
+  });
 
-  return () => {
-    clearTimeout(timer);
-    watcher.close();
-  };
+  return stop;
 }

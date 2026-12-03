@@ -35,6 +35,9 @@ function createNextFluentPlugin(i18nRequestPath = "./src/i18n/request.ts", optio
     if (options.typegen) {
       const input = path.resolve(process.cwd(), options.typegen.input ?? "./messages");
       const output = path.resolve(process.cwd(), options.typegen.output ?? "./next-fluent.d.ts");
+      const isProduction = process.env.NODE_ENV === "production";
+      const shouldWatch = options.typegen.watch !== false && !isProduction;
+      let initialError;
       try {
         const result = writeTypeDeclarations(input, output);
         if (result.changed) {
@@ -42,20 +45,37 @@ function createNextFluentPlugin(i18nRequestPath = "./src/i18n/request.ts", optio
             `[next-fluent] Generated message types at ${path.relative(process.cwd(), output)}`
           );
         }
-        const isProduction = process.env.NODE_ENV === "production";
-        if (options.typegen.watch !== false && !isProduction) {
-          watchCatalogs(input, output, {
-            unref: true,
-            onUpdate: () => console.log("[next-fluent] Regenerated message types."),
-            onError: (error) => console.error(`[next-fluent] Type generation failed: ${error.message}`)
-          });
-        }
       } catch (error) {
         const message = error instanceof Error ? error.message : typeof error === "string" ? error : "Unknown error";
-        if (process.env.NODE_ENV === "production") {
+        if (isProduction) {
           throw new Error(`[next-fluent] Type generation failed: ${message}`, { cause: error });
         }
-        console.error(`[next-fluent] Type generation failed: ${message}`);
+        initialError = error instanceof Error ? error : new Error(message);
+      }
+      if (shouldWatch) {
+        watchCatalogs(input, output, {
+          unref: true,
+          onUpdate: () => console.log("[next-fluent] Regenerated message types."),
+          onError: (error) => console.error(`[next-fluent] Type generation failed: ${error.message}`)
+        });
+        if (initialError && initialError.message.startsWith("[next-fluent] Catalog input")) {
+          try {
+            const result = writeTypeDeclarations(input, output);
+            if (result.changed) {
+              console.log(
+                `[next-fluent] Generated message types at ${path.relative(process.cwd(), output)}`
+              );
+            }
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            if (!message.startsWith("[next-fluent] Catalog input")) {
+              console.error(`[next-fluent] Type generation failed: ${message}`);
+            }
+          }
+        }
+      }
+      if (initialError && (!shouldWatch || !initialError.message.startsWith("[next-fluent] Catalog input"))) {
+        console.error(`[next-fluent] Type generation failed: ${initialError.message}`);
       }
     }
     const resolvedPath = path.resolve(process.cwd(), i18nRequestPath);

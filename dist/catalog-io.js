@@ -152,12 +152,16 @@ function writeTypeDeclarations(input, output) {
   fs.writeFileSync(output, content, "utf8");
   return { files, changed: true, output };
 }
-function catalogSnapshot(dir) {
+function catalogSnapshot(input) {
   try {
-    if (!fs.statSync(dir).isDirectory()) return null;
-    return collectCatalogFiles(dir).map((file) => {
+    const targetStats = fs.statSync(input);
+    const isDirectory = targetStats.isDirectory();
+    if (!isDirectory && !(targetStats.isFile() && isCatalogFile(path.basename(input)))) return null;
+    const files = isDirectory ? collectCatalogFiles(input) : [input];
+    const root = isDirectory ? input : path.dirname(input);
+    return files.map((file) => {
       const stats = fs.statSync(file);
-      return path.relative(dir, file) + ":" + stats.mtimeMs + ":" + stats.size;
+      return path.relative(root, file) + ":" + stats.mtimeMs + ":" + stats.ctimeMs + ":" + stats.size + ":" + stats.ino;
     }).sort().join("|");
   } catch {
     return null;
@@ -169,17 +173,21 @@ function normalizeWatcherError(error) {
 }
 function watchCatalogs(input, output, handlers = {}) {
   let timer;
+  let poller;
+  let watcher;
   let targetUnavailable = false;
+  let stopped = false;
   const reportUnavailable = () => {
     if (targetUnavailable) return;
     targetUnavailable = true;
     handlers.onError?.(
-      new Error("[next-fluent] Cannot watch " + input + ": directory is missing or unreadable.")
+      new Error("[next-fluent] Cannot watch " + input + ": directory is missing or unreadable, or catalog file is not yet available.")
     );
   };
-  const ensureWatchDirectory = () => {
+  const ensureWatchTarget = () => {
     try {
-      if (fs.statSync(input).isDirectory()) {
+      const stats = fs.statSync(input);
+      if (stats.isDirectory() || stats.isFile() && isCatalogFile(path.basename(input))) {
         targetUnavailable = false;
         return true;
       }
@@ -191,7 +199,7 @@ function watchCatalogs(input, output, handlers = {}) {
   const regenerate = () => {
     clearTimeout(timer);
     timer = setTimeout(() => {
-      if (!ensureWatchDirectory()) return;
+      if (stopped || !ensureWatchTarget()) return;
       try {
         const result = writeTypeDeclarations(input, output);
         if (result.changed) handlers.onUpdate?.(result);
@@ -200,22 +208,19 @@ function watchCatalogs(input, output, handlers = {}) {
       }
     }, 50);
   };
-  let stats;
-  try {
-    stats = fs.statSync(input, { throwIfNoEntry: false });
-  } catch {
-    stats = void 0;
-  }
-  if (!stats?.isDirectory()) {
-    handlers.onError?.(
-      new Error(`[next-fluent] Cannot watch ${input}: it is not a directory.`)
-    );
-    return () => clearTimeout(timer);
-  }
-  if (handlers.unref) {
-    let signature = catalogSnapshot(input);
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    clearTimeout(timer);
+    if (poller) clearInterval(poller);
+    watcher?.close();
+  };
+  const startPolling = (initialSignature) => {
+    if (poller || stopped) return;
+    let signature = initialSignature;
     if (signature === null) reportUnavailable();
-    const poller = setInterval(() => {
+    poller = setInterval(() => {
+      if (stopped) return;
       const next = catalogSnapshot(input);
       if (next === null) {
         reportUnavailable();
@@ -232,27 +237,54 @@ function watchCatalogs(input, output, handlers = {}) {
         regenerate();
       }
     }, handlers.intervalMs ?? 300);
-    poller.unref?.();
-    return () => {
-      clearInterval(poller);
-      clearTimeout(timer);
-    };
-  }
-  let watcher;
+    if (handlers.unref) poller.unref?.();
+  };
+  let stats;
   try {
-    watcher = fs.watch(input, { recursive: true }, (_event, filename) => {
-      if (filename && !isCatalogFile(String(filename))) return;
+    stats = fs.statSync(input);
+  } catch {
+    stats = void 0;
+  }
+  if (stats && !stats.isDirectory() && !(stats.isFile() && isCatalogFile(path.basename(input)))) {
+    handlers.onError?.(
+      new Error("[next-fluent] Cannot watch " + input + ": input must be a directory or a .ftl/.json file.")
+    );
+    return stop;
+  }
+  const initialSignature = catalogSnapshot(input);
+  if (initialSignature === null) reportUnavailable();
+  if (handlers.unref || !stats?.isDirectory() || initialSignature === null) {
+    startPolling(initialSignature);
+    return stop;
+  }
+  try {
+    watcher = fs.watch(input, { recursive: true }, (eventType) => {
+      if (stopped) return;
+      if (eventType === "rename") {
+        watcher?.close();
+        startPolling(catalogSnapshot(input));
+        regenerate();
+        return;
+      }
+      if (!ensureWatchTarget()) {
+        watcher?.close();
+        startPolling(catalogSnapshot(input));
+        return;
+      }
       regenerate();
     });
   } catch (error) {
     handlers.onError?.(normalizeWatcherError(error));
-    return () => clearTimeout(timer);
+    startPolling(catalogSnapshot(input));
+    return stop;
   }
-  watcher.on("error", (error) => handlers.onError?.(error));
-  return () => {
-    clearTimeout(timer);
-    watcher.close();
-  };
+  watcher.on("error", (error) => {
+    if (stopped) return;
+    handlers.onError?.(error);
+    watcher?.close();
+    startPolling(catalogSnapshot(input));
+  });
+  return stop;
 }
 export {
   CATALOG_EXTENSIONS,

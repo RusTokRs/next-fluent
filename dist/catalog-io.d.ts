@@ -104,7 +104,7 @@ export interface WatchCatalogsOptions {
      * to exit even though the config evaluated a watcher.
      */
     unref?: boolean;
-    /** Polling interval in ms when `unref` is set. Defaults to 300. */
+    /** Polling interval in ms when polling is used. Defaults to 300. */
     intervalMs?: number;
 }
 export declare function watchCatalogs(input: string, output: string, handlers?: WatchCatalogsOptions): () => void;

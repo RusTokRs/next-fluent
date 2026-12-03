@@ -28,6 +28,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `421 Misdirected Request`. The allow-list normalizes explicit default ports
   and rejects duplicate domain authorities that differ only by `:443`.
 
+### Fixed
+
+- The Next.js typegen watcher now supports both catalog directories and single
+  .ftl/.json files. In development it remains active when the configured input
+  does not exist yet, detects its later creation, and recovers after a watched
+  directory is removed and recreated. The plugin starts the watcher even when
+  initial generation fails; production builds still fail fast.
+
 ### Removed
 
 - An unreachable `console.warn` in the bundle cache. It reported errors returned

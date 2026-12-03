@@ -80,6 +80,9 @@ export function createNextFluentPlugin(
     if (options.typegen) {
       const input = path.resolve(process.cwd(), options.typegen.input ?? './messages');
       const output = path.resolve(process.cwd(), options.typegen.output ?? './next-fluent.d.ts');
+      const isProduction = process.env.NODE_ENV === 'production';
+      const shouldWatch = options.typegen.watch !== false && !isProduction;
+      let initialError: Error | undefined;
       try {
         const result = writeTypeDeclarations(input, output);
         if (result.changed) {
@@ -87,24 +90,50 @@ export function createNextFluentPlugin(
             `[next-fluent] Generated message types at ${path.relative(process.cwd(), output)}`
           );
         }
-        // Watching only makes sense while developing, and the handle must never
-        // hold the process open — otherwise `next build` would not exit.
-        const isProduction = process.env.NODE_ENV === 'production';
-        if (options.typegen.watch !== false && !isProduction) {
-          watchCatalogs(input, output, {
-            unref: true,
-            onUpdate: () => console.log('[next-fluent] Regenerated message types.'),
-            onError: (error) =>
-              console.error(`[next-fluent] Type generation failed: ${error.message}`),
-          });
-        }
       } catch (error) {
         const message =
           error instanceof Error ? error.message : typeof error === 'string' ? error : 'Unknown error';
-        if (process.env.NODE_ENV === 'production') {
+        if (isProduction) {
           throw new Error(`[next-fluent] Type generation failed: ${message}`, { cause: error });
         }
-        console.error(`[next-fluent] Type generation failed: ${message}`);
+        initialError = error instanceof Error ? error : new Error(message);
+      }
+
+      // Start the watcher even when the first generation failed. A missing
+      // messages directory is common during scaffolding; the unref'd poller
+      // will pick it up as soon as it appears without restarting next dev.
+      if (shouldWatch) {
+        watchCatalogs(input, output, {
+          unref: true,
+          onUpdate: () => console.log('[next-fluent] Regenerated message types.'),
+          onError: (error) =>
+            console.error(`[next-fluent] Type generation failed: ${error.message}`),
+        });
+
+        // Close the small race where the input appears after the first failed
+        // generation but before watchCatalogs takes its initial snapshot.
+        if (initialError && initialError.message.startsWith('[next-fluent] Catalog input')) {
+          try {
+            const result = writeTypeDeclarations(input, output);
+            if (result.changed) {
+              console.log(
+                `[next-fluent] Generated message types at ${path.relative(process.cwd(), output)}`
+              );
+            }
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            if (!message.startsWith('[next-fluent] Catalog input')) {
+              console.error(`[next-fluent] Type generation failed: ${message}`);
+            }
+          }
+        }
+      }
+
+      if (
+        initialError &&
+        (!shouldWatch || !initialError.message.startsWith('[next-fluent] Catalog input'))
+      ) {
+        console.error(`[next-fluent] Type generation failed: ${initialError.message}`);
       }
     }
 

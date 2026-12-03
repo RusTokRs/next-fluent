@@ -660,6 +660,11 @@ const withNextFluent = createNextFluentPlugin('./src/i18n/request.ts', {
 export default withNextFluent({});
 ```
 
+The watcher supports either a catalog directory or a single .ftl/.json file.
+If the messages directory does not exist when next dev starts, it keeps watching
+and regenerates declarations as soon as the directory is created. Single-file
+inputs are monitored too, including atomic file replacements by editors.
+
 The generator produces a declaration merging interface:
 
 ```typescript
