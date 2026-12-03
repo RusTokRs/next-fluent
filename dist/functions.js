@@ -1,15 +1,27 @@
 import { LRUCache } from "./lru.js";
 function unwrapFluentValue(val) {
-  if (val && typeof val === "object" && typeof val.valueOf === "function") {
-    return val.valueOf();
+  if (typeof val !== "object" || val === null) return val;
+  try {
+    const valueOf = Reflect.get(val, "valueOf");
+    if (typeof valueOf !== "function" || valueOf === Object.prototype.valueOf) return val;
+    return Reflect.apply(valueOf, val, []);
+  } catch {
+    return val;
   }
-  return val;
+}
+function formatFallbackValue(value) {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "bigint" || typeof value === "boolean") {
+    return String(value);
+  }
+  if (value instanceof Date) return value.toString();
+  return "";
 }
 const numberFormatCache = new LRUCache(200);
 const refusedNumberFormats = /* @__PURE__ */ new Set();
 const MAX_REFUSED_REPORTS = 200;
 function warnRefusedFormat(name, locale, named, fallback) {
-  const key = `${name}::${locale}::${Object.entries(named).map(([k, v]) => `${k}=${String(unwrapFluentValue(v))}`).sort().join(",")}`;
+  const key = `${name}::${locale}::${Object.entries(named).map(([k, v]) => `${k}=${formatFallbackValue(unwrapFluentValue(v))}`).sort().join(",")}`;
   if (refusedNumberFormats.has(key)) return;
   if (refusedNumberFormats.size >= MAX_REFUSED_REPORTS) refusedNumberFormats.clear();
   refusedNumberFormats.add(key);
@@ -39,9 +51,18 @@ function getCachedNumberFormat(locale, options) {
 }
 function displayNumber(raw) {
   if (typeof raw === "bigint") return raw;
-  const number = typeof raw === "number" ? raw : Number(raw);
+  let number;
+  try {
+    number = typeof raw === "number" ? raw : Number(raw);
+  } catch {
+    return Number.NaN;
+  }
   if (typeof raw === "string" && raw.length <= 256 && /^[+-]?\d+$/.test(raw) && !Number.isSafeInteger(number)) {
-    return BigInt(raw);
+    try {
+      return BigInt(raw);
+    } catch {
+      return number;
+    }
   }
   return number;
 }
@@ -51,10 +72,11 @@ function createDefaultFunctions(locale) {
       const rawVal = unwrapFluentValue(positional[0]);
       const num = displayNumber(rawVal);
       if (typeof num === "number" && Number.isNaN(num)) {
-        return String(rawVal ?? "");
+        return formatFallbackValue(rawVal);
       }
-      const currency = String(unwrapFluentValue(named.currency) || "USD");
-      const currencyDisplay = named.currencyDisplay ? String(unwrapFluentValue(named.currencyDisplay)) : void 0;
+      const currency = formatFallbackValue(unwrapFluentValue(named.currency)) || "USD";
+      const rawCurrencyDisplay = unwrapFluentValue(named.currencyDisplay);
+      const currencyDisplay = rawCurrencyDisplay === void 0 || rawCurrencyDisplay === null ? void 0 : formatFallbackValue(rawCurrencyDisplay);
       const minFraction = named.minimumFractionDigits !== void 0 ? Number(unwrapFluentValue(named.minimumFractionDigits)) : void 0;
       const maxFraction = named.maximumFractionDigits !== void 0 ? Number(unwrapFluentValue(named.maximumFractionDigits)) : void 0;
       try {
@@ -75,7 +97,7 @@ function createDefaultFunctions(locale) {
       const rawVal = unwrapFluentValue(positional[0]);
       const num = displayNumber(rawVal);
       if (typeof num === "number" && Number.isNaN(num)) {
-        return String(rawVal ?? "");
+        return formatFallbackValue(rawVal);
       }
       const minFraction = named.minimumFractionDigits !== void 0 ? Number(unwrapFluentValue(named.minimumFractionDigits)) : void 0;
       const maxFraction = named.maximumFractionDigits !== void 0 ? Number(unwrapFluentValue(named.maximumFractionDigits)) : void 0;

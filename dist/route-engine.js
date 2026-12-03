@@ -1,4 +1,24 @@
 import { matchSupportedLocale, validateLocalePrefix } from "./utils.js";
+function isUnknownArray(value) {
+  return Array.isArray(value);
+}
+function routeParamValue(value) {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "bigint" || typeof value === "boolean") {
+    return String(value);
+  }
+  if (!isUnknownArray(value)) return void 0;
+  const result = [];
+  for (const item of value) {
+    if (typeof item === "string") result.push(item);
+    else if (typeof item === "number" || typeof item === "bigint" || typeof item === "boolean") {
+      result.push(String(item));
+    } else {
+      return void 0;
+    }
+  }
+  return result;
+}
 function segments(path) {
   return path.split("/").filter(Boolean);
 }
@@ -53,7 +73,8 @@ function externalTemplate(internal, locale, pathnames) {
 function findInternalPath(pathname, locale, pathnames) {
   if (!pathnames) return null;
   if (Object.hasOwn(pathnames, pathname) && segments(pathname).some(parameter)) {
-    return { template: pathname, params: matchTemplate(pathname, pathname) };
+    const params = matchTemplate(pathname, pathname);
+    if (params) return { template: pathname, params };
   }
   const entries = Object.keys(pathnames);
   for (const localized of [true, false]) {
@@ -104,8 +125,9 @@ function localizePath(pathname, sourceLocale, targetLocale, pathnames, query, lo
   if (!match) return { pathname, consumed: [] };
   const params = { ...match.params };
   for (const [name, value] of Object.entries(query ?? {})) {
-    if (value !== void 0 && value !== null) {
-      params[name] = Array.isArray(value) ? value.map(String) : String(value);
+    const normalized = routeParamValue(value);
+    if (normalized !== void 0) {
+      params[name] = normalized;
     }
   }
   const target = externalTemplate(match.template, targetLocale, pathnames);

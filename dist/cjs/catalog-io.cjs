@@ -137,7 +137,7 @@ function collectSourceFiles(dir) {
     } catch {
       return;
     }
-    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    for (const entry of entries.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
       const full = import_node_path.default.join(current, entry.name);
       let isDir = entry.isDirectory();
       let isFile = entry.isFile();

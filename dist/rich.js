@@ -13,6 +13,22 @@ function createReactElementToken(key) {
 }
 const TOKEN_OR_TAG_PATTERN = "(?:\\u2068)?\\uE000NF_EL_([a-zA-Z0-9_-]+)_\\uE001(?:\\u2069)?|<\\/?([a-zA-Z][a-zA-Z0-9_-]*)\\s*\\/?>";
 const STRIP_PATTERN = new RegExp(TOKEN_OR_TAG_PATTERN, "g");
+function interpolationText(value) {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "bigint" || typeof value === "boolean") {
+    return String(value);
+  }
+  if (value instanceof Date) return value.toString();
+  if (typeof value !== "object" || value === null) return void 0;
+  try {
+    const valueOf = Reflect.get(value, "valueOf");
+    if (typeof valueOf !== "function" || valueOf === Object.prototype.valueOf) return void 0;
+    const primitive = Reflect.apply(valueOf, value, []);
+    return typeof primitive === "string" || typeof primitive === "number" || typeof primitive === "bigint" || typeof primitive === "boolean" ? String(primitive) : void 0;
+  } catch {
+    return void 0;
+  }
+}
 function stripRichText(text) {
   const hasMarkup = text.includes(REACT_ELEMENT_TOKEN_PREFIX) || text.includes("<");
   const hasIsolates = text.includes("\u2068") || text.includes("\u2069");
@@ -58,7 +74,10 @@ function parseRichText(text, values) {
         } else if (typeof val === "function") {
           stack[stack.length - 1].children.push(val(null));
         } else if (val !== void 0 && val !== null) {
-          stack[stack.length - 1].children.push(String(val));
+          const textValue = interpolationText(val);
+          if (textValue !== void 0) {
+            stack[stack.length - 1].children.push(textValue);
+          }
         }
       } else {
         stack[stack.length - 1].children.push(fullMatch);

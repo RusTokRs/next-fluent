@@ -4,7 +4,7 @@ import NextLink from "next/link.js";
 import { domainLocalePrefix, findLocaleDomain } from "./domain-routing.js";
 import { createFluentBundle, createTranslator } from "./bundle.js";
 import { warnAboutDroppedEntries } from "./catalog-integrity.js";
-import { isJsonCatalog, jsonToFluent } from "./catalog.js";
+import { isFluentSourceArray, isJsonCatalog, jsonToFluent } from "./catalog.js";
 import { createFormatter } from "./formatter.js";
 import { computeSourceHash } from "./cache.js";
 import { resolveLocalizedPathname, switchLocaleHref } from "./nav-url.js";
@@ -31,7 +31,14 @@ function useStableFunctions(functions) {
   return stable;
 }
 function isCatalogText(source) {
-  return typeof source === "string" || Array.isArray(source) && source.every((entry) => typeof entry === "string");
+  return typeof source === "string" || isFluentSourceArray(source);
+}
+function normalizeProviderSource(source) {
+  if (source === void 0) return void 0;
+  if (Array.isArray(source) && !isFluentSourceArray(source)) {
+    throw new TypeError("[next-fluent] Catalog arrays must contain only FTL source strings.");
+  }
+  return isJsonCatalog(source) ? jsonToFluent(source) : source;
 }
 function isFluentBundleArray(value) {
   return Array.isArray(value);
@@ -61,11 +68,11 @@ function FluentProvider({
   children
 }) {
   const normalizedMessages = useMemo(
-    () => isJsonCatalog(messages) ? jsonToFluent(messages) : messages,
+    () => normalizeProviderSource(messages),
     [messages]
   );
   const normalizedFallbackMessages = useMemo(
-    () => isJsonCatalog(fallbackMessages) ? jsonToFluent(fallbackMessages) : fallbackMessages,
+    () => normalizeProviderSource(fallbackMessages),
     [fallbackMessages]
   );
   const stableFunctions = useStableFunctions(functions);

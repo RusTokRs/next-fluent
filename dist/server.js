@@ -1,6 +1,6 @@
 import { createFluentBundle, createTranslator } from "./bundle.js";
 import { warnAboutDroppedEntries } from "./catalog-integrity.js";
-import { isJsonCatalog, toFluentSource } from "./catalog.js";
+import { isFluentSourceArray, isJsonCatalog, toFluentSource } from "./catalog.js";
 import { createFormatter } from "./formatter.js";
 import {
   canonicalizeLocale,
@@ -15,9 +15,9 @@ let globalLocales = ["en"];
 let globalDefaultLocale = "en";
 let globalLocalesConfigured = false;
 function configureServerI18n(config) {
-  const localesProvided = Boolean(config.locales && config.locales.length > 0);
-  const locales = localesProvided ? config.locales : globalLocales;
-  const defaultLocale = config.defaultLocale ?? globalDefaultLocale;
+  const localesProvided = config.locales !== void 0;
+  const locales = config.locales !== void 0 ? config.locales : globalLocales;
+  const defaultLocale = config.defaultLocale !== void 0 ? config.defaultLocale : globalDefaultLocale;
   if (localesProvided || globalLocalesConfigured) {
     validateI18nConfig({ locales, defaultLocale });
   } else if (config.defaultLocale !== void 0 && !canonicalizeLocale(config.defaultLocale)) {
@@ -29,7 +29,7 @@ function configureServerI18n(config) {
     globalLocales = locales;
     globalLocalesConfigured = true;
   }
-  if (config.defaultLocale) {
+  if (config.defaultLocale !== void 0) {
     globalDefaultLocale = defaultLocale;
   }
 }
@@ -125,18 +125,25 @@ async function getLocale(options) {
   store.locale = defLocale;
   return defLocale;
 }
+function isRequestConfigFn(value) {
+  return typeof value === "function";
+}
 async function resolveConfigFn() {
   if (globalConfigFn) return globalConfigFn;
   try {
     const mod = await import("next-fluent/config");
-    const fn = mod.default ?? mod;
-    if (typeof fn === "function") {
-      globalConfigFn = fn;
-      return fn;
+    const candidate = typeof mod === "object" && mod !== null && "default" in mod ? mod.default : void 0;
+    if (!isRequestConfigFn(candidate)) {
+      throw new TypeError(
+        "[next-fluent] The aliased request configuration must have a default function export."
+      );
     }
+    globalConfigFn = candidate;
+    return candidate;
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    const missingAlias = (/next-fluent\/config/.test(message) || message.includes("./config") && error?.code === "ERR_PACKAGE_PATH_NOT_EXPORTED") && /not found|not exported|not defined|Cannot resolve|Can't resolve/i.test(message);
+    const message = error instanceof Error ? error.message : typeof error === "string" ? error : "Unknown error";
+    const hasPackagePathErrorCode = typeof error === "object" && error !== null && "code" in error && error.code === "ERR_PACKAGE_PATH_NOT_EXPORTED";
+    const missingAlias = (/next-fluent\/config/.test(message) || message.includes("./config") && hasPackagePathErrorCode) && /not found|not exported|not defined|Cannot resolve|Can't resolve/i.test(message);
     if (!missingAlias) {
       throw new Error("[next-fluent] Failed to load request configuration.", { cause: error });
     }
@@ -150,26 +157,28 @@ async function loadConfig(locale, override) {
   const configFn = override ?? await resolveConfigFn();
   if (!configFn) return { locale, messages: "" };
   const result = await runConfigFn(configFn, locale);
-  if (!result || typeof result.messages !== "string" && !Array.isArray(result.messages) && !isJsonCatalog(result.messages)) {
+  if (!result || typeof result.messages !== "string" && !isFluentSourceArray(result.messages) && !isJsonCatalog(result.messages)) {
     throw new Error(
       "[next-fluent] Request config must return messages as FTL text, an array of FTL sources, or a JSON catalog object."
     );
   }
-  if (result.locale && !canonicalizeLocale(result.locale)) {
+  const resultLocale = result.locale === void 0 ? void 0 : canonicalizeLocale(result.locale);
+  if (result.locale !== void 0 && !resultLocale) {
     throw new Error("[next-fluent] Request config returned an invalid locale.");
   }
+  const normalizedResult = resultLocale !== void 0 && resultLocale !== result.locale ? { ...result, locale: resultLocale } : result;
   if (!override) {
     const store = getRequestStore();
-    store.defaultTranslationValues ??= result.defaultTranslationValues;
-    store.timeZone ??= result.timeZone;
-    store.now ??= result.now;
-    store.formats ??= result.formats;
-    store.useIsolating ??= result.useIsolating;
-    store.onError ??= result.onError;
-    store.getMessageFallback ??= result.getMessageFallback;
-    store.strictNamespace ??= result.strictNamespace;
+    store.defaultTranslationValues ??= normalizedResult.defaultTranslationValues;
+    store.timeZone ??= normalizedResult.timeZone;
+    store.now ??= normalizedResult.now;
+    store.formats ??= normalizedResult.formats;
+    store.useIsolating ??= normalizedResult.useIsolating;
+    store.onError ??= normalizedResult.onError;
+    store.getMessageFallback ??= normalizedResult.getMessageFallback;
+    store.strictNamespace ??= normalizedResult.strictNamespace;
   }
-  return result;
+  return normalizedResult;
 }
 async function getMessages(localeArg) {
   const locale = localeArg ?? await getLocale();

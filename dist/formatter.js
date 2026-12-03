@@ -208,7 +208,7 @@ function createFormatter(optionsOrLocale) {
     },
     list(value, lfOptionsOrName) {
       if (!value || typeof value[Symbol.iterator] !== "function") {
-        return String(value ?? "");
+        return "";
       }
       const items = typeof value === "string" ? [value] : value;
       const lfOptions = resolveFormat(formats?.list, lfOptionsOrName, "list");

@@ -93,7 +93,7 @@ function generateTypeDeclarations(ftlContents) {
       }
     }
   }
-  allMessages.sort((a, b) => a.id.localeCompare(b.id));
+  allMessages.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   const valueById = /* @__PURE__ */ new Map();
   const attributesById = /* @__PURE__ */ new Map();
   for (const m of allMessages) {

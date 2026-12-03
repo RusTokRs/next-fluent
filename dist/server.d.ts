@@ -77,8 +77,8 @@ export interface ForLocaleOptions {
     requestConfig?: RequestConfigFn;
 }
 export declare function forLocale<Namespace extends string>(locale: string, namespace: Namespace): Promise<Translations<NamespaceKeys<Namespace>, NamespaceArgs<Namespace>>>;
-export declare function forLocale<Key extends string = DefaultKey, ArgsMap extends Record<string, any> = FluentMessages>(locale: string, options?: string | ForLocaleOptions): Promise<Translations<Key, ArgsMap>>;
+export declare function forLocale<Key extends string = DefaultKey, ArgsMap extends object = FluentMessages>(locale: string, options?: string | ForLocaleOptions): Promise<Translations<Key, ArgsMap>>;
 export declare function getTranslations<Namespace extends string>(namespace: Namespace): Promise<Translations<NamespaceKeys<Namespace>, NamespaceArgs<Namespace>>>;
-export declare function getTranslations<Key extends string = DefaultKey, ArgsMap extends Record<string, any> = FluentMessages>(options?: string | ({
+export declare function getTranslations<Key extends string = DefaultKey, ArgsMap extends object = FluentMessages>(options?: string | ({
     locale?: string;
 } & GetTranslationsOptions)): Promise<Translations<Key, ArgsMap>>;

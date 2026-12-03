@@ -1,4 +1,4 @@
-import type { NavigationConfig, Pathnames, UrlObject } from './types';
+import type { LocalizedLinkConfig, Pathnames, UrlObject } from './types';
 /**
  * Rejects hrefs that can execute script or hijack navigation when they come
  * from untrusted input (`javascript:`, `data:`, `vbscript:`, `file:` and
@@ -25,7 +25,7 @@ export declare function resolveLocalizedPathname(options: {
     locale?: string;
     domain?: string;
     forcePrefix?: boolean;
-}, config: NavigationConfig): string;
+}, config: LocalizedLinkConfig): string;
 /**
  * Builds the href for an explicit locale switch.
  *
@@ -36,11 +36,11 @@ export declare function resolveLocalizedPathname(options: {
  * URL `/{locale}/...` is used, which the middleware canonicalizes with a
  * redirect while persisting the locale cookie.
  */
-export declare function switchLocaleHref(target: string, explicitLocale: string | undefined, config: NavigationConfig): string;
+export declare function switchLocaleHref(target: string, explicitLocale: string | undefined, config: LocalizedLinkConfig): string;
 /**
  * Rewrites a public pathname to its canonical internal form for a locale,
  * falling back to any configured locale's external template. Used by
  * `usePathname` so a provider/URL locale mismatch does not leak external
  * slugs into application code.
  */
-export declare function rewriteToInternalPath(pathname: string, locale: string, locales: readonly string[], pathnames?: Pathnames<any>): string;
+export declare function rewriteToInternalPath(pathname: string, locale: string, locales: readonly string[], pathnames?: Pathnames): string;

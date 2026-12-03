@@ -3,7 +3,8 @@ import {
   usePathname as useNextPathname,
   useRouter as useNextRouter,
   redirect as nextRedirect,
-  permanentRedirect as nextPermanentRedirect
+  permanentRedirect as nextPermanentRedirect,
+  RedirectType
 } from "next/navigation.js";
 import { validateI18nConfig } from "./utils.js";
 import { matchLocalePrefix, normalizeLocalePrefix } from "./locale-prefix.js";
@@ -116,12 +117,12 @@ function createNavigation(config) {
   function redirect(url, options) {
     const [href, opts] = redirectArgs(url, options);
     const target = getPathname({ href, locale: redirectLocale(opts.locale), forcePrefix: opts.forcePrefix });
-    return nextRedirect(target, opts.type);
+    return nextRedirect(target, opts.type ? RedirectType[opts.type] : void 0);
   }
   function permanentRedirect(url, options) {
     const [href, opts] = redirectArgs(url, options);
     const target = getPathname({ href, locale: redirectLocale(opts.locale), forcePrefix: opts.forcePrefix });
-    return nextPermanentRedirect(target, opts.type);
+    return nextPermanentRedirect(target, opts.type ? RedirectType[opts.type] : void 0);
   }
   return {
     Link,

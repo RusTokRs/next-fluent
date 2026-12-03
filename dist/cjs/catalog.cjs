@@ -18,6 +18,7 @@ var __copyProps = (to, from, except, desc) => {
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 var catalog_exports = {};
 __export(catalog_exports, {
+  isFluentSourceArray: () => isFluentSourceArray,
   isJsonCatalog: () => isJsonCatalog,
   jsonToFluent: () => jsonToFluent,
   renderFluentPattern: () => renderFluentPattern,
@@ -35,6 +36,9 @@ function isPlainObject(value) {
 }
 function isJsonCatalog(value) {
   return isPlainObject(value);
+}
+function isFluentSourceArray(value) {
+  return Array.isArray(value) && value.every((item) => typeof item === "string");
 }
 function invalid(message, key = "<catalog>") {
   return new import_errors.FluentError({
@@ -138,20 +142,35 @@ function walk(value, id, path, out, depth = 0, seen = /* @__PURE__ */ new Map())
   const hasValue = entries.some(([key]) => key === "");
   if (hasValue) {
     const own = entries.find(([key]) => key === "")?.[1];
-    if (typeof own === "object" && own !== null) {
+    if (own === null || own === void 0) {
+      throw invalid(
+        `JSON catalog value at "${path}" must be a string, number or boolean (received ${own === null ? "null" : "undefined"}).`,
+        path
+      );
+    }
+    if (typeof own === "object") {
       throw invalid(
         `JSON catalog value at "${path}" cannot mix a "" value with nested objects.`,
         path
       );
     }
+    if (typeof own !== "string" && typeof own !== "number" && typeof own !== "boolean") {
+      throw invalid(
+        `JSON catalog value at "${path}" must be a string, number or boolean.`,
+        path
+      );
+    }
     declareId(seen, id, path);
-    const ownText = typeof own === "string" ? own : typeof own === "number" || typeof own === "boolean" ? String(own) : "";
+    const ownText = String(own);
     out.push(`${id} = ${renderFluentPattern(ownText)}`);
     const declaredAttributes = /* @__PURE__ */ new Map();
     for (const [key, attr] of entries) {
       if (key === "") continue;
-      if (typeof attr === "object" && attr !== null) {
-        throw invalid(`JSON catalog attribute "${path}.${key}" must be a string.`, `${path}.${key}`);
+      if (attr === null || attr === void 0 || typeof attr !== "string" && typeof attr !== "number" && typeof attr !== "boolean") {
+        throw invalid(
+          `JSON catalog attribute "${path}.${key}" must be a string, number or boolean.`,
+          `${path}.${key}`
+        );
       }
       const attributeName = key.startsWith(".") ? key.slice(1) : key;
       const attributePath = `${path}.${key}`;
@@ -193,7 +212,10 @@ function jsonToFluent(catalog) {
 }
 function toFluentSource(messages) {
   if (typeof messages === "string") return messages;
-  if (Array.isArray(messages)) return messages;
+  if (isFluentSourceArray(messages)) return messages;
+  if (Array.isArray(messages)) {
+    throw invalid("Catalog arrays must contain only FTL source strings.");
+  }
   if (isPlainObject(messages)) return jsonToFluent(messages);
   throw invalid(
     `Catalogs must be FTL text, an array of FTL sources or a JSON object (received ${typeof messages}).`
@@ -201,6 +223,7 @@ function toFluentSource(messages) {
 }
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
+  isFluentSourceArray,
   isJsonCatalog,
   jsonToFluent,
   renderFluentPattern,

@@ -310,14 +310,22 @@ function hasLocale(locales, locale) {
 }
 function getLocaleDirection(locale) {
   try {
-    const info = new Intl.Locale(canonicalizeLocale(locale) ?? locale);
-    return info.textInfo?.direction === "rtl" ? "rtl" : "ltr";
+    const textInfo = Reflect.get(
+      new Intl.Locale(canonicalizeLocale(locale) ?? locale),
+      "textInfo"
+    );
+    if (typeof textInfo !== "object" || textInfo === null) return "ltr";
+    const direction = Reflect.get(textInfo, "direction");
+    return direction === "rtl" ? "rtl" : "ltr";
   } catch {
     return "ltr";
   }
 }
+function isStringArray(value) {
+  return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
 function validateI18nConfig(options) {
-  if (!options || !Array.isArray(options.locales) || options.locales.length === 0) {
+  if (!options || !isStringArray(options.locales) || options.locales.length === 0) {
     throw new Error('[next-fluent] "locales" must be a non-empty array.');
   }
   const canonicalLocales = /* @__PURE__ */ new Set();

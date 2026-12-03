@@ -10,9 +10,11 @@ import { validateI18nConfig } from "./utils.js";
 function createI18n(config) {
   validateI18nConfig(config);
   const middlewareFn = createI18nMiddleware(config);
-  const requestConfig = config.loadMessages ? async ({ locale }) => {
-    const target = locale ?? config.defaultLocale;
-    const msgs = await config.loadMessages(target);
+  const loadMessages = config.loadMessages;
+  const defaultLocale = config.defaultLocale;
+  const requestConfig = loadMessages ? async ({ locale }) => {
+    const target = locale ?? defaultLocale;
+    const msgs = await loadMessages(target);
     return {
       locale: target,
       messages: msgs
@@ -47,8 +49,8 @@ function createI18n(config) {
     },
     getMessages: async (locale) => {
       const targetLocale = locale ?? await getLocale(serverOptions);
-      if (config.loadMessages) {
-        return config.loadMessages(targetLocale);
+      if (loadMessages) {
+        return loadMessages(targetLocale);
       }
       return getServerMessages(targetLocale);
     },

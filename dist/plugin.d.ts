@@ -1,3 +1,4 @@
+import type { NextConfig } from 'next';
 /** Automatic `next-fluent typegen` wiring for `next dev` / `next build`. */
 export interface TypegenPluginOptions {
     /** Catalog file or directory. Defaults to `./messages`. */
@@ -10,19 +11,7 @@ export interface TypegenPluginOptions {
 export interface NextFluentPluginOptions {
     typegen?: TypegenPluginOptions;
 }
-export interface NextConfigLike {
-    webpack?: (config: any, context: any) => any;
-    experimental?: {
-        turbo?: {
-            resolveAlias?: Record<string, string>;
-        };
-        [key: string]: any;
-    };
-    turbopack?: {
-        resolveAlias?: Record<string, string>;
-    };
-    [key: string]: any;
-}
+export type NextConfigLike = NextConfig;
 /**
  * Creates a Next.js plugin for next-fluent that automatically binds
  * your `src/i18n/request.ts` configuration into Webpack and Turbopack.

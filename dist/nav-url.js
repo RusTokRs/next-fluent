@@ -53,6 +53,16 @@ function absoluteUrlFromObject(urlObj) {
   assertSafeHref(url);
   return url;
 }
+function isUnknownArray(value) {
+  return Array.isArray(value);
+}
+function queryParamString(value) {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "bigint" || typeof value === "boolean") {
+    return String(value);
+  }
+  return void 0;
+}
 function formatUrlObject(urlObj) {
   const relativeHref = typeof urlObj.href === "string" && urlObj.href.length > 0 && !isExternalUrl(urlObj.href) ? urlObj.href : void 0;
   let pathname = urlObj.pathname ?? relativeHref ?? "/";
@@ -90,14 +100,14 @@ function formatUrlObject(urlObj) {
     } else {
       for (const [k, v] of Object.entries(urlObj.query)) {
         if (v !== void 0 && v !== null) {
-          if (Array.isArray(v)) {
+          if (isUnknownArray(v)) {
             for (const item of v) {
-              if (item !== void 0 && item !== null) {
-                params.append(k, String(item));
-              }
+              const normalized = queryParamString(item);
+              if (normalized !== void 0) params.append(k, normalized);
             }
           } else {
-            params.set(k, String(v));
+            const normalized = queryParamString(v);
+            if (normalized !== void 0) params.set(k, normalized);
           }
         }
       }
@@ -148,7 +158,7 @@ function resolveLocalizedPathname(options, config) {
     rawPathname = parts.pathname;
     search = parts.search;
     hash = parts.hash;
-    objectQuery = href.query && typeof href.query === "object" ? href.query : void 0;
+    objectQuery = href.query && typeof href.query === "object" && !Array.isArray(href.query) ? href.query : void 0;
   } else {
     return "/";
   }
