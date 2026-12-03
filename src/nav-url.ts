@@ -192,9 +192,9 @@ export function resolveLocalizedPathname(
     : prefixConfig;
   const localePrefix = prefixConfig.mode;
 
-  let rawPathname = '';
-  let search = '';
-  let hash = '';
+  let rawPathname: string;
+  let search: string;
+  let hash: string;
   let objectQuery: Record<string, unknown> | undefined;
 
   if (typeof href === 'string') {

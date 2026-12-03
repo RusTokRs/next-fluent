@@ -75,7 +75,8 @@ export function readCatalog(file: string): string {
     throw new Error(
       `[next-fluent] Cannot read the catalog ${file}: ${
         error instanceof Error ? error.message : String(error)
-      }`
+      }`,
+      { cause: error }
     );
   }
 }
