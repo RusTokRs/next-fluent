@@ -1,8 +1,9 @@
 import React from 'react';
 import type { FluentBundle, FluentFunction } from '@fluent/bundle';
-import type { DefaultKey, FormattedMessageProps, Formatter, Formats, GetMessageFallbackFn, NamespaceArgs, NamespaceKeys, OnErrorFn, RichTranslationValues, Translations } from './types';
+import type { DefaultKey, FluentMessages, FormattedMessageProps, Formatter, Formats, GetMessageFallbackFn, NamespaceArgs, NamespaceKeys, OnErrorFn, RichTranslationValues, Translations } from './types';
 import { type MessageSource } from './catalog';
 import { createFormatter } from './formatter';
+import type { LocalizedLinkConfig, NavigationHref } from './types';
 export type { FormattedMessageProps };
 export { createFormatter };
 interface FluentContextValue {
@@ -57,9 +58,12 @@ export declare function useNow(options?: {
 }): Date;
 export declare function useTranslations<Namespace extends string>(namespace: Namespace): Translations<NamespaceKeys<Namespace>, NamespaceArgs<Namespace>>;
 export declare function useTranslations(): Translations;
-export declare function FormattedMessage<Key extends string = DefaultKey, ArgsMap extends Record<string, any> = Record<string, any>>({ id, args, values, fallback, className, as: Component, }: FormattedMessageProps<Key, ArgsMap>): React.ReactNode;
-/**
- * Locale-aware link body. It lives in the client entry so that `createNavigation`
- * can expose a hook-free wrapper that Server Components may render.
- */
-export declare const LocalizedLink: React.ForwardRefExoticComponent<Omit<any, "ref"> & React.RefAttributes<HTMLAnchorElement>>;
+export declare function FormattedMessage<Key extends DefaultKey = DefaultKey, ArgsMap extends object = FluentMessages>({ id, args, values, fallback, className, as: Component, }: FormattedMessageProps<Key, ArgsMap>): React.ReactNode;
+export declare const LocalizedLink: React.ForwardRefExoticComponent<Omit<Omit<Omit<React.AnchorHTMLAttributes<HTMLAnchorElement>, keyof import("next/link.js").LinkProps<any>> & import("next/link.js").LinkProps<any> & {
+    children?: React.ReactNode | undefined;
+} & React.RefAttributes<HTMLAnchorElement>, "ref">, "href" | "locale"> & {
+    navConfig: LocalizedLinkConfig;
+    href: NavigationHref;
+    locale?: string;
+    forcePrefix?: boolean;
+} & React.RefAttributes<HTMLAnchorElement>>;

@@ -30,9 +30,15 @@ function useStableFunctions(functions) {
   ref.current = { keys, values: keys.map((key) => functions[key]), stable };
   return stable;
 }
+function isCatalogText(source) {
+  return typeof source === "string" || Array.isArray(source) && source.every((entry) => typeof entry === "string");
+}
+function isFluentBundleArray(value) {
+  return Array.isArray(value);
+}
 function warnAboutUnreadableEntries(locale, source) {
   if (process.env.NODE_ENV === "production") return;
-  if (typeof source === "string" || Array.isArray(source)) {
+  if (isCatalogText(source)) {
     warnAboutDroppedEntries(locale, source);
   }
 }
@@ -64,18 +70,18 @@ function FluentProvider({
   );
   const stableFunctions = useStableFunctions(functions);
   const messagesKey = useMemo(
-    () => typeof normalizedMessages === "string" || Array.isArray(normalizedMessages) ? computeSourceHash(normalizedMessages) : null,
+    () => isCatalogText(normalizedMessages) ? computeSourceHash(normalizedMessages) : null,
     [normalizedMessages]
   );
   const fallbackMessagesKey = useMemo(
-    () => typeof normalizedFallbackMessages === "string" || Array.isArray(normalizedFallbackMessages) ? computeSourceHash(normalizedFallbackMessages) : null,
+    () => isCatalogText(normalizedFallbackMessages) ? computeSourceHash(normalizedFallbackMessages) : null,
     [normalizedFallbackMessages]
   );
   const bundleIdentity = messagesKey ?? normalizedMessages;
   const fallbackBundleIdentity = fallbackMessagesKey ?? normalizedFallbackMessages;
   const bundle = useMemo(() => {
     if (!normalizedMessages) return null;
-    if (typeof normalizedMessages === "string" || Array.isArray(normalizedMessages)) {
+    if (isCatalogText(normalizedMessages)) {
       warnAboutUnreadableEntries(locale, normalizedMessages);
       return createFluentBundle(locale, normalizedMessages, {
         functions: stableFunctions,
@@ -87,7 +93,7 @@ function FluentProvider({
   const fallbackBundle = useMemo(() => {
     if (!normalizedFallbackMessages) return null;
     const fLocale = fallbackLocale || "en";
-    if (typeof normalizedFallbackMessages === "string" || Array.isArray(normalizedFallbackMessages)) {
+    if (isCatalogText(normalizedFallbackMessages)) {
       warnAboutUnreadableEntries(fLocale, normalizedFallbackMessages);
       return createFluentBundle(fLocale, normalizedFallbackMessages, {
         functions: stableFunctions,
@@ -98,7 +104,7 @@ function FluentProvider({
   }, [fallbackLocale, fallbackBundleIdentity, stableFunctions, useIsolating]);
   const resolvedFallbackBundles = useMemo(() => {
     if (fallbackBundles) {
-      return Array.isArray(fallbackBundles) ? fallbackBundles : [fallbackBundles];
+      return isFluentBundleArray(fallbackBundles) ? fallbackBundles : [fallbackBundles];
     }
     if (fallbackBundle) {
       return [fallbackBundle];
@@ -109,7 +115,7 @@ function FluentProvider({
     () => ({
       locale,
       bundle,
-      messages: typeof normalizedMessages === "string" || Array.isArray(normalizedMessages) ? normalizedMessages : void 0,
+      messages: isCatalogText(normalizedMessages) ? normalizedMessages : void 0,
       fallbackLocale,
       fallbackBundle,
       fallbackBundles: resolvedFallbackBundles,
@@ -229,7 +235,7 @@ function FormattedMessage({
     if (fallback !== void 0) return fallback;
   }
   const combinedValues = {
-    ...args,
+    ...args ?? {},
     ...values
   };
   const content = t.rich(id, combinedValues);

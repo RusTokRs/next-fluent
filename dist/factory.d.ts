@@ -1,5 +1,5 @@
 import type { Formatter, GetTranslationsOptions, I18nConfig, Navigation, Translations } from './types';
-import { type NextMiddlewareRequestLike } from './middleware';
+import { createI18nMiddleware } from './middleware';
 import { type ForLocaleOptions } from './server';
 import type { MessageSource } from './catalog';
 /**
@@ -9,7 +9,7 @@ import type { MessageSource } from './catalog';
 export type RuntimeForLocaleOptions = Omit<ForLocaleOptions, 'requestConfig'>;
 export interface I18nRuntime {
     readonly config: I18nConfig;
-    readonly middleware: (request: NextMiddlewareRequestLike) => Promise<any>;
+    readonly middleware: ReturnType<typeof createI18nMiddleware>;
     readonly getLocale: () => Promise<string>;
     readonly getTranslations: (options?: string | GetTranslationsOptions) => Promise<Translations>;
     readonly forLocale: (locale: string, options?: string | RuntimeForLocaleOptions) => Promise<Translations>;
@@ -21,6 +21,6 @@ export interface I18nRuntime {
     readonly getStaticParams: () => {
         locale: string;
     }[];
-    readonly navigation: Navigation<any>;
+    readonly navigation: Navigation;
 }
 export declare function createI18n(config: I18nConfig): I18nRuntime;
