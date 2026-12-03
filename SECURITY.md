@@ -21,6 +21,23 @@ The versioning rule is explicit so that "pre-1.0" is not a blank cheque:
 | Latest minor | Yes |
 | Earlier minors | No |
 
+## Next.js peer dependency security
+
+Next.js is a peer dependency: this package does not ship it as a runtime
+dependency, and npm audit does not audit peer dependencies. The broad
+`peerDependencies.next` range describes API compatibility; it is not a
+recommendation to run an older, vulnerable Next.js release.
+
+For the November 2026 Next.js security advisories, use at least:
+
+- **Next.js 15:** `15.5.29` or later in the 15.x line.
+- **Next.js 16:** `16.4.5` or later in the 16.x line.
+
+These patched floors cover, among others, the [HttpOnly cookie exposure
+advisory](https://github.com/advisories/GHSA-f3mh-rxg3-f5g2) and the
+[cross-client response injection advisory](https://github.com/advisories/GHSA-pc58-hwjq-p385).
+Keep applications on the latest security release for their supported major.
+
 ## Reporting a vulnerability
 
 Please **do not** open a public issue. Use GitHub's private vulnerability
