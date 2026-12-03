@@ -60,6 +60,9 @@ jobs:
           pkg.devDependencies.typescript =
             `npm:@typescript/typescript6@^${latest('@typescript/typescript6')}`;
 
+          // ESLint 10 no longer supplies this config package transitively.
+          pkg.devDependencies['@eslint/js'] = `^${latest('@eslint/js')}`;
+
           // Keep the PostCSS override on the supported 8.x line.
           pkg.overrides.postcss = `^${latest('postcss@8')}`;
 
