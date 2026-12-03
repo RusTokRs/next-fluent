@@ -4,13 +4,14 @@ on:
   push:
     branches:
       - chore/full-dependency-refresh-ts7
+    paths:
+      - package.json
 
 permissions:
   contents: write
 
 jobs:
   refresh:
-    if: github.event.head_commit.message == 'chore: prepare TypeScript lockfile refresh'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout refresh branch
