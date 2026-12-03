@@ -161,24 +161,40 @@ export function rewriteLocalizedPath(
     : result;
 }
 
+function routeParameterNames(template: string): string[] {
+  const parts = segments(template);
+  const names = new Set<string>();
+  const result: string[] = [];
+  for (let index = 0; index < parts.length; index++) {
+    const variable = parameter(parts[index]);
+    if (!variable) continue;
+    if (names.has(variable.name)) {
+      throw new Error(`[next-fluent] Duplicate route parameter "${variable.name}" in pathname template: ${template}.`);
+    }
+    if (variable.kind !== 'one' && index !== parts.length - 1) {
+      throw new Error(`[next-fluent] Catch-all route parameter "${variable.name}" must be the final segment in pathname template: ${template}.`);
+    }
+    names.add(variable.name);
+    result.push(variable.name);
+  }
+  return result.sort();
+}
+
 export function validatePathnames(locales: readonly string[], pathnames?: Pathnames<any>): void {
   if (!pathnames) return;
   for (const locale of locales) {
     const seen = new Set<string>();
     for (const internal of Object.keys(pathnames)) {
       const external = externalTemplate(internal, locale, pathnames);
-      if (!internal.startsWith('/') || !external.startsWith('/') || external.startsWith('//')) {
+      if (!internal.startsWith('/') || internal.startsWith('//') ||
+          !external.startsWith('/') || external.startsWith('//')) {
         throw new Error('[next-fluent] Pathnames must be internal absolute paths.');
       }
       const key = external.toLowerCase();
       if (seen.has(key)) throw new Error(`[next-fluent] Duplicate pathname for ${locale}: ${external}`);
       seen.add(key);
-      const internalParams = segments(internal).flatMap((part) => {
-        const value = parameter(part); return value ? [value.name] : [];
-      }).sort();
-      const externalParams = segments(external).flatMap((part) => {
-        const value = parameter(part); return value ? [value.name] : [];
-      }).sort();
+      const internalParams = routeParameterNames(internal);
+      const externalParams = routeParameterNames(external);
       if (internalParams.join() !== externalParams.join()) {
         throw new Error(`[next-fluent] Route parameters differ for ${internal} (${locale}).`);
       }
@@ -205,7 +221,7 @@ export function validateRouteEnvironment(
     if (url.host.toLowerCase() !== entry.domain.toLowerCase() || url.pathname !== '/' || !url.hostname) {
       throw new Error(`[next-fluent] Invalid domain: ${entry.domain}`);
     }
-    const name = entry.domain.toLowerCase();
+    const name = entry.domain.toLowerCase().replace(/\\.$/, '');
     if (seen.has(name)) throw new Error(`[next-fluent] Duplicate domain: ${entry.domain}`);
     seen.add(name);
     const domainLocales = entry.locales ?? [entry.defaultLocale];

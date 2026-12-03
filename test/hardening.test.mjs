@@ -134,11 +134,14 @@ test('locale resolution refuses values that are not supported locales', () => {
   assert.equal(matchSupportedLocale('RU', ['en', 'ru']), 'ru');
 });
 
-test('Accept-Language: garbage never matches, and long headers stay fast', () => {
-  assert.equal(resolveAcceptLanguage(';;;;', ['en', 'ru']), undefined);
-  assert.equal(resolveAcceptLanguage('', ['en', 'ru']), undefined);
+test('Accept-Language rejects garbage and keeps bounded headers fast', () => {
+  const locales = ['en', 'ru'];
+  assert.equal(resolveAcceptLanguage(';;;;', locales), undefined);
+  assert.equal(resolveAcceptLanguage('', locales), undefined);
+  const withinLimit = [...Array(63).fill('xx'), 'en;q=0.1'].join(',');
   const started = Date.now();
-  assert.equal(resolveAcceptLanguage('en;q=0.1,'.repeat(20000), ['en', 'ru']), 'en');
+  assert.equal(resolveAcceptLanguage(withinLimit, locales), 'en');
+  assert.equal(resolveAcceptLanguage(`${withinLimit},ru`, locales), undefined);
   assert.ok(Date.now() - started < 5000, 'Accept-Language parsing was too slow');
 });
 

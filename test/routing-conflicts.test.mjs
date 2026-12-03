@@ -76,3 +76,27 @@ test('effective prefix validation shares normalization first-alias precedence', 
   assert.equal(createNavigation(routing).getPathname({ href: '/docs', locale: 'en-US' }), '/usa/docs');
   assert.equal(createNavigation(routing).getPathname({ href: '/docs', locale: 'ru' }), '/ru/docs');
 });
+
+
+test('route templates reject duplicate parameters, misplaced catch-alls and protocol-relative keys', () => {
+  const invalidPathnames = [
+    [{ '/users/[id]/[id]': '/users/[id]/[id]' }, /Duplicate route parameter/],
+    [{ '/docs/[...slug]/edit': '/docs/[...slug]/edit' }, /Catch-all route parameter/],
+    [{ '//docs': '/docs' }, /Pathnames must be internal absolute paths/],
+  ];
+  for (const factory of [defineRouting, createNavigation, createI18nMiddleware]) {
+    for (const [pathnames, expected] of invalidPathnames) {
+      assert.throws(() => factory({ ...base, pathnames }), expected);
+    }
+  }
+});
+
+test('domain names differing only by a terminal DNS dot are duplicates', () => {
+  const routing = { ...base, domains: [
+    { domain: 'example.com', defaultLocale: 'en' },
+    { domain: 'example.com.', defaultLocale: 'ru' },
+  ] };
+  for (const factory of [defineRouting, createNavigation, createI18nMiddleware]) {
+    assert.throws(() => factory(routing), /Duplicate domain/);
+  }
+});

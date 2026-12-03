@@ -321,6 +321,34 @@ if (command === 'pseudo') {
     process.exit(1);
   }
 
+  const outputOwners = new Map();
+  for (const { source, dest } of destinations) {
+    const absoluteDest = path.resolve(dest);
+    // Treat case-only differences as collisions so the same catalog tree behaves
+    // consistently on case-sensitive and case-insensitive filesystems.
+    const destinationKey = absoluteDest.replaceAll('\\\\', '/').toLowerCase();
+    const previousSource = outputOwners.get(destinationKey);
+    if (previousSource) {
+      console.error(
+        `Error: Multiple catalogs map to the same pseudo output: "${previousSource}" and "${source}" both write "${absoluteDest}".`
+      );
+      process.exit(1);
+    }
+    outputOwners.set(destinationKey, source);
+
+    if (isDirectoryInput) {
+      const relative = path.relative(inputPath, absoluteDest);
+      const insideInput = relative === '' ||
+        (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
+      if (insideInput) {
+        console.error(
+          `Error: --output must be outside the input directory to prevent generated catalogs from being read as source: ${inputPath}`
+        );
+        process.exit(1);
+      }
+    }
+  }
+
   const generated = destinations.map(({ source, dest }) => ({
     dest,
     content: runGuarded(() => pseudoLocalizeFtl(readCatalog(source))),
