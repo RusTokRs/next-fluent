@@ -58,6 +58,27 @@ test('region-disambiguated script branches precede the generic language', () => 
   assert.equal(matchSupportedLocale('und-TW', ['zh-Hant', 'zh']), undefined);
 });
 
+test('regional script equivalence is symmetric and never crosses an explicit script', () => {
+  assert.equal(matchSupportedLocale('en-GB', ['en-Latn-GB', 'en']), 'en-Latn-GB');
+  assert.equal(matchSupportedLocale('en-Latn-GB', ['en-GB', 'en']), 'en-GB');
+  assert.equal(matchSupportedLocale('ru-RU', ['ru-Cyrl-RU', 'ru']), 'ru-Cyrl-RU');
+  assert.equal(matchSupportedLocale('zh-Hans-CN', ['zh-CN', 'zh']), 'zh-CN');
+
+  // The likely regional script for az-IR is Arab, so explicit Latn must stay.
+  assert.equal(matchSupportedLocale('az-Latn-IR', ['az-IR', 'az-Latn', 'az']), 'az-Latn');
+  assert.equal(matchSupportedLocale('en-Cyrl-GB', ['en-GB', 'en-Cyrl', 'en']), 'en-Cyrl');
+});
+
+test('unknown Zzzz/ZZ markers retain exact priority but are absent from later fallback', () => {
+  assert.equal(matchSupportedLocale('pa-Zzzz-PK', ['pa-Zzzz-PK', 'pa-Arab']), 'pa-Zzzz-PK');
+  assert.equal(matchSupportedLocale('pa-Zzzz-PK', ['pa-PK', 'pa-Arab-PK', 'pa']), 'pa-PK');
+  assert.equal(matchSupportedLocale('pa-Zzzz-PK', ['pa-Arab-PK', 'pa']), 'pa-Arab-PK');
+  assert.equal(matchSupportedLocale('en-ZZ', ['en']), 'en');
+  assert.equal(matchSupportedLocale('en-Zzzz-ZZ', ['en']), 'en');
+  assert.equal(matchSupportedLocale('pa-Arab-ZZ', ['pa-Arab', 'pa']), 'pa-Arab');
+  assert.equal(matchSupportedLocale('qaa-Zzzz-AQ', ['qaa-AQ', 'qaa']), 'qaa-AQ');
+});
+
 test('CLDR same-language regional parents precede generic catalogs', () => {
   for (const [requested, parent, generic] of [
     ['es-MX', 'es-419', 'es'],
