@@ -37,7 +37,7 @@ function checkCatalogs(catalogs, options = {}) {
     const source = toFluentSource(catalogs[locale]);
     parsed.set(
       locale,
-      collectKeys(Array.isArray(source) ? source : source)
+      collectKeys(source)
     );
   }
   const reference = parsed.get(referenceLocale);

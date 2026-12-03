@@ -145,7 +145,8 @@ function walk(value, id, path, out, depth = 0, seen = /* @__PURE__ */ new Map())
       );
     }
     declareId(seen, id, path);
-    out.push(`${id} = ${renderFluentPattern(String(own ?? ""))}`);
+    const ownText = typeof own === "string" ? own : typeof own === "number" || typeof own === "boolean" ? String(own) : "";
+    out.push(`${id} = ${renderFluentPattern(ownText)}`);
     const declaredAttributes = /* @__PURE__ */ new Map();
     for (const [key, attr] of entries) {
       if (key === "") continue;

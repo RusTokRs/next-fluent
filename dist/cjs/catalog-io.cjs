@@ -76,7 +76,8 @@ function readCatalog(file) {
   const raw = (0, import_catalog.stripCatalogBom)(import_node_fs.default.readFileSync(file, "utf8"));
   if (!file.toLowerCase().endsWith(".json")) return raw;
   try {
-    return (0, import_catalog.jsonToFluent)(JSON.parse(raw));
+    const parsed = JSON.parse(raw);
+    return (0, import_catalog.jsonToFluent)(parsed);
   } catch (error) {
     throw new Error(
       `[next-fluent] Cannot read the catalog ${file}: ${error instanceof Error ? error.message : String(error)}`
@@ -192,6 +193,10 @@ function catalogSnapshot(dir) {
     return "";
   }
 }
+function normalizeWatcherError(error) {
+  if (error instanceof Error) return error;
+  return new Error(typeof error === "string" ? error : "Unknown catalog watcher error");
+}
 function watchCatalogs(input, output, handlers = {}) {
   let timer;
   const regenerate = () => {
@@ -201,7 +206,7 @@ function watchCatalogs(input, output, handlers = {}) {
         const result = writeTypeDeclarations(input, output);
         if (result.changed) handlers.onUpdate?.(result);
       } catch (error) {
-        handlers.onError?.(error);
+        handlers.onError?.(normalizeWatcherError(error));
       }
     }, 50);
   };
@@ -239,7 +244,7 @@ function watchCatalogs(input, output, handlers = {}) {
       regenerate();
     });
   } catch (error) {
-    handlers.onError?.(error);
+    handlers.onError?.(normalizeWatcherError(error));
     return () => clearTimeout(timer);
   }
   watcher.on("error", (error) => handlers.onError?.(error));
