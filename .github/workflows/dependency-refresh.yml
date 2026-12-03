@@ -72,6 +72,9 @@ jobs:
       - name: Verify reproducible installation
         run: npm ci
 
+      - name: Regenerate committed declarations with TypeScript 7
+        run: npm run build
+
       - name: Run full compatibility and regression suite
         run: npm run check
 
@@ -85,7 +88,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package.json package-lock.json
+          git add package.json package-lock.json dist/
           if git diff --cached --quiet; then
             echo "No dependency changes were produced."
             exit 0
