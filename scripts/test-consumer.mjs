@@ -254,7 +254,14 @@ console.log(JSON.stringify(Object.keys(c)));`],
         `});\n\n` +
         `module.exports = withNextFluent({ reactStrictMode: true });\n`
     );
-    const tsc = path.join(root, 'node_modules/typescript/bin/tsc');
+    const nativeTypescript = JSON.parse(
+      await readFile(path.join(root, 'node_modules/@typescript/native/package.json'), 'utf8')
+    );
+    const tscRelative = typeof nativeTypescript.bin === 'string'
+      ? nativeTypescript.bin
+      : nativeTypescript.bin?.tsc;
+    if (!tscRelative) throw new Error('TypeScript 7 package does not expose its tsc binary.');
+    const tsc = path.join(root, 'node_modules/@typescript/native', tscRelative);
     // Both resolution modes real consumers use. `bundler` is what
     // create-next-app generates and what this repository's own tsconfig uses;
     // `nodenext` is what a plain Node package uses and the only mode in which
