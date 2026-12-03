@@ -30,7 +30,7 @@ type Immutable<T> = T extends object ? { readonly [Key in keyof T]: Immutable<T[
 /** Snapshot routing data without ever freezing a caller-owned object. */
 function copyAndFreeze<T>(value: T, copies = new WeakMap<object, unknown>()): Immutable<T> {
   if (value === null || typeof value !== 'object') return value as Immutable<T>;
-  const prototype = Object.getPrototypeOf(value);
+  const prototype: unknown = Object.getPrototypeOf(value);
   // Routing settings are plain records/arrays. Preserve opaque extension values
   // (e.g. application metadata containing a Date) rather than corrupting them.
   if (!Array.isArray(value) && prototype !== Object.prototype && prototype !== null) {

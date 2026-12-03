@@ -68,7 +68,7 @@ export function readCatalog(file: string): string {
   const raw = stripCatalogBom(fs.readFileSync(file, 'utf8'));
   if (!file.toLowerCase().endsWith('.json')) return raw;
   try {
-    return jsonToFluent(JSON.parse(raw));
+    return jsonToFluent(JSON.parse(raw) as Parameters<typeof jsonToFluent>[0]);
   } catch (error) {
     // A bare "Unexpected end of JSON input" says nothing about which of the
     // project's many locale files is broken.
@@ -137,7 +137,7 @@ export function localeFromCatalogName(name: string): string {
 export function readCatalogsByLocale(dir: string): Record<string, string[]> {
   // Null prototype: a catalog named `__proto__.ftl` must be a normal key, not a
   // prototype assignment (which crashed the check command outright).
-  const catalogs: Record<string, string[]> = Object.create(null);
+  const catalogs = Object.create(null) as Record<string, string[]>;
   const root = path.resolve(dir);
 
   for (const file of collectCatalogFiles(dir)) {
