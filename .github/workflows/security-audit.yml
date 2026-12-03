@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: dependency-security-audit-${{ github.ref }}
@@ -99,19 +99,6 @@ jobs:
             process.exitCode = 1;
           }
           NODE
-
-      - name: Commit verified dependency lockfile updates
-        if: steps.audit.outcome == 'success' && github.event_name == 'push' && contains(github.event.head_commit.message, 'verified dependency security updates')
-        run: |
-          if git diff --quiet -- package-lock.json; then
-            echo "The lockfile is already up to date."
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package-lock.json
-          git commit -m "fix: update vulnerable development dependencies"
-          git push
 
       - name: Upload machine-readable audit reports
         if: always()
