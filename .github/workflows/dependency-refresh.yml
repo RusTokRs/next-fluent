@@ -77,14 +77,6 @@ jobs:
           npm run build
           git add dist/
 
-      - name: Run full compatibility and regression suite
-        run: npm run check
-
-      - name: Verify dependency security
-        run: |
-          npm audit
-          npm audit --omit=dev
-
       - name: Commit updated manifests and lockfile
         shell: bash
         run: |
@@ -97,3 +89,11 @@ jobs:
           fi
           git commit -m "chore: upgrade all npm dependencies and TypeScript 7"
           git push origin "HEAD:${GITHUB_REF_NAME}"
+
+      - name: Run full compatibility and regression suite
+        run: npm run check
+
+      - name: Verify dependency security
+        run: |
+          npm audit
+          npm audit --omit=dev
