@@ -1,4 +1,4 @@
-import type { NavigationConfig, Pathnames, UrlObject } from './types';
+import type { LocalizedLinkConfig, Pathnames, UrlObject } from './types';
 import { matchSupportedLocale } from './utils';
 import { localizePath, rewriteLocalizedPath } from './route-engine';
 import { domainLocalePrefix, domainSupportsLocale, findDomain, findLocaleDomain } from './domain-routing';
@@ -99,6 +99,18 @@ export function absoluteUrlFromObject(urlObj: UrlObject): string | undefined {
   return url;
 }
 
+function isUnknownArray(value: unknown): value is readonly unknown[] {
+  return Array.isArray(value);
+}
+
+function queryParamString(value: unknown): string | undefined {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'bigint' || typeof value === 'boolean') {
+    return String(value);
+  }
+  return undefined;
+}
+
 export function formatUrlObject(urlObj: UrlObject): {
   pathname: string;
   search: string;
@@ -150,14 +162,14 @@ export function formatUrlObject(urlObj: UrlObject): {
     } else {
       for (const [k, v] of Object.entries(urlObj.query)) {
         if (v !== undefined && v !== null) {
-          if (Array.isArray(v)) {
+          if (isUnknownArray(v)) {
             for (const item of v) {
-              if (item !== undefined && item !== null) {
-                params.append(k, String(item));
-              }
+              const normalized = queryParamString(item);
+              if (normalized !== undefined) params.append(k, normalized);
             }
           } else {
-            params.set(k, String(v));
+            const normalized = queryParamString(v);
+            if (normalized !== undefined) params.set(k, normalized);
           }
         }
       }
@@ -177,7 +189,7 @@ export function formatUrlObject(urlObj: UrlObject): {
 
 export function resolveLocalizedPathname(
   options: { href: string | UrlObject; locale?: string; domain?: string; forcePrefix?: boolean },
-  config: NavigationConfig
+  config: LocalizedLinkConfig
 ): string {
   const { href, locale: explicitLocale } = options;
   const { locales, defaultLocale, pathnames, domains, basePath = '' } = config;
@@ -229,7 +241,10 @@ export function resolveLocalizedPathname(
     rawPathname = parts.pathname;
     search = parts.search;
     hash = parts.hash;
-    objectQuery = href.query && typeof href.query === 'object' ? href.query : undefined;
+    objectQuery =
+      href.query && typeof href.query === 'object' && !Array.isArray(href.query)
+        ? href.query
+        : undefined;
   } else {
     return '/';
   }
@@ -324,7 +339,7 @@ export function resolveLocalizedPathname(
 export function switchLocaleHref(
   target: string,
   explicitLocale: string | undefined,
-  config: NavigationConfig
+  config: LocalizedLinkConfig
 ): string {
   const { locales, basePath = '' } = config;
   // The href this function hands back is the one the browser will follow, so it

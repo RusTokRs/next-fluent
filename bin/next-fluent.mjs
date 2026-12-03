@@ -329,7 +329,7 @@ if (command === 'pseudo') {
     const absoluteDest = path.resolve(dest);
     // Treat case-only differences as collisions so the same catalog tree behaves
     // consistently on case-sensitive and case-insensitive filesystems.
-        const destinationKey = path.normalize(absoluteDest).toLowerCase();
+    const destinationKey = path.normalize(absoluteDest).toLowerCase();
     const previousSource = outputOwners.get(destinationKey);
     if (previousSource) {
       console.error(

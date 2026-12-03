@@ -1,4 +1,4 @@
-import { useTranslations, useMessages, FluentProvider } from '../../dist/client.js';
+import { useTranslations, useMessages, FluentProvider, FormattedMessage } from '../../dist/client.js';
 import { getTranslations, getFormatter, setRequestConfig } from '../../dist/server.js';
 import { defineRouting, type DomainConfig } from '../../dist/routing.js';
 import { createNavigation } from '../../dist/navigation.js';
@@ -13,6 +13,15 @@ import { createElement, type ReactNode } from 'react';
 const t = useTranslations('app');
 t('hello', { name: 'Ada' });
 t('title');
+
+createElement(FormattedMessage, { id: 'app-hello', args: { name: 'Ada' } });
+createElement(FormattedMessage, { id: 'app-title' });
+// @ts-expect-error Required message arguments must be supplied
+createElement(FormattedMessage, { id: 'app-hello' });
+// @ts-expect-error Unknown message arguments are rejected
+createElement(FormattedMessage, { id: 'app-hello', args: { name: 'Ada', extra: 'nope' } });
+// @ts-expect-error Unknown message keys are rejected
+createElement(FormattedMessage, { id: 'app-unknown' });
 // @ts-expect-error Unknown message key
 t('unknown');
 // @ts-expect-error Required Fluent variable is missing
