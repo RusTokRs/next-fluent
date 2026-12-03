@@ -101,7 +101,7 @@ jobs:
           NODE
 
       - name: Commit verified dependency lockfile updates
-        if: steps.audit.outcome == 'success' && github.event_name == 'push' && github.event.head_commit.message == 'ci: apply verified dependency security updates'
+        if: steps.audit.outcome == 'success' && github.event_name == 'push' && contains(github.event.head_commit.message, 'verified dependency security updates')
         run: |
           if git diff --quiet -- package-lock.json; then
             echo "The lockfile is already up to date."
