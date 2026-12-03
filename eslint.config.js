@@ -12,6 +12,12 @@ export default tseslint.config(
   {
     files: ['src/**/*.{ts,tsx}'],
     languageOptions: {
+      parser: tseslint.parser,
+      parserOptions: {
+        projectService: {
+          EXPERIMENTAL_backend: 'tsgo',
+        },
+      },
       globals: { ...globals.browser, ...globals.node, ...globals.serviceworker },
     },
     plugins: { 'react-hooks': reactHooks },

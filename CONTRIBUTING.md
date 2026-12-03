@@ -41,6 +41,23 @@ Chromium resolves `*.next-fluent.test` locally via a resolver rule; no DNS or
 and servers are cleaned up on success or failure. `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`
 can select an already-installed compatible Chromium in restricted environments.
 
+### Experimental TypeScript 7.1 ESLint backend
+
+ESLint uses the experimental `typescript-eslint` `tsgo` backend for TypeScript
+source files via `projectService.EXPERIMENTAL_backend`. The native compiler is
+pinned to the daily TypeScript 7.1 development build in `@typescript/native`.
+The classic TypeScript 6 package intentionally remains installed alongside it:
+the upstream experimental backend currently requires both compilers because
+some parser and rule APIs still use the classic TypeScript API. This is a
+tooling-only dependency; TypeScript 7.1 is exercised by ESLint, while the
+project's standalone `typecheck` command continues to use the classic compiler.
+
+This integration is deliberately experimental. The supported limitations are
+documented upstream: use `projectService` (not `project` or `programs`), and
+avoid unsupported options such as `extraFileExtensions` and
+`allowDefaultProject` until the backend supports them. CI runs ESLint on every
+Node.js / Next.js / operating-system matrix cell to catch regressions.
+
 ## `dist/` is committed
 
 `dist/` is checked in so the package can be consumed straight from the

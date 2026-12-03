@@ -153,7 +153,8 @@
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.74.0"
+    "typescript-eslint": "^8.74.0",
+    "@typescript/native": "npm:typescript@7.1.0-dev.20261202.1"
   },
   "overrides": {
     "postcss": "^8.5.23"
@@ -182,5 +183,6 @@
     "react",
     "app-router",
     "rsc"
-  ]
+  ],
+  "packageManager": "npm@11.6.2"
 }
