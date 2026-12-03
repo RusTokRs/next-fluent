@@ -95,7 +95,7 @@
   "sideEffects": false,
   "engines": {
     "node": ">=22.0.0",
-    "npm": ">=11.6.2 <12"
+    "npm": "11.6.2"
   },
   "bin": {
     "next-fluent": "bin/next-fluent.mjs"
