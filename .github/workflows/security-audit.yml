@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: dependency-security-audit-${{ github.ref }}
@@ -64,7 +64,7 @@ jobs:
           ];
 
           const lines = ['## Dependency security audit', ''];
-          let highOrCritical = false;
+          let vulnerabilitiesRemain = false;
 
           for (const [label, report] of reports) {
             if (!report) continue;
@@ -88,17 +88,30 @@ jobs:
               );
             }
             lines.push('');
-            if ((counts.high ?? 0) > 0 || (counts.critical ?? 0) > 0) highOrCritical = true;
+            if ((counts.total ?? 0) > 0) vulnerabilitiesRemain = true;
           }
 
           const summary = lines.join('\n') + '\n';
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
           console.log(summary);
-          if (highOrCritical) {
-            console.error('High or critical dependency vulnerabilities remain.');
+          if (vulnerabilitiesRemain) {
+            console.error('Dependency vulnerabilities remain.');
             process.exitCode = 1;
           }
           NODE
+
+      - name: Commit verified dependency lockfile updates
+        if: steps.audit.outcome == 'success' && github.event_name == 'push' && github.event.head_commit.message == 'ci: apply verified dependency security updates'
+        run: |
+          if git diff --quiet -- package-lock.json; then
+            echo "The lockfile is already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          git commit -m "fix: update vulnerable development dependencies"
+          git push
 
       - name: Upload machine-readable audit reports
         if: always()
