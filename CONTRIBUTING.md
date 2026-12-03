@@ -46,11 +46,13 @@ can select an already-installed compatible Chromium in restricted environments.
 ESLint uses the experimental `typescript-eslint` `tsgo` backend for TypeScript
 source files via `projectService.EXPERIMENTAL_backend`. The native compiler is
 pinned to the daily TypeScript 7.1 development build in `@typescript/native`.
-The classic TypeScript 6 package intentionally remains installed alongside it:
-the upstream experimental backend currently requires both compilers because
-some parser and rule APIs still use the classic TypeScript API. This is a
-tooling-only dependency; TypeScript 7.1 is exercised by ESLint, while the
-project's standalone `typecheck` command continues to use the classic compiler.
+The classic TypeScript 6 compatibility package is installed under the
+`typescript` alias so tools that import the JavaScript compiler API can keep
+using it. The `typescript` compatibility package exposes its executable as
+`tsc6`, leaving `tsc` unambiguously mapped to the TypeScript 7.1 native
+compiler. Therefore `npm run typecheck` uses TypeScript 7.1, while
+`typescript-eslint` uses the TypeScript 6 API only where its rules still need
+the classic compiler API. This is a tooling-only compatibility dependency.
 
 This integration is deliberately experimental. The supported limitations are
 documented upstream: use `projectService` (not `project` or `programs`), and
