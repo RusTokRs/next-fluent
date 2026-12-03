@@ -9,6 +9,7 @@ import { jsonToFluent } from '../../dist/catalog.js';
 import { checkCatalogs } from '../../dist/check.js';
 import { analyzeUsage, formatUsageReport, type UsageReport } from '../../dist/usage.js';
 import { createElement, type ReactNode } from 'react';
+import { createI18n } from '../../dist/factory.js';
 
 const t = useTranslations('app');
 t('hello', { name: 'Ada' });
@@ -34,6 +35,14 @@ async function serverConsumer() {
   translate('unknown');
 }
 void serverConsumer;
+
+const runtime = createI18n({ locales: ['en'], defaultLocale: 'en' });
+void runtime.forLocale('en', {
+  messages: 'runtime-message = Runtime',
+  fallbackMessages: 'runtime-fallback = Fallback',
+  namespace: 'runtime',
+  useIsolating: false,
+});
 
 const routing = defineRouting({
   locales: ['en', 'ru'] as const,

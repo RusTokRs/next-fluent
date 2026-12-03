@@ -43,6 +43,11 @@ export function isJsonCatalog(value: unknown): value is JsonCatalog {
   return isPlainObject(value);
 }
 
+/** Runtime guard for arrays of FTL source strings, including readonly arrays. */
+export function isFluentSourceArray(value: unknown): value is readonly string[] {
+  return Array.isArray(value) && value.every((item: unknown) => typeof item === 'string');
+}
+
 function invalid(message: string, key = '<catalog>'): FluentError {
   return new FluentError({
     code: FluentErrorCode.INVALID_ARGUMENT,
@@ -222,19 +227,26 @@ function walk(
 
   if (hasValue) {
     const own = entries.find(([key]) => key === '')?.[1];
-    if (typeof own === 'object' && own !== null) {
+    if (own === null || own === undefined) {
+      throw invalid(
+        `JSON catalog value at "${path}" must be a string, number or boolean (received ${own === null ? 'null' : 'undefined'}).`,
+        path
+      );
+    }
+    if (typeof own === 'object') {
       throw invalid(
         `JSON catalog value at "${path}" cannot mix a "" value with nested objects.`,
         path
       );
     }
+    if (typeof own !== 'string' && typeof own !== 'number' && typeof own !== 'boolean') {
+      throw invalid(
+        `JSON catalog value at "${path}" must be a string, number or boolean.`,
+        path
+      );
+    }
     declareId(seen, id, path);
-    const ownText =
-      typeof own === 'string'
-        ? own
-        : typeof own === 'number' || typeof own === 'boolean'
-          ? String(own)
-          : '';
+    const ownText = String(own);
     out.push(`${id} = ${renderFluentPattern(ownText)}`);
     /**
      * Attribute names already emitted for this message, mapped to the JSON path
@@ -249,8 +261,14 @@ function walk(
     const declaredAttributes = new Map<string, string>();
     for (const [key, attr] of entries) {
       if (key === '') continue;
-      if (typeof attr === 'object' && attr !== null) {
-        throw invalid(`JSON catalog attribute "${path}.${key}" must be a string.`, `${path}.${key}`);
+      if (
+        attr === null || attr === undefined ||
+        (typeof attr !== 'string' && typeof attr !== 'number' && typeof attr !== 'boolean')
+      ) {
+        throw invalid(
+          `JSON catalog attribute "${path}.${key}" must be a string, number or boolean.`,
+          `${path}.${key}`
+        );
       }
       // Attributes sit next to the `""` value, so a key can only ever be one. A
       // leading dot — how FTL itself spells an attribute, and therefore what an
@@ -307,7 +325,10 @@ export function jsonToFluent(catalog: unknown): string {
  */
 export function toFluentSource(messages: MessageSource): string | readonly string[] {
   if (typeof messages === 'string') return messages;
-  if (Array.isArray(messages)) return messages as readonly string[];
+  if (isFluentSourceArray(messages)) return messages;
+  if (Array.isArray(messages)) {
+    throw invalid('Catalog arrays must contain only FTL source strings.');
+  }
   if (isPlainObject(messages)) return jsonToFluent(messages);
   throw invalid(
     `Catalogs must be FTL text, an array of FTL sources or a JSON object (received ${typeof messages}).`

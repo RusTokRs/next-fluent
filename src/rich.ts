@@ -34,15 +34,19 @@ function interpolationText(value: unknown): string | undefined {
   if (value instanceof Date) return value.toString();
   if (typeof value !== 'object' || value === null) return undefined;
 
-  const valueOf: unknown = Reflect.get(value, 'valueOf');
-  if (typeof valueOf !== 'function' || valueOf === Object.prototype.valueOf) return undefined;
-  const primitive: unknown = Reflect.apply(valueOf, value, []);
-  return typeof primitive === 'string' ||
-    typeof primitive === 'number' ||
-    typeof primitive === 'bigint' ||
-    typeof primitive === 'boolean'
-    ? String(primitive)
-    : undefined;
+  try {
+    const valueOf: unknown = Reflect.get(value, 'valueOf');
+    if (typeof valueOf !== 'function' || valueOf === Object.prototype.valueOf) return undefined;
+    const primitive: unknown = Reflect.apply(valueOf, value, []);
+    return typeof primitive === 'string' ||
+      typeof primitive === 'number' ||
+      typeof primitive === 'bigint' ||
+      typeof primitive === 'boolean'
+      ? String(primitive)
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**

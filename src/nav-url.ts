@@ -288,7 +288,7 @@ export function resolveLocalizedPathname(
     lookupKey,
     sourceLocale ?? resolvedLocale,
     resolvedLocale,
-    pathnames as Pathnames<any> | undefined,
+    pathnames,
     objectQuery,
     locales
   );
@@ -391,7 +391,7 @@ export function rewriteToInternalPath(
   pathname: string,
   locale: string,
   locales: readonly string[],
-  pathnames?: Pathnames<any>
+  pathnames?: Pathnames
 ): string {
   if (!pathnames) return pathname;
   const internal = rewriteLocalizedPath(pathname, locale, pathnames);

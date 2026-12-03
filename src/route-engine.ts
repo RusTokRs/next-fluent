@@ -83,7 +83,7 @@ function specificity(template: string): string {
 export function externalTemplate(
   internal: string,
   locale: string,
-  pathnames?: Pathnames<any>
+  pathnames?: Pathnames
 ): string {
   const mapped = pathnames?.[internal];
   return typeof mapped === 'string' ? mapped : mapped?.[locale] ?? internal;
@@ -92,13 +92,14 @@ export function externalTemplate(
 export function findInternalPath(
   pathname: string,
   locale: string,
-  pathnames?: Pathnames<any>
+  pathnames?: Pathnames
 ): Match | null {
   if (!pathnames) return null;
   // A parameterized internal key explicitly identifies a route, rather than a
   // concrete public URL that a translated catch-all is allowed to capture.
   if (Object.hasOwn(pathnames, pathname) && segments(pathname).some(parameter)) {
-    return { template: pathname, params: matchTemplate(pathname, pathname)! };
+    const params = matchTemplate(pathname, pathname);
+    if (params) return { template: pathname, params };
   }
   const entries = Object.keys(pathnames);
   // Public templates take precedence over internal fallbacks. Rank the actual
@@ -148,7 +149,7 @@ export function localizePath(
   pathname: string,
   sourceLocale: string,
   targetLocale: string,
-  pathnames?: Pathnames<any>,
+  pathnames?: Pathnames,
   query?: Record<string, unknown>,
   locales?: readonly string[]
 ): { pathname: string; consumed: string[] } {
@@ -175,7 +176,7 @@ export function localizePath(
 export function rewriteLocalizedPath(
   pathname: string,
   locale: string,
-  pathnames?: Pathnames<any>
+  pathnames?: Pathnames
 ): string {
   const match = findInternalPath(pathname, locale, pathnames);
   if (!match) return pathname;
@@ -204,7 +205,7 @@ function routeParameterNames(template: string): string[] {
   return result.sort();
 }
 
-export function validatePathnames(locales: readonly string[], pathnames?: Pathnames<any>): void {
+export function validatePathnames(locales: readonly string[], pathnames?: Pathnames): void {
   if (!pathnames) return;
   for (const locale of locales) {
     const seen = new Set<string>();

@@ -16,7 +16,7 @@ import type {
 } from './types';
 import { createFluentBundle, createTranslator } from './bundle';
 import { warnAboutDroppedEntries } from './catalog-integrity';
-import { isJsonCatalog, toFluentSource, type MessageSource } from './catalog';
+import { isFluentSourceArray, isJsonCatalog, toFluentSource, type MessageSource } from './catalog';
 import { createFormatter } from './formatter';
 import {
   canonicalizeLocale,
@@ -66,9 +66,9 @@ export function configureServerI18n(config: {
   locales?: readonly string[];
   defaultLocale?: string;
 }): void {
-  const localesProvided = Boolean(config.locales && config.locales.length > 0);
-  const locales = localesProvided ? config.locales! : globalLocales;
-  const defaultLocale = config.defaultLocale ?? globalDefaultLocale;
+  const localesProvided = config.locales !== undefined;
+  const locales = config.locales !== undefined ? config.locales : globalLocales;
+  const defaultLocale = config.defaultLocale !== undefined ? config.defaultLocale : globalDefaultLocale;
 
   if (localesProvided || globalLocalesConfigured) {
     // Checks that every tag canonicalizes, that no two spellings claim one
@@ -85,7 +85,7 @@ export function configureServerI18n(config: {
     globalLocales = locales;
     globalLocalesConfigured = true;
   }
-  if (config.defaultLocale) {
+  if (config.defaultLocale !== undefined) {
     globalDefaultLocale = defaultLocale;
   }
 }
@@ -286,30 +286,35 @@ async function loadConfig(locale: string, override?: RequestConfigFn): Promise<R
   if (
     !result ||
     (typeof result.messages !== 'string' &&
-      !Array.isArray(result.messages) &&
+      !isFluentSourceArray(result.messages) &&
       !isJsonCatalog(result.messages))
   ) {
     throw new Error(
       '[next-fluent] Request config must return messages as FTL text, an array of FTL sources, or a JSON catalog object.'
     );
   }
-  if (result.locale && !canonicalizeLocale(result.locale)) {
+  const resultLocale = result.locale === undefined ? undefined : canonicalizeLocale(result.locale);
+  if (result.locale !== undefined && !resultLocale) {
     throw new Error('[next-fluent] Request config returned an invalid locale.');
   }
+  const normalizedResult =
+    resultLocale !== undefined && resultLocale !== result.locale
+      ? { ...result, locale: resultLocale }
+      : result;
   // Instance-scoped loaders (override) must not leak side-channel values into
   // the shared request store — those defaults belong to the global config only.
   if (!override) {
     const store = getRequestStore();
-    store.defaultTranslationValues ??= result.defaultTranslationValues;
-    store.timeZone ??= result.timeZone;
-    store.now ??= result.now;
-    store.formats ??= result.formats;
-    store.useIsolating ??= result.useIsolating;
-    store.onError ??= result.onError;
-    store.getMessageFallback ??= result.getMessageFallback;
-    store.strictNamespace ??= result.strictNamespace;
+    store.defaultTranslationValues ??= normalizedResult.defaultTranslationValues;
+    store.timeZone ??= normalizedResult.timeZone;
+    store.now ??= normalizedResult.now;
+    store.formats ??= normalizedResult.formats;
+    store.useIsolating ??= normalizedResult.useIsolating;
+    store.onError ??= normalizedResult.onError;
+    store.getMessageFallback ??= normalizedResult.getMessageFallback;
+    store.strictNamespace ??= normalizedResult.strictNamespace;
   }
-  return result;
+  return normalizedResult;
 }
 
 export async function getMessages(localeArg?: string): Promise<MessageSource> {

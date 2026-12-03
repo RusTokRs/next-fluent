@@ -43,10 +43,12 @@ export function createI18n(config: I18nConfig): I18nRuntime {
 
   const middlewareFn = createI18nMiddleware(config);
 
-  const requestConfig = config.loadMessages
+  const loadMessages = config.loadMessages;
+  const defaultLocale = config.defaultLocale;
+  const requestConfig = loadMessages
     ? async ({ locale }: { locale?: string }) => {
-      const target = locale ?? config.defaultLocale;
-      const msgs = await config.loadMessages!(target);
+      const target = locale ?? defaultLocale;
+      const msgs = await loadMessages(target);
       return {
         locale: target,
         messages: msgs,
@@ -84,7 +86,7 @@ export function createI18n(config: I18nConfig): I18nRuntime {
     },
     forLocale: (
       locale: string,
-      options?: string | { namespace?: string; fallbackLocale?: string; fallbackLocales?: readonly string[]; debug?: boolean }
+      options?: string | RuntimeForLocaleOptions
     ) => {
       return forLocale(locale, typeof options === 'string'
         ? { namespace: options, requestConfig }
@@ -92,8 +94,8 @@ export function createI18n(config: I18nConfig): I18nRuntime {
     },
     getMessages: async (locale?: string) => {
       const targetLocale = locale ?? (await getLocale(serverOptions));
-      if (config.loadMessages) {
-        return config.loadMessages(targetLocale);
+      if (loadMessages) {
+        return loadMessages(targetLocale);
       }
       // Fall back to the global request config so this never silently returns
       // an empty catalog for apps configured via `setRequestConfig`.

@@ -11,7 +11,8 @@ import {
 } from '../dist/index.js';
 import { createI18nMiddleware } from '../dist/middleware.js';
 import { resolveLocalizedPathname } from '../dist/navigation.js';
-import { forLocale, setRequestConfig, setRequestLocale } from '../dist/server.js';
+import { configureServerI18n, forLocale, setRequestConfig, setRequestLocale } from '../dist/server.js';
+import { jsonToFluent } from '../dist/catalog.js';
 
 const config = {
   locales: ['en', 'ru'],
@@ -97,6 +98,27 @@ test('request config fallback messages are used by server translations', async (
 
 test('request locale rejects invalid BCP 47 input', () => {
   assert.throws(() => setRequestLocale('../private'), /Invalid request locale/);
+});
+
+test('server configuration rejects an explicitly empty locale list', () => {
+  assert.throws(() => configureServerI18n({ locales: [] }), /locales.*non-empty array/);
+});
+
+test('JSON catalogs reject null and undefined message values and attributes', () => {
+  for (const value of [null, undefined]) {
+    assert.throws(() => jsonToFluent({ button: { '': value } }), /must be a string, number or boolean/);
+    assert.throws(
+      () => jsonToFluent({ button: { '': 'OK', label: value } }),
+      /attribute.*must be a string, number or boolean/
+    );
+  }
+});
+
+test('FTL source arrays reject non-string entries', () => {
+  assert.throws(
+    () => createFluentBundle('en', ['valid = yes', null]),
+    /Catalog arrays must contain only FTL source strings/
+  );
 });
 
 test('type generation scopes variables to each value and attribute', () => {

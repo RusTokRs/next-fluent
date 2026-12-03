@@ -19,7 +19,7 @@ import type {
 } from './types';
 import { createFluentBundle, createTranslator } from './bundle';
 import { warnAboutDroppedEntries } from './catalog-integrity';
-import { isJsonCatalog, jsonToFluent, type MessageSource } from './catalog';
+import { isFluentSourceArray, isJsonCatalog, jsonToFluent, type MessageSource } from './catalog';
 import { createFormatter } from './formatter';
 import { computeSourceHash } from './cache';
 import { resolveLocalizedPathname, switchLocaleHref } from './nav-url';
@@ -109,8 +109,17 @@ function useStableFunctions(
  * harmless direction to fail in.
  */
 function isCatalogText(source: unknown): source is string | readonly string[] {
-  return typeof source === 'string' ||
-    (Array.isArray(source) && source.every((entry: unknown) => typeof entry === 'string'));
+  return typeof source === 'string' || isFluentSourceArray(source);
+}
+
+function normalizeProviderSource(
+  source: MessageSource | FluentBundle | undefined
+): string | readonly string[] | FluentBundle | undefined {
+  if (source === undefined) return undefined;
+  if (Array.isArray(source) && !isFluentSourceArray(source)) {
+    throw new TypeError('[next-fluent] Catalog arrays must contain only FTL source strings.');
+  }
+  return isJsonCatalog(source) ? jsonToFluent(source) : source;
 }
 
 function isFluentBundleArray(
@@ -172,11 +181,11 @@ export function FluentProvider({
   // JSON catalogs are converted once per payload change; everything else passes
   // through untouched (including pre-built bundles).
   const normalizedMessages = useMemo(
-    () => (isJsonCatalog(messages) ? jsonToFluent(messages) : messages),
+    () => normalizeProviderSource(messages),
     [messages]
   );
   const normalizedFallbackMessages = useMemo(
-    () => (isJsonCatalog(fallbackMessages) ? jsonToFluent(fallbackMessages) : fallbackMessages),
+    () => normalizeProviderSource(fallbackMessages),
     [fallbackMessages]
   );
 

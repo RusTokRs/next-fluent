@@ -179,7 +179,7 @@ export interface NavigationConfig<Locales extends readonly string[] = readonly s
 
 /** Internal link config widened across locale-specific pathname maps. */
 export type LocalizedLinkConfig = Omit<NavigationConfig, 'pathnames'> & {
-  pathnames?: Pathnames<any>;
+  pathnames?: Pathnames;
 };
 
 export interface UrlObject {

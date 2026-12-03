@@ -100,7 +100,7 @@ export function generateTypeDeclarations(
     }
   }
 
-  allMessages.sort((a, b) => a.id.localeCompare(b.id));
+  allMessages.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
   /** Message ids that `t(id)` can format, mapped to their value's variables. */
   const valueById = new Map<string, string[]>();

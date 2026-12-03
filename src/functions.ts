@@ -6,9 +6,13 @@ import { LRUCache } from './lru';
  */
 export function unwrapFluentValue(val: unknown): unknown {
   if (typeof val !== 'object' || val === null) return val;
-  const valueOf: unknown = Reflect.get(val, 'valueOf');
-  if (typeof valueOf !== 'function' || valueOf === Object.prototype.valueOf) return val;
-  return Reflect.apply(valueOf, val, []);
+  try {
+    const valueOf: unknown = Reflect.get(val, 'valueOf');
+    if (typeof valueOf !== 'function' || valueOf === Object.prototype.valueOf) return val;
+    return Reflect.apply(valueOf, val, []);
+  } catch {
+    return val;
+  }
 }
 
 function formatFallbackValue(value: unknown): string {
@@ -79,10 +83,19 @@ function getCachedNumberFormat(locale: string, options: Intl.NumberFormatOptions
 // Preserve the existing coercion for other legacy CURRENCY/PERCENT inputs.
 function displayNumber(raw: unknown): number | bigint {
   if (typeof raw === 'bigint') return raw;
-  const number = typeof raw === 'number' ? raw : Number(raw);
+  let number: number;
+  try {
+    number = typeof raw === 'number' ? raw : Number(raw);
+  } catch {
+    return Number.NaN;
+  }
   if (typeof raw === 'string' && raw.length <= 256 &&
       /^[+-]?\d+$/.test(raw) && !Number.isSafeInteger(number)) {
-    return BigInt(raw);
+    try {
+      return BigInt(raw);
+    } catch {
+      return number;
+    }
   }
   return number;
 }
