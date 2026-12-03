@@ -8,21 +8,23 @@ npm run build     # transpiles src/*.ts → dist/*.js (committed, see below)
 npm test          # node:test suite
 ```
 
-`npm run check` runs everything CI runs: build, dist sync, lint, typecheck,
-edge-runtime check, unit tests, size budgets, generated consumer types and a
-production Next.js build of the fixture app in `test/fixtures/next-app`.
+`npm run check` runs the core build, dist sync, lint, both typechecks, edge-runtime
+check, unit tests, coverage, size budgets, generated consumer types and production
+Next.js fixture builds against Next 15 and 16. CI additionally runs the multi-domain
+browser regression and separate full/production dependency audits.
 
 Useful subsets:
 
 | Command | What it verifies |
 | --- | --- |
 | `npm run lint` | ESLint, including `react-hooks/rules-of-hooks` as an error |
-| `npm run typecheck` | `tsc --noEmit` over `src/` |
+| `npm run typecheck` | TypeScript 7 `tsc --noEmit` over `src/` |
+| `npm run typecheck:ts6` | TypeScript 6 compatibility typecheck used by `typescript-eslint` |
 | `npm run test:types` | `next-fluent typegen` over a real catalog + `tsc` on a consumer file |
 | `npm run test:edge` | the middleware graph contains no Node-only code and runs on a Web `Request` |
 | `npm run size` | minified/gzip budgets for the client entries |
 | `npm run test:next` | builds and boots the fixture app, asserts the prerender manifest and response headers |
-| `npm run test:next:browser` | the same, plus hydration in Chromium (requires `npx playwright-cli install-browser chromium`) |
+| `npm run test:next:browser` | the same, plus hydration in Chromium (requires `npx playwright install chromium`) |
 | `npm run test:next:domains` | Chromium against three HTTPS domains: prefix strategies, custom prefixes, basePath, locale cookies, route precedence, Link/router navigation and hreflang |
 
 ### Multi-domain browser regression
@@ -40,6 +42,17 @@ Chromium resolves `*.next-fluent.test` locally via a resolver rule; no DNS or
 `/etc/hosts` changes are needed. Temporary certificates, builds, browser contexts
 and servers are cleaned up on success or failure. `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`
 can select an already-installed compatible Chromium in restricted environments.
+
+### CI matrix and dependency security
+
+CI verifies Node.js 22 and 24, Next.js 15 and 16, on both Ubuntu and Windows.
+The multi-domain Chromium regression runs on Ubuntu for both supported Next.js
+majors. A separate CI job runs `npm audit` for the full dependency tree and
+`npm audit --omit=dev` for production dependencies; either audit must be clean.
+
+Dependabot groups major, minor and patch updates for npm and GitHub Actions.
+Major updates still require the compatibility matrix and peer-dependency review
+before they are merged.
 
 ### TypeScript toolchain
 
