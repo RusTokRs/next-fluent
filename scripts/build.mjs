@@ -172,7 +172,16 @@ for (const file of emitted) {
   }
 }
 
-const tscBin = resolve(root, 'node_modules/typescript/bin/tsc');
+const nativeTypescript = JSON.parse(
+  await readFile(resolve(root, 'node_modules/@typescript/native/package.json'), 'utf8')
+);
+const tscRelative = typeof nativeTypescript.bin === 'string'
+  ? nativeTypescript.bin
+  : nativeTypescript.bin?.tsc;
+if (!tscRelative) {
+  throw new Error('[next-fluent] TypeScript 7 package does not expose its tsc binary.');
+}
+const tscBin = resolve(root, 'node_modules/@typescript/native', tscRelative);
 execSync(
   `"${process.execPath}" "${tscBin}" --declaration --emitDeclarationOnly --noEmit false --outDir dist --rootDir src`,
   {
