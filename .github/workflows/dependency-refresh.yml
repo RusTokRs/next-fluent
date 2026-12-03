@@ -73,7 +73,9 @@ jobs:
         run: npm ci
 
       - name: Regenerate committed declarations with TypeScript 7
-        run: npm run build
+        run: |
+          npm run build
+          git add dist/
 
       - name: Run full compatibility and regression suite
         run: npm run check
