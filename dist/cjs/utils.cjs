@@ -147,7 +147,11 @@ function localeLookupCandidates(canonical) {
     const script = locale.script === "Zzzz" ? void 0 : locale.script;
     const region = locale.region === "ZZ" ? void 0 : locale.region;
     const variantSuffix = localeVariantSuffix(locale);
-    const sanitizedBase = [locale.language, script, region].filter((part) => Boolean(part)).join("-") + variantSuffix;
+    const sanitizedBase = [
+      locale.language,
+      script,
+      region
+    ].filter((part) => Boolean(part)).join("-") + variantSuffix;
     if (sanitizedBase !== locale.baseName) pushCandidate(sanitizedBase);
     const regionalScript = region ? likelyRegionalScript(locale.language, region) : void 0;
     const pushRegionalEquivalent = (suffix) => {
