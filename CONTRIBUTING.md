@@ -41,24 +41,31 @@ Chromium resolves `*.next-fluent.test` locally via a resolver rule; no DNS or
 and servers are cleaned up on success or failure. `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`
 can select an already-installed compatible Chromium in restricted environments.
 
-### Experimental TypeScript 7.1 ESLint backend
+### TypeScript 7.1 and type-aware ESLint
 
-ESLint uses the experimental `typescript-eslint` `tsgo` backend for TypeScript
-source files via `projectService.EXPERIMENTAL_backend`. The native compiler is
-pinned to TypeScript `7.1.0-dev.20261202.1` in `@typescript/native` so CI and local installs use the same tested compiler.
-The classic TypeScript 6 compatibility package is installed under the
-`typescript` alias so tools that import the JavaScript compiler API can keep
-using it. The `typescript` compatibility package exposes its executable as
-`tsc6`, leaving `tsc` unambiguously mapped to the TypeScript 7.1 native
-compiler. Therefore `npm run typecheck` uses TypeScript 7.1, while
-`typescript-eslint` uses the TypeScript 6 API only where its rules still need
-the classic compiler API. This is a tooling-only compatibility dependency.
+The project compiler is pinned to TypeScript `7.1.0-dev.20261202.1` in
+`@typescript/native`, and `npm run typecheck`, declaration generation, and
+consumer type checks all invoke that compiler. ESLint uses the
+`typescript-eslint` `tsgo` project-service backend for `src/**/*.ts` and
+`src/**/*.tsx`, with the `strictTypeChecked` rule set so linting can detect
+promise misuse, unsafe type operations, unnecessary conditions, and other
+issues that require type information.
 
-This integration is deliberately experimental. The supported limitations are
-documented upstream: use `projectService` (not `project` or `programs`), and
-avoid unsupported options such as `extraFileExtensions` and
-`allowDefaultProject` until the backend supports them. CI runs ESLint on every
-Node.js / Next.js / operating-system matrix cell to catch regressions.
+The `typescript` dependency alias intentionally remains on classic TypeScript
+6 for now. This is an upstream requirement of the current experimental
+`typescript-eslint` tsgo backend: its parser documentation explicitly requires
+a side-by-side classic TypeScript 6 installation and a TypeScript 7.1 nightly.
+It is not the project's compiler. The native TypeScript 7.1 package provides
+the `tsc` executable; the compatibility package exposes only `tsc6`. Removing
+TypeScript 6 before upstream drops this requirement would break the ESLint
+backend, even though the build and standalone type checks already run on 7.1.
+
+The tsgo backend itself remains experimental upstream. Its current supported
+limitations include using `projectService` (not `project` or `programs`) and
+avoiding unsupported options such as `extraFileExtensions` and
+`allowDefaultProject`. CI exercises typed linting across the Node.js / Next.js /
+operating-system matrix. Revisit the TypeScript 6 compatibility dependency
+when `typescript-eslint` officially supports a TypeScript 7-only installation.
 
 ## `dist/` is committed
 

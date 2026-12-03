@@ -8,7 +8,7 @@ export default tseslint.config(
     ignores: ['dist/**', 'node_modules/**', 'test/fixtures/**', 'test/types/**', '.audit-*/**', 'coverage/**'],
   },
   js.configs.recommended,
-  ...tseslint.configs.recommended,
+  ...tseslint.configs.strictTypeChecked,
   {
     files: ['src/**/*.{ts,tsx}'],
     languageOptions: {
