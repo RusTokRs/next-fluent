@@ -27,7 +27,7 @@ jobs:
         run: npm install --global npm@11.6.2
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --no-audit --no-fund
 
       - name: Audit all dependencies
         run: npm audit
@@ -62,11 +62,11 @@ jobs:
         run: npm install --global npm@11.6.2
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --no-audit --no-fund
 
       - name: Install Next.js 16 for integration matrix
         if: matrix.profile.next == '16'
-        run: npm install --no-save --package-lock=false next@^16
+        run: npm install --no-save --package-lock=false --no-audit --no-fund next@^16
 
       - name: Run build
         run: npm run build
