@@ -32,16 +32,10 @@ jobs:
         shell: bash
         run: |
           set +e
-          cp package-lock.json package-lock-before.json
-          npm audit fix --package-lock-only --no-fund
-          fix_status=$?
-          cp package-lock.json package-lock-fixed.json
-          git diff -- package-lock.json > audit-lockfile.diff
           npm audit --json > audit-full.json
           full_status=$?
           npm audit --omit=dev --json > audit-production.json
           production_status=$?
-          echo "fix_status=$fix_status" >> "$GITHUB_OUTPUT"
           echo "full_status=$full_status" >> "$GITHUB_OUTPUT"
           echo "production_status=$production_status" >> "$GITHUB_OUTPUT"
 
@@ -50,9 +44,13 @@ jobs:
 
           function readReport(file) {
             try {
-              return JSON.parse(fs.readFileSync(file, 'utf8'));
+              const report = JSON.parse(fs.readFileSync(file, 'utf8'));
+              if (!report.metadata?.vulnerabilities) {
+                throw new Error('audit response has no vulnerability metadata');
+              }
+              return report;
             } catch (error) {
-              console.error(`Unable to parse ${file}: ${error.message}`);
+              console.error(`Unable to read a valid audit report from ${file}: ${error.message}`);
               process.exitCode = 1;
               return null;
             }
@@ -105,10 +103,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: npm-audit-reports
-          path: |
-            audit-*.json
-            audit-lockfile.diff
-            package-lock-before.json
-            package-lock-fixed.json
+          path: audit-*.json
           if-no-files-found: warn
           retention-days: 14
