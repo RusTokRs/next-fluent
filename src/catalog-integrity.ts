@@ -1,5 +1,6 @@
 import type { FluentResource } from '@fluent/bundle';
 import { getOrCreateResource } from './cache';
+import { stripCatalogBom } from './catalog';
 
 /**
  * Names the catalog entries `@fluent/bundle` silently dropped.
@@ -61,14 +62,16 @@ function droppedEntryIds(source: string, resource: FluentResource): string[] {
   return dropped;
 }
 
-/** Catalogs already reported, so a list render or many requests cannot spam logs. */
+/** Distinct diagnostics already reported, so many requests cannot spam logs. */
 const warnedCatalogs = new Set<string>();
 const MAX_WARNED_CATALOGS = 200;
 
-function warnDroppedEntries(locale: string, source: string, ids: readonly string[]): void {
+function warnDroppedEntries(locale: string, ids: readonly string[]): void {
   const shown = ids.slice(0, 5).map((id) => `"${id}"`).join(', ');
   const more = ids.length > 5 ? ` and ${ids.length - 5} more` : '';
-  const key = `${locale}::${source.length}::${source.slice(0, 64)}`;
+  // The old prefix/length key collided for different broken entries in large
+  // catalogs. Deduplicate identical diagnostics, not different failures.
+  const key = JSON.stringify([locale, ids]);
   if (warnedCatalogs.has(key)) return;
   if (warnedCatalogs.size >= MAX_WARNED_CATALOGS) warnedCatalogs.clear();
   warnedCatalogs.add(key);
@@ -93,7 +96,8 @@ export function warnAboutDroppedEntries(
   for (const src of sources) {
     if (typeof src !== 'string' || src.trim() === '') continue;
     // The parsed resource is reused by the bundle built right after this call.
-    const dropped = droppedEntryIds(src, getOrCreateResource(src));
-    if (dropped.length > 0) warnDroppedEntries(locale, src, dropped);
+    const normalized = stripCatalogBom(src);
+    const dropped = droppedEntryIds(normalized, getOrCreateResource(normalized));
+    if (dropped.length > 0) warnDroppedEntries(locale, dropped);
   }
 }

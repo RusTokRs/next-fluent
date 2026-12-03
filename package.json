@@ -111,9 +111,9 @@
   ],
   "scripts": {
     "build": "node ./scripts/build.mjs",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "node ./scripts/tsc.mjs --noEmit",
     "lint": "eslint .",
-    "test:types": "node ./bin/next-fluent.mjs typegen --input test/types/messages.ftl --output test/types/messages.d.ts && tsc -p test/types/tsconfig.json",
+    "test:types": "node ./bin/next-fluent.mjs typegen --input test/types/messages.ftl --output test/types/messages.d.ts && node ./scripts/tsc.mjs -p test/types/tsconfig.json",
     "test:next": "npm run build && node ./scripts/test-next-integration.mjs",
     "test": "node --test \"test/*.test.mjs\"",
     "coverage": "npm run build && node ./scripts/coverage.mjs",
@@ -140,6 +140,7 @@
     "react": ">=19.0.0"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@types/node": "^26.1.1",
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",

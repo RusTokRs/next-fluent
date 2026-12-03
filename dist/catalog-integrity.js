@@ -1,4 +1,5 @@
 import { getOrCreateResource } from "./cache.js";
+import { stripCatalogBom } from "./catalog.js";
 const ENTRY_DECLARATION = /^(-?[a-zA-Z][\w-]*) *=/gm;
 function droppedEntryIds(source, resource) {
   const parsed = /* @__PURE__ */ new Map();
@@ -22,10 +23,10 @@ function droppedEntryIds(source, resource) {
 }
 const warnedCatalogs = /* @__PURE__ */ new Set();
 const MAX_WARNED_CATALOGS = 200;
-function warnDroppedEntries(locale, source, ids) {
+function warnDroppedEntries(locale, ids) {
   const shown = ids.slice(0, 5).map((id) => `"${id}"`).join(", ");
   const more = ids.length > 5 ? ` and ${ids.length - 5} more` : "";
-  const key = `${locale}::${source.length}::${source.slice(0, 64)}`;
+  const key = JSON.stringify([locale, ids]);
   if (warnedCatalogs.has(key)) return;
   if (warnedCatalogs.size >= MAX_WARNED_CATALOGS) warnedCatalogs.clear();
   warnedCatalogs.add(key);
@@ -37,8 +38,9 @@ function warnAboutDroppedEntries(locale, source) {
   const sources = typeof source === "string" ? [source] : source;
   for (const src of sources) {
     if (typeof src !== "string" || src.trim() === "") continue;
-    const dropped = droppedEntryIds(src, getOrCreateResource(src));
-    if (dropped.length > 0) warnDroppedEntries(locale, src, dropped);
+    const normalized = stripCatalogBom(src);
+    const dropped = droppedEntryIds(normalized, getOrCreateResource(normalized));
+    if (dropped.length > 0) warnDroppedEntries(locale, dropped);
   }
 }
 export {

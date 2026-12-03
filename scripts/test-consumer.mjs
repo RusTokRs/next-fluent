@@ -20,7 +20,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const pkg = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
@@ -210,7 +210,7 @@ console.log(JSON.stringify({ keys: Object.keys(c), alias: out.resolve.alias['nex
     );
     const result = spawnSync(
       process.execPath,
-      ['--input-type=module', '-e', `const c = (await import(${JSON.stringify(`file://${configPath}`)})).default;
+      ['--input-type=module', '-e', `const c = (await import(${JSON.stringify(pathToFileURL(configPath).href)})).default;
 console.log(JSON.stringify(Object.keys(c)));`],
       { cwd: consumer, encoding: 'utf8' }
     );
@@ -254,14 +254,7 @@ console.log(JSON.stringify(Object.keys(c)));`],
         `});\n\n` +
         `module.exports = withNextFluent({ reactStrictMode: true });\n`
     );
-    const nativeTypescript = JSON.parse(
-      await readFile(path.join(root, 'node_modules/@typescript/native/package.json'), 'utf8')
-    );
-    const tscRelative = typeof nativeTypescript.bin === 'string'
-      ? nativeTypescript.bin
-      : nativeTypescript.bin?.tsc;
-    if (!tscRelative) throw new Error('TypeScript 7 package does not expose its tsc binary.');
-    const tsc = path.join(root, 'node_modules/@typescript/native', tscRelative);
+    const tsc = path.join(root, 'scripts/tsc.mjs');
     // Both resolution modes real consumers use. `bundler` is what
     // create-next-app generates and what this repository's own tsconfig uses;
     // `nodenext` is what a plain Node package uses and the only mode in which

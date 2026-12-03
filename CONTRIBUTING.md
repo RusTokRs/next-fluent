@@ -17,7 +17,7 @@ Useful subsets:
 | Command | What it verifies |
 | --- | --- |
 | `npm run lint` | ESLint, including `react-hooks/rules-of-hooks` as an error |
-| `npm run typecheck` | `tsc --noEmit` over `src/` |
+| `npm run typecheck` | Native TypeScript 7 via `scripts/tsc.mjs --noEmit` over `src/` |
 | `npm run test:types` | `next-fluent typegen` over a real catalog + `tsc` on a consumer file |
 | `npm run test:edge` | the middleware graph contains no Node-only code and runs on a Web `Request` |
 | `npm run size` | minified/gzip budgets for the client entries |
@@ -45,7 +45,9 @@ can select an already-installed compatible Chromium in restricted environments.
 
 The project compiler is pinned to TypeScript `7.1.0-dev.20261202.1` in
 `@typescript/native`, and `npm run typecheck`, declaration generation, and
-consumer type checks all invoke that compiler. ESLint uses the
+consumer type checks all invoke that compiler through `scripts/tsc.mjs`.
+Use `node scripts/tsc.mjs --version` to inspect the same compiler; the wrapper
+resolves it from the native package instead of relying on an npm bin shim. ESLint uses the
 `typescript-eslint` `tsgo` project-service backend for `src/**/*.ts` and
 `src/**/*.tsx`, with the `recommendedTypeChecked` rule set so linting can detect
 promise misuse, unsafe type operations, and other issues that require type

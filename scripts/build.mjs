@@ -3,7 +3,7 @@ import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const dist = resolve(root, 'dist');
@@ -172,22 +172,11 @@ for (const file of emitted) {
   }
 }
 
-const nativeTypescript = JSON.parse(
-  await readFile(resolve(root, 'node_modules/@typescript/native/package.json'), 'utf8')
-);
-const tscRelative = typeof nativeTypescript.bin === 'string'
-  ? nativeTypescript.bin
-  : nativeTypescript.bin?.tsc;
-if (!tscRelative) {
-  throw new Error('[next-fluent] TypeScript 7 package does not expose its tsc binary.');
-}
-const tscBin = resolve(root, 'node_modules/@typescript/native', tscRelative);
-execSync(
-  `"${process.execPath}" "${tscBin}" --declaration --emitDeclarationOnly --noEmit false --outDir dist --rootDir src`,
-  {
-    cwd: root,
-    stdio: 'inherit',
-  }
+execFileSync(
+  process.execPath,
+  [resolve(root, 'scripts/tsc.mjs'), '--declaration', '--emitDeclarationOnly',
+    '--noEmit', 'false', '--outDir', 'dist', '--rootDir', 'src'],
+  { cwd: root, stdio: 'inherit' }
 );
 
 console.log('[next-fluent] Build completed successfully.');
