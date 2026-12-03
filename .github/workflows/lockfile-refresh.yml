@@ -1,0 +1,48 @@
+name: Regenerate cross-platform npm lockfile
+
+on:
+  push:
+    branches:
+      - chore/full-dependency-refresh-ts7
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    if: github.event.head_commit.message == 'chore: prepare TypeScript lockfile refresh'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout refresh branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Pin npm 11.6.2
+        run: |
+          npm install --global npm@11.6.2
+          npm --version
+
+      - name: Regenerate lockfile with exact TypeScript compiler versions
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
+      - name: Verify clean installation
+        run: npm ci
+
+      - name: Commit regenerated lockfile
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          if git diff --cached --quiet; then
+            echo "Lockfile is already current."
+            exit 0
+          fi
+          git commit -m "chore: regenerate cross-platform TypeScript lockfile"
+          git push origin "HEAD:${GITHUB_REF_NAME}"

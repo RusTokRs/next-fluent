@@ -153,9 +153,9 @@
     "playwright": "^1.65.2",
     "react": "^19.1.10",
     "react-dom": "^19.1.10",
-    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "typescript": "npm:@typescript/typescript6@6.0.2",
     "typescript-eslint": "^8.74.0",
-    "@typescript/native": "npm:typescript@^7.0.2",
+    "@typescript/native": "npm:typescript@7.0.2",
     "@eslint/js": "^10.0.1"
   },
   "overrides": {
@@ -185,5 +185,6 @@
     "react",
     "app-router",
     "rsc"
-  ]
+  ],
+  "packageManager": "npm@11.6.2"
 }

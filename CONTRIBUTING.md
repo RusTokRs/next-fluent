@@ -56,10 +56,11 @@ before they are merged.
 
 ### TypeScript toolchain
 
-The development typecheck uses the stable TypeScript 7 compiler through
-`@typescript/native` (`tsc`). TypeScript 6 is installed under the `typescript`
-alias and exposed as `tsc6` only for the TypeScript compiler API consumed by
-`typescript-eslint`; the parser does not yet support the TypeScript 7.0 API.
+The development typecheck uses TypeScript 7.0.2 through the `@typescript/native`
+package alias (`tsc`). TypeScript 6.0.2 is installed under the `typescript` alias
+and exposed as `tsc6` only for the compiler API consumed by `typescript-eslint`;
+the parser does not yet support the TypeScript 7.0 API. CI pins npm 11.6.2 on
+Node.js 22 and 24 so npm's lockfile resolution is identical across the matrix.
 Both compilers are checked in CI: `npm run typecheck` uses TypeScript 7 and
 `npm run typecheck:ts6` verifies the compatibility compiler used by ESLint.
 The generated consumer types are also checked with TypeScript 7.

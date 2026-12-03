@@ -29,6 +29,9 @@ jobs:
         with:
           node-version: 24
 
+      - name: Pin npm for reproducible lockfile installs
+        run: npm install --global npm@11.6.2
+
       - name: Audit dependency lockfile
         id: audit
         shell: bash
