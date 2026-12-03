@@ -133,6 +133,12 @@ function pushRegionalParents(
   }
 }
 
+function localeVariantSuffix(locale: Intl.Locale): string {
+  const corePartCount = [locale.language, locale.script, locale.region].filter(Boolean).length;
+  const variants = locale.baseName.split('-').slice(corePartCount);
+  return variants.length > 0 ? `-${variants.join('-')}` : '';
+}
+
 export function localeLookupCandidates(canonical: string): string[] {
   const candidates: string[] = [];
   const pushCandidate = (candidate?: string): void => {
@@ -150,23 +156,55 @@ export function localeLookupCandidates(canonical: string): string[] {
     // Probe the extension-free base name before removing variant/core parts.
     pushCandidate(locale.baseName);
 
+    // Preserve exact unknown-marker catalog keys above, then treat Zzzz/ZZ as
+    // absent for fallback inference. This keeps a literal marker catalog first
+    // without allowing an unknown marker to block a useful parent.
+    const script = locale.script === 'Zzzz' ? undefined : locale.script;
+    const region = locale.region === 'ZZ' ? undefined : locale.region;
+    const variantSuffix = localeVariantSuffix(locale);
+    const sanitizedBase = [
+      locale.language,
+      script,
+      region,
+    ].filter((part): part is string => Boolean(part)).join('-') + variantSuffix;
+    if (sanitizedBase !== locale.baseName) pushCandidate(sanitizedBase);
+
+    const regionalScript = region
+      ? likelyRegionalScript(locale.language, region)
+      : undefined;
+
+    // Symmetric regional spelling: scriptless requests may find a catalog
+    // carrying the region's likely script; an explicit script may be removed
+    // only when it is exactly the script CLDR assigns to that region.
+    const pushRegionalEquivalent = (suffix: string): void => {
+      if (!region || !regionalScript) return;
+      if (!script) {
+        pushCandidate(`${locale.language}-${regionalScript}-${region}${suffix}`);
+      } else if (script === regionalScript) {
+        pushCandidate(`${locale.language}-${region}${suffix}`);
+      }
+    };
+    pushRegionalEquivalent(variantSuffix);
+
     // Treat all variants as one specificity layer. Intl canonicalization can
     // reorder variants, so peeling serialized subtags one-by-one can manufacture
     // arbitrary partial-variant parents just like unic-langid can on Rust.
-    const core = [locale.language, locale.script, locale.region]
+    const core = [locale.language, script, region]
       .filter((part): part is string => Boolean(part))
       .join('-');
     pushCandidate(core);
+    pushRegionalEquivalent('');
 
-    if (locale.region) {
-      const inferred = locale.script ? undefined : inferredRegionalScript(locale.language, locale.region);
-      if (inferred) pushCandidate(`${locale.language}-${inferred}-${locale.region}`);
-      pushRegionalParents(locale.language, locale.script, locale.region, pushCandidate);
-      pushCandidate([locale.language, locale.script ?? inferred].filter(Boolean).join('-'));
+    if (region) {
+      // Parent-locale data is keyed by the scriptless regional identity when
+      // an explicit script agrees with the region's likely script.
+      const parentScript = script && script !== regionalScript ? script : undefined;
+      pushRegionalParents(locale.language, parentScript, region, pushCandidate);
     }
-    if (locale.script || locale.region) {
-      pushCandidate(locale.language);
-    }
+
+    const scriptParent = script ?? regionalScript;
+    if (scriptParent) pushCandidate(`${locale.language}-${scriptParent}`);
+    if (script || region) pushCandidate(locale.language);
   } catch {
     // `canonical` came from Intl.getCanonicalLocales, so this is defensive only.
   }
