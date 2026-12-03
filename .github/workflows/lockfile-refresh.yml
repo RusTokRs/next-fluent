@@ -1,4 +1,4 @@
-name: Regenerate cross-platform npm lockfile
+name: Regenerate cross-platform npm lockfile (one-time)
 
 on:
   push:
