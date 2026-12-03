@@ -96,7 +96,7 @@ export function parseRichText(
         if (React.isValidElement(val)) {
           stack[stack.length - 1].children.push(val);
         } else if (typeof val === 'function') {
-          stack[stack.length - 1].children.push((val as any)(null));
+          stack[stack.length - 1].children.push(val(null));
         } else if (val !== undefined && val !== null) {
           stack[stack.length - 1].children.push(String(val));
         }

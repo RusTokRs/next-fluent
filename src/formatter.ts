@@ -13,7 +13,7 @@ function formatterCacheKey(locale: string, options: unknown): string | undefined
   if (options === undefined) return JSON.stringify([locale, []]);
   if (options === null || typeof options !== 'object') return undefined;
   try {
-    const prototype = Object.getPrototypeOf(options);
+    const prototype: unknown = Object.getPrototypeOf(options);
     if (prototype !== null && prototype !== Object.prototype) return undefined;
     const names = Object.getOwnPropertyNames(options).sort();
     if (names.length > 64) return undefined;
@@ -307,7 +307,7 @@ export function createFormatter(optionsOrLocale: string | FormatterOptions): For
     },
 
     list(value: Iterable<string>, lfOptionsOrName?: Intl.ListFormatOptions | string): string {
-      if (!value || typeof (value as any)[Symbol.iterator] !== 'function') {
+      if (!value || typeof value[Symbol.iterator] !== 'function') {
         return String(value ?? '');
       }
 

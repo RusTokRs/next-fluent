@@ -171,7 +171,7 @@ export async function getLocale(options?: ServerI18nOptions): Promise<string> {
   ];
 
   try {
-    const { headers, cookies }: any = await import('next/headers.js').catch(() => import('next/headers'));
+    const { headers, cookies } = await import('next/headers.js').catch(() => import('next/headers'));
     const headerStore = await headers();
     const cookieStore = await cookies();
 
@@ -232,7 +232,7 @@ async function resolveConfigFn(): Promise<RequestConfigFn | null> {
   try {
     // Dynamically attempt to load plugin-aliased configuration if present
     // @ts-expect-error Virtual alias created by next-fluent plugin
-    const mod = await import('next-fluent/config');
+    const mod = await import('next-fluent/config') as RequestConfigFn & { default?: RequestConfigFn };
     const fn = mod.default ?? mod;
     if (typeof fn === 'function') {
       globalConfigFn = fn;
