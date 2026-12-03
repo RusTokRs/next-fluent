@@ -133,7 +133,7 @@ function unwrapFluentValueObject(value: object): unknown {
  */
 function toFluentArgument(value: unknown): FluentVariable | undefined {
   if (typeof value === 'string' || typeof value === 'number' || value instanceof Date) {
-    return value as FluentVariable;
+    return value;
   }
   // Fluent has no boolean type, so booleans are stringified instead of being
   // dropped — dropping them turned every message that used the variable into an
@@ -225,18 +225,18 @@ export function createTranslator(
     namespace = namespaceOrFallbackOrOpts;
   } else if (namespaceOrFallbackOrOpts && typeof namespaceOrFallbackOrOpts === 'object') {
     if ('locales' in namespaceOrFallbackOrOpts) {
-      const fb = namespaceOrFallbackOrOpts as FluentBundle;
+      const fb = namespaceOrFallbackOrOpts;
       if (!allBundles.includes(fb)) allBundles.push(fb);
       namespace = maybeNamespace;
     } else {
-      const opts = namespaceOrFallbackOrOpts as CreateTranslatorOptions;
+      const opts = namespaceOrFallbackOrOpts;
       if (opts.fallbackBundle && !allBundles.includes(opts.fallbackBundle)) {
         allBundles.push(opts.fallbackBundle);
       }
       if (opts.fallbackBundles) {
-        const list = Array.isArray(opts.fallbackBundles)
-          ? opts.fallbackBundles
-          : [opts.fallbackBundles];
+        const list: readonly FluentBundle[] = Array.isArray(opts.fallbackBundles)
+          ? (opts.fallbackBundles as readonly FluentBundle[])
+          : [opts.fallbackBundles as FluentBundle];
         for (const fb of list) {
           if (fb && !allBundles.includes(fb)) allBundles.push(fb);
         }
@@ -352,7 +352,7 @@ export function createTranslator(
     // Plain `t()` interpolations may contain React elements only by mistake —
     // resolve them to tokens first so a clear error can be raised, instead of
     // leaking placeholder tokens into strings or failing deep inside Fluent.
-    const built = buildFluentArgs(args as Record<string, unknown>);
+    const built = buildFluentArgs(args);
     const formatted = formatKey(key, built.args, built.rejected);
     if (formatted.includes(REACT_ELEMENT_TOKEN_PREFIX)) {
       const fallbackKey = namespace ? `${namespace}.${key}` : key;
@@ -378,7 +378,7 @@ export function createTranslator(
     pattern: Parameters<FluentBundle['formatPattern']>[0],
     args?: FluentArgs
   ): string => {
-    const formatted = targetBundle.formatPattern(pattern, args, []) as string;
+    const formatted = targetBundle.formatPattern(pattern, args, []);
     return stripBidiIsolates(formatted);
   };
 
@@ -418,7 +418,7 @@ export function createTranslator(
       const trimmed = rawText.trim();
       if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
         try {
-          const parsed = JSON.parse(trimmed);
+          const parsed: unknown = JSON.parse(trimmed);
           if (Array.isArray(parsed)) {
             return parsed.map(String);
           }
@@ -441,7 +441,7 @@ export function createTranslator(
   };
 
   tFn.raw = ((key: string, args?: FluentArgs): string[] | string => {
-    const built = buildFluentArgs(args as Record<string, unknown>);
+    const built = buildFluentArgs(args);
     const mergedArgs =
       Object.keys(defaults.args).length > 0 || Object.keys(built.args).length > 0
         ? { ...defaults.args, ...built.args }
@@ -463,7 +463,7 @@ export function createTranslator(
         ? { ...(defaultTranslationValues ?? {}), ...(values ?? {}) }
         : undefined;
 
-    const built = buildFluentArgs(mergedValues as Record<string, unknown>);
+    const built = buildFluentArgs(mergedValues);
     const formattedText = formatKey(key, built.args, built.rejected);
     return parseRichText(formattedText, mergedValues);
   };
@@ -480,7 +480,7 @@ export function createTranslator(
    * attributes, where invisible characters are a bug rather than a feature.
    */
   tFn.attrs = ((key: string, args?: FluentArgs): Record<string, string> => {
-    const built = buildFluentArgs(args as Record<string, unknown>);
+    const built = buildFluentArgs(args);
     const mergedArgs =
       Object.keys(defaults.args).length > 0 || Object.keys(built.args).length > 0
         ? { ...defaults.args, ...built.args }
@@ -499,7 +499,7 @@ export function createTranslator(
         const errors: Error[] = [];
         for (const [attrKey, pattern] of Object.entries(msg.attributes)) {
           result[attrKey] = stripBidiIsolates(
-            b.formatPattern(pattern, mergedArgs, errors) as string
+            b.formatPattern(pattern, mergedArgs, errors)
           );
         }
         if (errors.length > 0) {
@@ -547,7 +547,7 @@ export function createTranslator(
    * same text is also needed in `aria-label`, `title`, `alt` or `<meta>`.
    */
   tFn.plain = ((key: string, args?: FluentArgs): string => {
-    const built = buildFluentArgs(args as Record<string, unknown>);
+    const built = buildFluentArgs(args);
     return stripRichText(formatKey(key, built.args, built.rejected));
   }) as Translations['plain'];
 
@@ -586,5 +586,5 @@ export function createTranslator(
     return false;
   };
 
-  return tFn as Translations;
+  return tFn;
 }

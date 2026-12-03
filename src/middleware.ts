@@ -398,7 +398,7 @@ export function createI18nMiddleware(options: I18nMiddlewareOptions) {
           });
 
       // Expose the forwarded headers to callers that compose this middleware.
-      (response as any).request ??= { headers: requestHeaders };
+      (response as typeof response & { request?: { headers: Headers } }).request ??= { headers: requestHeaders };
 
       if (response.headers?.set) {
         response.headers.set(headerName, effectiveLocale);
