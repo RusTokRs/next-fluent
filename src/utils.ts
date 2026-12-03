@@ -606,6 +606,137 @@ export function validateI18nConfig(options: BaseI18nConfig): void {
   }
 }
 
+export interface TrustedHostPattern {
+  readonly hostname: string;
+  readonly port?: number;
+  readonly wildcard: boolean;
+}
+
+interface ParsedHostAuthority {
+  hostname: string;
+  port?: number;
+}
+
+function invalidTrustedHost(): never {
+  throw new Error(
+    '[next-fluent] Invalid "trustedHosts" entry. Use a hostname, an optional numeric port, ' +
+      'or a *.example.com subdomain wildcard without a scheme or path.'
+  );
+}
+
+function explicitHostPort(authority: string): number | undefined {
+  let portText: string | undefined;
+  if (authority.startsWith('[')) {
+    const closingBracket = authority.indexOf(']');
+    if (closingBracket < 0) return invalidTrustedHost();
+    const suffix = authority.slice(closingBracket + 1);
+    if (!suffix) return undefined;
+    if (!suffix.startsWith(':')) return invalidTrustedHost();
+    portText = suffix.slice(1);
+  } else {
+    const colon = authority.lastIndexOf(':');
+    if (colon < 0) return undefined;
+    if (authority.indexOf(':') !== colon) return invalidTrustedHost();
+    portText = authority.slice(colon + 1);
+  }
+
+  if (!portText || !/^\d{1,5}$/.test(portText)) return invalidTrustedHost();
+  const port = Number(portText);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) return invalidTrustedHost();
+  return port;
+}
+
+function parseHostAuthority(
+  authority: string,
+  protocol: 'http:' | 'https:'
+): ParsedHostAuthority {
+  if (
+    typeof authority !== 'string' || authority.length === 0 || authority.length > 320 ||
+    authority.trim() !== authority || /[\s/?#@\\,]/.test(authority)
+  ) return invalidTrustedHost();
+
+  const port = explicitHostPort(authority);
+  let parsed: URL;
+  try {
+    parsed = new URL(protocol + '//' + authority);
+  } catch {
+    return invalidTrustedHost();
+  }
+  if (parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) {
+    return invalidTrustedHost();
+  }
+
+  const hostname = parsed.hostname.toLowerCase().replace(/\.$/, '');
+  if (!hostname) return invalidTrustedHost();
+  if (!(hostname.startsWith('[') && hostname.endsWith(']'))) {
+    const labels = hostname.split('.');
+    if (
+      hostname.length > 253 ||
+      labels.some((label) =>
+        label.length === 0 || label.length > 63 ||
+        !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label)
+      )
+    ) return invalidTrustedHost();
+  }
+  return { hostname, ...(port === undefined ? {} : { port }) };
+}
+
+/** Validates and compiles the Host allow-list once when middleware is created. */
+export function compileTrustedHosts(value: unknown): readonly TrustedHostPattern[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.length === 0) {
+    throw new Error('[next-fluent] "trustedHosts" must be a non-empty array of host names.');
+  }
+
+  const entries: readonly unknown[] = value;
+  const patterns: TrustedHostPattern[] = [];
+  const seen = new Set<string>();
+  for (let index = 0; index < entries.length; index++) {
+    if (!Object.hasOwn(entries, index) || typeof entries[index] !== 'string') {
+      throw new Error('[next-fluent] "trustedHosts" must contain only non-empty host names.');
+    }
+    const raw = entries[index] as string;
+    const wildcard = raw.startsWith('*.');
+    if (raw.includes('*') && !wildcard) return invalidTrustedHost();
+    const authority = wildcard ? raw.slice(2) : raw;
+    const parsed = parseHostAuthority(authority, 'http:');
+    const isIpv4 = /^(?:\d{1,3}\.){3}\d{1,3}$/.test(parsed.hostname);
+    if (wildcard && (parsed.hostname.startsWith('[') || isIpv4 || !parsed.hostname.includes('.'))) return invalidTrustedHost();
+
+    const key = (wildcard ? '*.' : '') + parsed.hostname + ':' + (parsed.port ?? '*');
+    if (seen.has(key)) {
+      throw new Error('[next-fluent] "trustedHosts" contains duplicate host entries after normalization.');
+    }
+    seen.add(key);
+    patterns.push(Object.freeze({ ...parsed, wildcard }));
+  }
+  return Object.freeze(patterns);
+}
+
+/** Checks a parsed request Host against a previously validated allow-list. */
+export function hostMatchesTrustedList(
+  requestHost: string,
+  protocol: string,
+  patterns: readonly TrustedHostPattern[],
+  portlessMatchesAny = true
+): boolean {
+  if (protocol !== 'http:' && protocol !== 'https:') return false;
+  let candidate: ParsedHostAuthority;
+  try {
+    candidate = parseHostAuthority(requestHost, protocol);
+  } catch {
+    return false;
+  }
+  const effectivePort = candidate.port ?? (protocol === 'https:' ? 443 : 80);
+  return patterns.some((pattern) => {
+    if (pattern.port !== undefined && pattern.port !== effectivePort) return false;
+    if (pattern.port === undefined && !portlessMatchesAny && candidate.port !== undefined) return false;
+    if (!pattern.wildcard) return pattern.hostname === candidate.hostname;
+    return candidate.hostname !== pattern.hostname &&
+      candidate.hostname.endsWith('.' + pattern.hostname);
+  });
+}
+
 export function withKebabKey(key: string): string {
   return key.replaceAll('.', '-');
 }

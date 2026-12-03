@@ -16,6 +16,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Shared `parseAcceptLanguage` and `acceptedLanguageRanges` utilities for custom host negotiation. The parser retains wildcards and zero-quality entries, uses exact thousandths, and rejects malformed HTTP bytes, parameter names and repeated q parameters. All Accept-Language entry points enforce 4096-byte/64-range bounds before parsing.
 
+### Breaking
+
+- **Production middleware now requires a Host allow-list.** Set `trustedHosts`
+  to the public hostnames served by the application. When `domains[]` is
+  configured and `trustedHosts` is omitted, those domain hostnames become the
+  allow-list automatically. Reverse proxies that rewrite `Host` must list both
+  the backend-facing Host and the public forwarded host. This prevents
+  request-controlled Host values from being reflected into redirect
+  `Location` headers or alternate `Link` URLs; unlisted hosts receive
+  `421 Misdirected Request`. The allow-list normalizes explicit default ports
+  and rejects duplicate domain authorities that differ only by `:443`.
+
 ### Removed
 
 - An unreachable `console.warn` in the bundle cache. It reported errors returned

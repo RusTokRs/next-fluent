@@ -127,6 +127,8 @@ import { defineRouting } from 'next-fluent/routing';
 export const routing = defineRouting({
   locales: ['en', 'ru', 'de'] as const,
   defaultLocale: 'en',
+  // Required by production middleware when no domains[] entries are configured.
+  trustedHosts: ['example.com', 'www.example.com'],
   // 'always' | 'as-needed' | 'never', or an object with per-locale prefixes:
   // localePrefix: { mode: 'as-needed', prefixes: { 'en-US': '/usa', ru: '/rus' } }
   localePrefix: 'as-needed',
@@ -205,8 +207,9 @@ default locale is used. Cross-domain links use HTTPS. Explicit locale switches t
 methods may temporarily include a prefix on multi-locale domains to update the
 locale cookie before redirecting to the canonical URL. Public custom prefixes
 always rewrite to the actual locale code in `app/[locale]` (for example,
-`/russian/about` → `/ru/about`). Domain names may include
-non-default ports, such as `example.com:8443`.
+`/russian/about` → `/ru/about`). Domain names may include explicit ports, such as `example.com:8443` or
+`example.com:443`; a default port is normalized to the same authority as an
+omitted port.
 
 ### 3. Server Configuration (`src/i18n/request.ts`)
 
@@ -247,7 +250,7 @@ export const config = {
 };
 ```
 
-> **Hardening**: pass `trustedHosts` (e.g. `createI18nMiddleware({ ...routing, trustedHosts: ['example.com', '*.example.com'] })`) to reject foreign `Host` headers with `421 Misdirected Request` before any public URL is issued — recommended when responses may be cached by shared caches or CDNs. Without it, both redirect targets and the alternate `Link` header are built from the request's `Host` header, and `next dev` prints a one-time warning as soon as such a URL is built. The wildcard lists subdomains only: `*.example.com` does **not** cover the apex, so list `example.com` as well when it is served.
+> **Hardening**: production middleware requires a validated `trustedHosts` allow-list and rejects foreign `Host` headers with `421 Misdirected Request` before issuing redirects or alternate URLs. If `domains[]` is configured, its hostnames are used automatically; otherwise set `trustedHosts: ['example.com', 'www.example.com']` in the routing config. A reverse proxy that rewrites `Host` must list both the proxy-facing host and the public forwarded host. In development the option remains optional and a one-time warning is emitted when public URLs are built without it. The wildcard lists subdomains only: `*.example.com` does **not** cover the apex, so list `example.com` as well when it is served.
 
 #### Telling the server which locales exist
 
@@ -611,12 +614,16 @@ createI18nMiddleware({
 });
 ```
 
-`trustedHosts` entries are host names, optionally with a port; `*.example.com`
-matches subdomains and `example.com` matches the apex — list both when both are
-served. The absolute spelling `example.com.` is treated as the same host, and so
-is `x-forwarded-host`, which is only honoured when it matches `Host`, a
-configured domain, or when both it and the connection are loopback (a local
-development proxy). Anything else keeps the request's own origin.
+`trustedHosts` entries are host names, optionally with a numeric port; schemes,
+paths, credentials, malformed ports and duplicate normalized entries are
+rejected at configuration time. An entry without a port matches any port; an
+explicit port must match the request's effective port, including the scheme's
+default port. `*.example.com` matches subdomains and `example.com` matches the
+apex — list both when both are served. The absolute spelling `example.com.` is
+treated as the same host. A client-supplied `x-forwarded-host` is only honoured
+when it matches `Host` or a configured domain and the incoming `Host` is
+trusted too; if a reverse proxy rewrites `Host`, include that proxy-facing
+host in the explicit allow-list too.
 
 Alternate links use each destination domain's prefix rules and include locales
 served on other domains. They also work in `never` mode when domains or localized

@@ -97,7 +97,7 @@ export type LocalePrefixConfig = LocalePrefixMode | {
     prefixes?: LocalePrefixes;
 };
 export type Pathnames<Locales extends readonly string[] = readonly string[]> = Record<string, string | Record<Locales[number] | string, string>>;
-/** Routing rules for a host (optionally including a non-default port). */
+/** Routing rules for a host (optionally including an explicit port). */
 export interface DomainConfig {
     domain: string;
     defaultLocale: string;
@@ -269,9 +269,9 @@ export interface I18nMiddlewareOptions {
     domains?: readonly DomainConfig[];
     basePath?: string;
     /**
-     * When set, requests whose Host does not match this allow-list receive `421
-     * Misdirected Request` instead of redirects. Protects against Host-header
-     * cache poisoning; entries support a `*.` subdomain wildcard.
+     * Host allow-list for public URLs. Required by production middleware unless
+     * domains are configured (their hosts then provide the default allow-list).
+     * Entries accept an optional port and a subdomain-only *. wildcard.
      */
     trustedHosts?: readonly string[];
     /**
@@ -299,6 +299,7 @@ export interface I18nConfig {
     pathnames?: Pathnames;
     domains?: readonly DomainConfig[];
     basePath?: string;
+    /** Host allow-list; production middleware requires it unless domains provide one. */
     trustedHosts?: readonly string[];
     localeCookie?: boolean | LocaleCookieConfig;
     localeDetection?: boolean;

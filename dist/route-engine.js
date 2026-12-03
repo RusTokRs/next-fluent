@@ -1,4 +1,4 @@
-import { matchSupportedLocale, validateLocalePrefix } from "./utils.js";
+import { compileTrustedHosts, matchSupportedLocale, validateLocalePrefix } from "./utils.js";
 function isPlainRecord(value) {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const prototype = Object.getPrototypeOf(value);
@@ -232,20 +232,24 @@ function validateRouteEnvironment(locales, domains, basePath) {
   if (basePath !== void 0 && basePath !== "" && (!isSafePathnameTemplate(basePath) || basePath === "/")) {
     throw new Error("[next-fluent] basePath must be an absolute path without a trailing slash.");
   }
-  const seen = /* @__PURE__ */ new Set();
+  const seen = /* @__PURE__ */ new Map();
   for (const entry of domains ?? []) {
-    let url;
+    let hostPattern;
     try {
-      url = new URL(`https://${entry.domain}`);
+      hostPattern = compileTrustedHosts([entry.domain])?.[0];
     } catch {
       throw new Error(`[next-fluent] Invalid domain: ${entry.domain}`);
     }
-    if (url.host.toLowerCase() !== entry.domain.toLowerCase() || url.pathname !== "/" || !url.hostname) {
+    if (!hostPattern || hostPattern.wildcard) {
       throw new Error(`[next-fluent] Invalid domain: ${entry.domain}`);
     }
-    const name = entry.domain.toLowerCase().replace(/\.$/, "");
-    if (seen.has(name)) throw new Error(`[next-fluent] Duplicate domain: ${entry.domain}`);
-    seen.add(name);
+    const ports = hostPattern.port === void 0 ? [80, 443] : [hostPattern.port];
+    const existing = seen.get(hostPattern.hostname) ?? /* @__PURE__ */ new Set();
+    if (ports.some((port) => existing.has(port))) {
+      throw new Error(`[next-fluent] Duplicate domain: ${entry.domain}`);
+    }
+    for (const port of ports) existing.add(port);
+    seen.set(hostPattern.hostname, existing);
     const domainLocales = entry.locales ?? [entry.defaultLocale];
     if (!matchSupportedLocale(entry.defaultLocale, domainLocales)) {
       throw new Error(`[next-fluent] Domain defaultLocale must be in its locales: ${entry.domain}`);

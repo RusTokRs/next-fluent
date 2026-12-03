@@ -57,15 +57,17 @@ We aim to acknowledge reports within five business days.
 
 The following are in scope and have been hardened explicitly:
 
-- **Open redirects and host-header injection.** Redirect targets come only from
-  the trusted `domains` config or the request's own origin; `trustedHosts`
-  rejects a foreign `Host` with `421 Misdirected Request` before any redirect.
-  The same check gates every other public URL the middleware emits — the
-  alternate `Link` header included — and `next dev` warns once when such a URL
-  is built without `trustedHosts`. In the allow-list, `*.example.org` covers
-  subdomains only: the apex has to be listed as `example.org` too. A
-  client-supplied `x-forwarded-host` is honoured only when it matches `Host`, a
-  configured domain, or when both it and the connection are loopback.
+- **Open redirects and host-header injection.** Production middleware requires
+  a validated `trustedHosts` allow-list unless `domains` supplies one
+  automatically. A foreign `Host` receives `421 Misdirected Request` before
+  any redirect or alternate `Link` URL is emitted. Entries accept an optional
+  numeric port and a `*.` subdomain wildcard; malformed entries and duplicate
+  normalized hosts fail at configuration time. Explicit default ports are
+  normalized to the same authority as an omitted port. A reverse proxy that rewrites
+  `Host` must include both its backend-facing host and the public forwarded
+  host in the explicit allow-list. A client-supplied `x-forwarded-host` is
+  honoured only when it matches `Host` or a configured domain and the incoming
+  `Host` is trusted too.
 - **Canonical-URL pinning through the internal rewrite signal.** The headers the
   middleware attaches to its own rewrites (`x-next-fluent-rewrite` and its
   per-process token) cannot be forged from outside: guessing the pathname is not

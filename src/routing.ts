@@ -1,5 +1,5 @@
 import type { DomainConfig, LocaleCookieConfig, LocalePrefixConfig } from './types';
-import { validateI18nConfig } from './utils';
+import { compileTrustedHosts, validateI18nConfig } from './utils';
 import { validatePathnames, validateRouteEnvironment } from './route-engine';
 
 export type { DomainConfig } from './types';
@@ -21,6 +21,7 @@ export interface RoutingConfig<Locales extends readonly string[] = readonly stri
   localeCookie?: boolean | LocaleCookieConfig;
   localeDetection?: boolean;
   alternateLinks?: boolean;
+  /** Required by production middleware unless domains[] supplies the host allow-list. */
   trustedHosts?: readonly string[];
 }
 
@@ -68,6 +69,7 @@ export function defineRouting<const Locales extends readonly string[]>(
   const snapshot = copyAndFreeze(normalized);
   // Validate the exact snapshot consumers will read, not the mutable input.
   validateI18nConfig(snapshot);
+  compileTrustedHosts(snapshot.trustedHosts);
   validatePathnames(snapshot.locales, snapshot.pathnames);
   validateRouteEnvironment(snapshot.locales, snapshot.domains, snapshot.basePath);
   return snapshot;

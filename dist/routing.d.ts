@@ -13,6 +13,7 @@ export interface RoutingConfig<Locales extends readonly string[] = readonly stri
     localeCookie?: boolean | LocaleCookieConfig;
     localeDetection?: boolean;
     alternateLinks?: boolean;
+    /** Required by production middleware unless domains[] supplies the host allow-list. */
     trustedHosts?: readonly string[];
 }
 /** Readonly properties and tuples for the plain data returned by defineRouting. */

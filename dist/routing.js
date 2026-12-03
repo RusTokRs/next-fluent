@@ -1,4 +1,4 @@
-import { validateI18nConfig } from "./utils.js";
+import { compileTrustedHosts, validateI18nConfig } from "./utils.js";
 import { validatePathnames, validateRouteEnvironment } from "./route-engine.js";
 function copyAndFreeze(value, copies = /* @__PURE__ */ new WeakMap()) {
   if (value === null || typeof value !== "object") return value;
@@ -22,6 +22,7 @@ function defineRouting(config) {
   normalized.headerName ??= "x-next-locale";
   const snapshot = copyAndFreeze(normalized);
   validateI18nConfig(snapshot);
+  compileTrustedHosts(snapshot.trustedHosts);
   validatePathnames(snapshot.locales, snapshot.pathnames);
   validateRouteEnvironment(snapshot.locales, snapshot.domains, snapshot.basePath);
   return snapshot;

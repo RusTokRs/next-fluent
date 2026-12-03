@@ -1,5 +1,6 @@
 import type { DomainConfig, Pathnames } from './types';
-import { matchSupportedLocale, validateLocalePrefix } from './utils';
+import { compileTrustedHosts, matchSupportedLocale, validateLocalePrefix } from './utils';
+import type { TrustedHostPattern } from './utils';
 
 type Params = Record<string, string | string[]>;
 interface Match { template: string; params: Params; }
@@ -291,17 +292,26 @@ export function validateRouteEnvironment(
   )) {
     throw new Error('[next-fluent] basePath must be an absolute path without a trailing slash.');
   }
-  const seen = new Set<string>();
+  const seen = new Map<string, Set<number>>();
   for (const entry of domains ?? []) {
-    let url: URL;
-    try { url = new URL(`https://${entry.domain}`); }
-    catch { throw new Error(`[next-fluent] Invalid domain: ${entry.domain}`); }
-    if (url.host.toLowerCase() !== entry.domain.toLowerCase() || url.pathname !== '/' || !url.hostname) {
+    let hostPattern: TrustedHostPattern | undefined;
+    try {
+      hostPattern = compileTrustedHosts([entry.domain])?.[0];
+    } catch {
       throw new Error(`[next-fluent] Invalid domain: ${entry.domain}`);
     }
-    const name = entry.domain.toLowerCase().replace(/\.$/, '');
-    if (seen.has(name)) throw new Error(`[next-fluent] Duplicate domain: ${entry.domain}`);
-    seen.add(name);
+    if (!hostPattern || hostPattern.wildcard) {
+      throw new Error(`[next-fluent] Invalid domain: ${entry.domain}`);
+    }
+    // A portless domain serves the scheme's default port (80 or 443). Explicit
+    // entries on either of those ports overlap it and must not silently compete.
+    const ports = hostPattern.port === undefined ? [80, 443] : [hostPattern.port];
+    const existing = seen.get(hostPattern.hostname) ?? new Set<number>();
+    if (ports.some((port) => existing.has(port))) {
+      throw new Error(`[next-fluent] Duplicate domain: ${entry.domain}`);
+    }
+    for (const port of ports) existing.add(port);
+    seen.set(hostPattern.hostname, existing);
     const domainLocales = entry.locales ?? [entry.defaultLocale];
     if (!matchSupportedLocale(entry.defaultLocale, domainLocales)) {
       throw new Error(`[next-fluent] Domain defaultLocale must be in its locales: ${entry.domain}`);

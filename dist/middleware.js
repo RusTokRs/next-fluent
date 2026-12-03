@@ -1,4 +1,4 @@
-import { matchSupportedLocale, resolveAcceptLanguage, validateI18nConfig } from "./utils.js";
+import { compileTrustedHosts, hostMatchesTrustedList, matchSupportedLocale, resolveAcceptLanguage, validateI18nConfig } from "./utils.js";
 import {
   localeNeedsPrefix,
   matchLocalePrefix,
@@ -31,19 +31,6 @@ function warnMissingTrustedHosts() {
 const LOOPBACK_HOST = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i;
 function normalizeHostForMatching(host) {
   return host.endsWith(".") ? host.slice(0, -1) : host;
-}
-function hostMatchesTrustedList(requestHost, list) {
-  const hostAndPort = normalizeHostForMatching(requestHost);
-  const hostname = normalizeHostForMatching(hostAndPort.replace(/:\d+$/, ""));
-  for (const raw of list) {
-    const entry = normalizeHostForMatching(raw.toLowerCase());
-    if (entry === hostAndPort || entry === hostname) return true;
-    if (entry.startsWith("*.")) {
-      const base = entry.slice(2);
-      if (hostname.endsWith(`.${base}`)) return true;
-    }
-  }
-  return false;
 }
 const VALID_LOCALE_COOKIE_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 function validateLocaleCookieConfig(localeCookie) {
@@ -99,6 +86,16 @@ function createI18nMiddleware(options) {
     localeDetection = true,
     alternateLinks = true
   } = options;
+  const domainHostPatterns = domains?.map((domain) => compileTrustedHosts([domain.domain]));
+  const trustedHostEntries = trustedHosts ?? (isProduction && domains && domains.length > 0 ? domains.map((domain) => domain.domain) : void 0);
+  const trustedHostPatterns = compileTrustedHosts(trustedHostEntries);
+  if (isProduction && !trustedHostPatterns) {
+    throw new Error(
+      '[next-fluent] "trustedHosts" is required in production unless "domains" provides the host allow-list. ' +
+        'Configure trustedHosts: ["example.com"] or add domain entries. If a reverse proxy rewrites Host, ' +
+        'include both the proxy-facing Host and the public forwarded host.'
+    );
+  }
   const cookieConfig = resolveCookieConfig(
     !localeDetection && options.localeCookie === void 0 ? false : options.localeCookie,
     cookieName
@@ -116,8 +113,8 @@ function createI18nMiddleware(options) {
     const requestOrigin = new URL(request.url);
     const directHost = request.headers.get("host");
     const forwardedHost = request.headers.get("x-forwarded-host");
-    const trustedForwardedHost = forwardedHost && (normalizeHostForMatching(forwardedHost.toLowerCase()) === (directHost === null ? void 0 : normalizeHostForMatching(directHost.toLowerCase())) || domains?.some(
-      (item) => normalizeHostForMatching(item.domain.toLowerCase()) === normalizeHostForMatching(forwardedHost.toLowerCase())
+    const trustedForwardedHost = forwardedHost && (normalizeHostForMatching(forwardedHost.toLowerCase()) === (directHost === null ? void 0 : normalizeHostForMatching(directHost.toLowerCase())) || domainHostPatterns?.some((patterns) =>
+      hostMatchesTrustedList(forwardedHost, requestOrigin.protocol, patterns, false)
     ) === true && // A domain-matching forwarded host is how a proxy that does not rewrite
     // `Host` still names the public origin — but `x-forwarded-host` is a
     // request header, so a client can send it too. Letting it choose the
@@ -126,7 +123,7 @@ function createI18nMiddleware(options) {
     // `x-forwarded-host: <a configured domain>` was served, and the 421 was
     // then decided against the attacker-chosen host. The host the request
     // actually arrived for therefore has to be trusted on its own.
-    (trustedHosts === void 0 || trustedHosts.length === 0 || directHost !== null && hostMatchesTrustedList(directHost, trustedHosts)) || // A loopback forwarded host is what a local development proxy sends. It
+    (trustedHostPatterns === void 0 || directHost !== null && hostMatchesTrustedList(directHost, requestOrigin.protocol, trustedHostPatterns)) || // A loopback forwarded host is what a local development proxy sends. It
     // is honoured only when the connection itself came from loopback: a
     // public request that merely claims `x-forwarded-host: localhost:3000`
     // must not make every public URL point at localhost.
@@ -142,16 +139,17 @@ function createI18nMiddleware(options) {
       }
     }
     const requestHost = normalizeHostForMatching(requestOrigin.host.toLowerCase());
-    if (trustedHosts && trustedHosts.length > 0 && !hostMatchesTrustedList(requestHost, trustedHosts)) {
+    if (trustedHostPatterns && !hostMatchesTrustedList(requestHost, requestOrigin.protocol, trustedHostPatterns)) {
       return new NextResponse(null, { status: 421 });
     }
     const requestUrl = (path) => {
       const url = new URL(normalizeLeadingSlashes(path), requestOrigin);
       return url.origin === requestOrigin.origin ? url : new URL("/", requestOrigin);
     };
-    const domain = domains?.find(
-      (item) => normalizeHostForMatching(item.domain.toLowerCase()) === requestHost
-    );
+    const domain = domains?.find((item, index) => {
+      const patterns = domainHostPatterns?.[index];
+      return patterns ? hostMatchesTrustedList(requestHost, requestOrigin.protocol, patterns, false) : false;
+    });
     const locales = domain ? allLocales.filter((locale) => matchSupportedLocale(locale, domain.locales ?? [domain.defaultLocale])) : allLocales;
     const prefixConfig = domain && domainPrefixes.get(domain) || globalPrefixConfig;
     const localePrefix = prefixConfig.mode;
@@ -231,7 +229,7 @@ function createI18nMiddleware(options) {
       if (response.headers?.set) {
         response.headers.set(headerName, effectiveLocale);
         if (alternateLinks) {
-          if (!trustedHosts || trustedHosts.length === 0) warnMissingTrustedHosts();
+          if (!trustedHostPatterns) warnMissingTrustedHosts();
           const header = buildAlternateLinksHeader({
             locales: allLocales,
             defaultLocale: configuredDefaultLocale,
@@ -257,7 +255,7 @@ function createI18nMiddleware(options) {
       return response;
     };
     const createRedirect = (targetUrl, targetLocale) => {
-      if (!trustedHosts || trustedHosts.length === 0) warnMissingTrustedHosts();
+      if (!trustedHostPatterns) warnMissingTrustedHosts();
       const response = NextResponse.redirect(targetUrl);
       if (response.headers?.set) {
         response.headers.set(headerName, targetLocale);

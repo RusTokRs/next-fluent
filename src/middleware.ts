@@ -1,5 +1,11 @@
 import type { I18nMiddlewareOptions, LocaleCookieConfig } from './types';
-import { matchSupportedLocale, resolveAcceptLanguage, validateI18nConfig } from './utils';
+import {
+  compileTrustedHosts,
+  hostMatchesTrustedList,
+  matchSupportedLocale,
+  resolveAcceptLanguage,
+  validateI18nConfig,
+} from './utils';
 import {
   localeNeedsPrefix,
   matchLocalePrefix,
@@ -77,25 +83,6 @@ const LOOPBACK_HOST = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i;
  */
 export function normalizeHostForMatching(host: string): string {
   return host.endsWith('.') ? host.slice(0, -1) : host;
-}
-
-function hostMatchesTrustedList(requestHost: string, list: readonly string[]): boolean {
-  const hostAndPort = normalizeHostForMatching(requestHost);
-  const hostname = normalizeHostForMatching(hostAndPort.replace(/:\d+$/, ''));
-  for (const raw of list) {
-    const entry = normalizeHostForMatching(raw.toLowerCase());
-    if (entry === hostAndPort || entry === hostname) return true;
-    if (entry.startsWith('*.')) {
-      const base = entry.slice(2);
-      // Subdomains only: `*.example.org` is the certificate-style spelling and
-      // does not cover the apex. An allow-list that quietly accepts a host the
-      // operator did not write down is the wrong default for a control whose
-      // whole job is rejecting foreign Host values; list the apex explicitly
-      // (`['example.org', '*.example.org']`) when it is served too.
-      if (hostname.endsWith(`.${base}`)) return true;
-    }
-  }
-  return false;
 }
 
 export interface NextMiddlewareRequestLike {
@@ -186,6 +173,21 @@ export function createI18nMiddleware(options: I18nMiddlewareOptions) {
     alternateLinks = true,
   } = options;
 
+  // Production must never derive public redirect/alternate origins from an
+  // arbitrary request Host. Explicit trustedHosts wins; configured domains are
+  // a safe production default for multi-domain applications.
+  const domainHostPatterns = domains?.map((domain) => compileTrustedHosts([domain.domain])!);
+  const trustedHostEntries = trustedHosts ??
+    (isProduction && domains && domains.length > 0 ? domains.map((domain) => domain.domain) : undefined);
+  const trustedHostPatterns = compileTrustedHosts(trustedHostEntries);
+  if (isProduction && !trustedHostPatterns) {
+    throw new Error(
+      '[next-fluent] "trustedHosts" is required in production unless "domains" provides the host allow-list. ' +
+        'Configure trustedHosts: ["example.com"] or add domain entries. If a reverse proxy rewrites Host, ' +
+        'include both the proxy-facing Host and the public forwarded host.'
+    );
+  }
+
   /**
    * With `localeDetection: false` the locale comes from the URL and middleware
    * never reads the cookie back, so the default write only put a `Set-Cookie`
@@ -221,9 +223,8 @@ export function createI18nMiddleware(options: I18nMiddlewareOptions) {
       normalizeHostForMatching(forwardedHost.toLowerCase()) ===
         (directHost === null ? undefined : normalizeHostForMatching(directHost.toLowerCase())) ||
       (
-        domains?.some(
-          (item) => normalizeHostForMatching(item.domain.toLowerCase()) ===
-            normalizeHostForMatching(forwardedHost.toLowerCase())
+        domainHostPatterns?.some((patterns) =>
+          hostMatchesTrustedList(forwardedHost, requestOrigin.protocol, patterns, false)
         ) === true &&
         // A domain-matching forwarded host is how a proxy that does not rewrite
         // `Host` still names the public origin — but `x-forwarded-host` is a
@@ -233,8 +234,9 @@ export function createI18nMiddleware(options: I18nMiddlewareOptions) {
         // `x-forwarded-host: <a configured domain>` was served, and the 421 was
         // then decided against the attacker-chosen host. The host the request
         // actually arrived for therefore has to be trusted on its own.
-        (trustedHosts === undefined || trustedHosts.length === 0 ||
-          (directHost !== null && hostMatchesTrustedList(directHost, trustedHosts)))
+        (trustedHostPatterns === undefined ||
+          (directHost !== null &&
+            hostMatchesTrustedList(directHost, requestOrigin.protocol, trustedHostPatterns)))
       ) ||
       // A loopback forwarded host is what a local development proxy sends. It
       // is honoured only when the connection itself came from loopback: a
@@ -262,7 +264,10 @@ export function createI18nMiddleware(options: I18nMiddlewareOptions) {
       } catch { /* Keep NextRequest's origin for an invalid Host header. */ }
     }
     const requestHost = normalizeHostForMatching(requestOrigin.host.toLowerCase());
-    if (trustedHosts && trustedHosts.length > 0 && !hostMatchesTrustedList(requestHost, trustedHosts)) {
+    if (
+      trustedHostPatterns &&
+      !hostMatchesTrustedList(requestHost, requestOrigin.protocol, trustedHostPatterns)
+    ) {
       // Misdirected/foreign Host: never emit redirects that a poisoned cache
       // could replay on the real origin.
       return new NextResponse(null, { status: 421 });
@@ -279,9 +284,12 @@ export function createI18nMiddleware(options: I18nMiddlewareOptions) {
     // `requestHost` is normalized (lowercase, trailing dot removed), so the
     // configured spellings must be too — otherwise `domains: [{ domain:
     // 'example.com.' }]` silently stops applying to every request.
-    const domain = domains?.find(
-      (item) => normalizeHostForMatching(item.domain.toLowerCase()) === requestHost
-    );
+    const domain = domains?.find((item, index) => {
+      const patterns = domainHostPatterns?.[index];
+      return patterns
+        ? hostMatchesTrustedList(requestHost, requestOrigin.protocol, patterns, false)
+        : false;
+    });
     const locales = domain
       ? allLocales.filter((locale) => matchSupportedLocale(locale, domain.locales ?? [domain.defaultLocale]))
       : allLocales;
@@ -427,7 +435,7 @@ export function createI18nMiddleware(options: I18nMiddlewareOptions) {
       if (response.headers?.set) {
         response.headers.set(headerName, effectiveLocale);
         if (alternateLinks) {
-          if (!trustedHosts || trustedHosts.length === 0) warnMissingTrustedHosts();
+          if (!trustedHostPatterns) warnMissingTrustedHosts();
           const header = buildAlternateLinksHeader({
             locales: allLocales,
             defaultLocale: configuredDefaultLocale,
@@ -467,7 +475,7 @@ export function createI18nMiddleware(options: I18nMiddlewareOptions) {
       // requires it to be absolute. Cross-domain targets are built exclusively
       // from the trusted `domains` config; same-host targets derive from the
       // request origin. Host-header injection is mitigated by `trustedHosts`.
-      if (!trustedHosts || trustedHosts.length === 0) warnMissingTrustedHosts();
+      if (!trustedHostPatterns) warnMissingTrustedHosts();
       const response = NextResponse.redirect(targetUrl);
       if (response.headers?.set) {
         response.headers.set(headerName, targetLocale);

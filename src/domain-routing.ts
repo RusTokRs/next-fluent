@@ -9,7 +9,15 @@ import { normalizeLocalePrefix } from './locale-prefix';
  * silently stops applying to those requests.
  */
 function normalizeHost(host: string): string {
-  return host.endsWith('.') ? host.slice(0, -1) : host;
+  try {
+    const url = new URL('https://' + host);
+    if (url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
+      return host.toLowerCase().replace(/\.$/, '');
+    }
+    return url.host.toLowerCase().replace(/\.$/, '');
+  } catch {
+    return host.toLowerCase().replace(/\.$/, '');
+  }
 }
 
 export function findDomain(

@@ -53,6 +53,13 @@ export type LocaleDirection = 'ltr' | 'rtl';
  */
 export declare function getLocaleDirection(locale: string): LocaleDirection;
 export declare function validateI18nConfig(options: BaseI18nConfig): void;
+export interface TrustedHostPattern {
+    readonly hostname: string;
+    readonly port?: number;
+    readonly wildcard: boolean;
+}
+export declare function compileTrustedHosts(value: unknown): readonly TrustedHostPattern[] | undefined;
+export declare function hostMatchesTrustedList(requestHost: string, protocol: string, patterns: readonly TrustedHostPattern[], portlessMatchesAny?: boolean): boolean;
 export declare function withKebabKey(key: string): string;
 export interface BuildKeyCandidatesOptions {
     strictNamespace?: boolean;

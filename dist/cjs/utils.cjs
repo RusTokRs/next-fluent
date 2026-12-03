@@ -22,9 +22,11 @@ __export(utils_exports, {
   MAX_ACCEPT_LANGUAGE_RANGES: () => MAX_ACCEPT_LANGUAGE_RANGES,
   acceptedLanguageRanges: () => acceptedLanguageRanges,
   buildKeyCandidates: () => buildKeyCandidates,
+  compileTrustedHosts: () => compileTrustedHosts,
   canonicalizeLocale: () => canonicalizeLocale,
   getLocaleDirection: () => getLocaleDirection,
   hasLocale: () => hasLocale,
+  hostMatchesTrustedList: () => hostMatchesTrustedList,
   localeLookupCandidates: () => localeLookupCandidates,
   matchSupportedLocale: () => matchSupportedLocale,
   normalizeLocaleTag: () => normalizeLocaleTag,
@@ -444,6 +446,106 @@ function validateI18nConfig(options) {
     );
   }
 }
+function invalidTrustedHost() {
+  throw new Error(
+    '[next-fluent] Invalid "trustedHosts" entry. Use a hostname, an optional numeric port, ' +
+      'or a *.example.com subdomain wildcard without a scheme or path.'
+  );
+}
+function explicitHostPort(authority) {
+  let portText;
+  if (authority.startsWith("[")) {
+    const closingBracket = authority.indexOf("]");
+    if (closingBracket < 0) return invalidTrustedHost();
+    const suffix = authority.slice(closingBracket + 1);
+    if (!suffix) return void 0;
+    if (!suffix.startsWith(":")) return invalidTrustedHost();
+    portText = suffix.slice(1);
+  } else {
+    const colon = authority.lastIndexOf(":");
+    if (colon < 0) return void 0;
+    if (authority.indexOf(":") !== colon) return invalidTrustedHost();
+    portText = authority.slice(colon + 1);
+  }
+  if (!portText || !/^\d{1,5}$/.test(portText)) return invalidTrustedHost();
+  const port = Number(portText);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) return invalidTrustedHost();
+  return port;
+}
+function parseHostAuthority(authority, protocol) {
+  if (
+    typeof authority !== "string" || authority.length === 0 || authority.length > 320 ||
+    authority.trim() !== authority || /[\s/?#@\\,]/.test(authority)
+  ) return invalidTrustedHost();
+  const port = explicitHostPort(authority);
+  let parsed;
+  try {
+    parsed = new URL(protocol + "//" + authority);
+  } catch {
+    return invalidTrustedHost();
+  }
+  if (parsed.username || parsed.password || parsed.pathname !== "/" || parsed.search || parsed.hash) {
+    return invalidTrustedHost();
+  }
+  const hostname = parsed.hostname.toLowerCase().replace(/\.$/, "");
+  if (!hostname) return invalidTrustedHost();
+  if (!(hostname.startsWith("[") && hostname.endsWith("]"))) {
+    const labels = hostname.split(".");
+    if (
+      hostname.length > 253 ||
+      labels.some((label) =>
+        label.length === 0 || label.length > 63 ||
+        !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label)
+      )
+    ) return invalidTrustedHost();
+  }
+  return { hostname, ...(port === void 0 ? {} : { port }) };
+}
+function compileTrustedHosts(value) {
+  if (value === void 0) return void 0;
+  if (!Array.isArray(value) || value.length === 0) {
+    throw new Error('[next-fluent] "trustedHosts" must be a non-empty array of host names.');
+  }
+  const entries = value;
+  const patterns = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (let index = 0; index < entries.length; index++) {
+    if (!Object.hasOwn(entries, index) || typeof entries[index] !== "string") {
+      throw new Error('[next-fluent] "trustedHosts" must contain only non-empty host names.');
+    }
+    const raw = entries[index];
+    const wildcard = raw.startsWith("*.");
+    if (raw.includes("*") && !wildcard) return invalidTrustedHost();
+    const authority = wildcard ? raw.slice(2) : raw;
+    const parsed = parseHostAuthority(authority, "http:");
+    const isIpv4 = /^(?:\d{1,3}\.){3}\d{1,3}$/.test(parsed.hostname);
+    if (wildcard && (parsed.hostname.startsWith("[") || isIpv4 || !parsed.hostname.includes("."))) return invalidTrustedHost();
+    const key = (wildcard ? "*." : "") + parsed.hostname + ":" + (parsed.port ?? "*");
+    if (seen.has(key)) {
+      throw new Error('[next-fluent] "trustedHosts" contains duplicate host entries after normalization.');
+    }
+    seen.add(key);
+    patterns.push(Object.freeze({ ...parsed, wildcard }));
+  }
+  return Object.freeze(patterns);
+}
+function hostMatchesTrustedList(requestHost, protocol, patterns, portlessMatchesAny = true) {
+  if (protocol !== "http:" && protocol !== "https:") return false;
+  let candidate;
+  try {
+    candidate = parseHostAuthority(requestHost, protocol);
+  } catch {
+    return false;
+  }
+  const effectivePort = candidate.port ?? (protocol === "https:" ? 443 : 80);
+  return patterns.some((pattern) => {
+    if (pattern.port !== void 0 && pattern.port !== effectivePort) return false;
+    if (pattern.port === void 0 && !portlessMatchesAny && candidate.port !== void 0) return false;
+    if (!pattern.wildcard) return pattern.hostname === candidate.hostname;
+    return candidate.hostname !== pattern.hostname &&
+      candidate.hostname.endsWith("." + pattern.hostname);
+  });
+}
 function withKebabKey(key) {
   return key.replaceAll(".", "-");
 }
@@ -477,9 +579,11 @@ function buildKeyCandidates(namespace, key, options) {
   MAX_ACCEPT_LANGUAGE_RANGES,
   acceptedLanguageRanges,
   buildKeyCandidates,
+  compileTrustedHosts,
   canonicalizeLocale,
   getLocaleDirection,
   hasLocale,
+  hostMatchesTrustedList,
   localeLookupCandidates,
   matchSupportedLocale,
   normalizeLocaleTag,

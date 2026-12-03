@@ -1,7 +1,15 @@
 import { matchSupportedLocale } from "./utils.js";
 import { normalizeLocalePrefix } from "./locale-prefix.js";
 function normalizeHost(host) {
-  return host.endsWith(".") ? host.slice(0, -1) : host;
+  try {
+    const url = new URL("https://" + host);
+    if (url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
+      return host.toLowerCase().replace(/\.$/, "");
+    }
+    return url.host.toLowerCase().replace(/\.$/, "");
+  } catch {
+    return host.toLowerCase().replace(/\.$/, "");
+  }
 }
 function findDomain(domains, host) {
   if (!host) return void 0;
