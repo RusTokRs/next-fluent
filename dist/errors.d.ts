@@ -7,13 +7,13 @@
  */
 export declare const FluentErrorCode: {
     /** The key does not exist in any bundle of the fallback chain. */
-    readonly MISSING_MESSAGE: "MISSING_MESSAGE";
+    readonly MISSING_MESSAGE: 'MISSING_MESSAGE';
     /** The message exists but Fluent could not format it. */
-    readonly FORMATTING_ERROR: "FORMATTING_ERROR";
+    readonly FORMATTING_ERROR: 'FORMATTING_ERROR';
     /** An argument passed to `t()` is not a valid Fluent variable. */
-    readonly INVALID_ARGUMENT: "INVALID_ARGUMENT";
+    readonly INVALID_ARGUMENT: 'INVALID_ARGUMENT';
     /** A React element was interpolated through a string-only API. */
-    readonly UNSUPPORTED_VALUE: "UNSUPPORTED_VALUE";
+    readonly UNSUPPORTED_VALUE: 'UNSUPPORTED_VALUE';
 };
 export type FluentErrorCode = (typeof FluentErrorCode)[keyof typeof FluentErrorCode];
 export interface FluentErrorDetails {
