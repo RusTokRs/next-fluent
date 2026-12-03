@@ -37,7 +37,7 @@ jobs:
         run: npm ci --no-audit --no-fund
 
       - name: Verify active TypeScript 7.1 compiler
-        run: npm exec -- tsc --version
+        run: node ./scripts/tsc.mjs --version
 
       - name: Install Next.js 16 for integration matrix
         if: matrix.profile.next == '16'
