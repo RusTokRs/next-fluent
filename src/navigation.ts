@@ -4,6 +4,7 @@ import {
   useRouter as useNextRouter,
   redirect as nextRedirect,
   permanentRedirect as nextPermanentRedirect,
+  RedirectType,
 } from 'next/navigation.js';
 import type {
   GetPathnameOptions,
@@ -210,7 +211,7 @@ export function createNavigation<Locales extends readonly string[] = readonly st
   ): never {
     const [href, opts] = redirectArgs(url, options);
     const target = getPathname({ href, locale: redirectLocale(opts.locale), forcePrefix: opts.forcePrefix });
-    return nextRedirect(target, opts.type);
+    return nextRedirect(target, opts.type ? RedirectType[opts.type] : undefined);
   }
 
   function permanentRedirect(
@@ -219,7 +220,7 @@ export function createNavigation<Locales extends readonly string[] = readonly st
   ): never {
     const [href, opts] = redirectArgs(url, options);
     const target = getPathname({ href, locale: redirectLocale(opts.locale), forcePrefix: opts.forcePrefix });
-    return nextPermanentRedirect(target, opts.type);
+    return nextPermanentRedirect(target, opts.type ? RedirectType[opts.type] : undefined);
   }
 
   return {

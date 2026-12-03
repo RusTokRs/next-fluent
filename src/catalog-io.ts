@@ -314,6 +314,11 @@ function catalogSnapshot(dir: string): string {
  * `fs.watch`: a recursive `fs.watch` keeps the event loop alive even after
  * `unref()` on Linux, which would stop `next build` from ever exiting.
  */
+function normalizeWatcherError(error: unknown): Error {
+  if (error instanceof Error) return error;
+  return new Error(typeof error === 'string' ? error : 'Unknown catalog watcher error');
+}
+
 export function watchCatalogs(
   input: string,
   output: string,
@@ -328,7 +333,7 @@ export function watchCatalogs(
         const result = writeTypeDeclarations(input, output);
         if (result.changed) handlers.onUpdate?.(result);
       } catch (error) {
-        handlers.onError?.(error);
+        handlers.onError?.(normalizeWatcherError(error));
       }
     }, 50);
   };
@@ -379,7 +384,7 @@ export function watchCatalogs(
       regenerate();
     });
   } catch (error) {
-    handlers.onError?.(error);
+    handlers.onError?.(normalizeWatcherError(error));
     return () => clearTimeout(timer);
   }
 
