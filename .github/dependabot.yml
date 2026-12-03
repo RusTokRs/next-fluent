@@ -9,11 +9,12 @@ updates:
       timezone: Etc/UTC
     open-pull-requests-limit: 10
     groups:
-      npm-patch-and-minor:
+      npm-all-updates:
         applies-to: version-updates
         patterns:
           - "*"
         update-types:
+          - major
           - minor
           - patch
       npm-security:
@@ -30,9 +31,10 @@ updates:
       timezone: Etc/UTC
     open-pull-requests-limit: 5
     groups:
-      actions-patch-and-minor:
+      actions-all-updates:
         patterns:
           - "*"
         update-types:
+          - major
           - minor
           - patch

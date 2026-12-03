@@ -124,12 +124,13 @@
     "check-dist": "npm run build && node ./scripts/check-dist.mjs",
     "size": "npm run build && node ./scripts/size-budget.mjs",
     "test:edge": "node ./scripts/check-edge-runtime.mjs",
-    "ci": "npm run build && npm run check-dist && npm run lint && npm run typecheck && npm run test:edge && npm test && npm run coverage && npm run test:consumer && npm run size",
+    "ci": "npm run build && npm run check-dist && npm run lint && npm run typecheck && npm run typecheck:ts6 && npm run test:edge && npm test && npm run coverage && npm run test:consumer && npm run size",
     "check": "npm run ci && npm run test:types && npm run test:next && npm run test:next:16",
     "verify": "npm run build && npm run lint && npm run typecheck && npm run test:types && npm test",
     "test:consumer": "node ./scripts/test-consumer.mjs",
     "test:next:16": "npm run build && NEXT_FLUENT_NEXT_VERSION=16 node ./scripts/test-next-integration.mjs",
-    "prepublishOnly": "npm run check"
+    "prepublishOnly": "npm run check",
+    "typecheck:ts6": "tsc6 --noEmit"
   },
   "dependencies": {
     "@fluent/bundle": "0.19.1",
@@ -152,8 +153,9 @@
     "playwright": "^1.63.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "typescript": "^6.0.3",
-    "typescript-eslint": "^8.74.0"
+    "typescript": "npm:@typescript/typescript6@^6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "@typescript/native": "npm:typescript@^7.0.2"
   },
   "overrides": {
     "postcss": "^8.5.23"

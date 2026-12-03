@@ -1,5 +1,8 @@
 name: CI
 
+permissions:
+  contents: read
+
 on:
   push:
     branches: [main]
@@ -22,10 +25,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js ${{ matrix.profile.node }}
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.profile.node }}
           cache: 'npm'
@@ -46,8 +49,16 @@ jobs:
       - name: Run ESLint
         run: npm run lint
 
-      - name: Run TypeScript typecheck
+      - name: Report TypeScript compiler versions
+        run: |
+          npx tsc --version
+          npx tsc6 --version
+
+      - name: Run TypeScript 7 typecheck
         run: npm run typecheck
+
+      - name: Verify TypeScript 6 compatibility typecheck
+        run: npm run typecheck:ts6
 
       - name: Verify generated consumer types
         run: npm run test:types
@@ -96,7 +107,7 @@ jobs:
 
       - name: Install Chromium for browser integration
         if: matrix.os == 'ubuntu-latest' && matrix.profile.node == '22.x' && matrix.profile.next == '16'
-        run: npx --yes --package @playwright/cli@0.1.21 playwright-cli install-browser chromium
+        run: npx playwright install chromium
 
       - name: Report the Next.js version under test
         run: node -p "'[ci] next ' + require('next/package.json').version"
