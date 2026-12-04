@@ -15,7 +15,7 @@ function temporaryDirectory(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 }
 
-test('catalog output validation rejects directories and hard-linked input aliases', () => {
+test('catalog output validation rejects directories and hard-linked input aliases', (t) => {
   const root = temporaryDirectory('next-fluent-output-validation-');
   try {
     const input = path.join(root, 'messages.ftl');
@@ -39,6 +39,10 @@ test('catalog output validation rejects directories and hard-linked input aliase
       () => validateCatalogOutputs([input], [input], null, 'pseudo'),
       /would overwrite an input catalog/
     );
+    if (fs.statSync(input, { bigint: true }).ino === 0n) {
+      t.skip('this filesystem does not expose stable file identities');
+      return;
+    }
     assert.throws(
       () => validateCatalogOutputs([input], [alias], null, 'pseudo'),
       /would overwrite an input catalog/
@@ -48,12 +52,16 @@ test('catalog output validation rejects directories and hard-linked input aliase
   }
 });
 
-test('catalog output validation rejects duplicate destinations by inode identity', () => {
+test('catalog output validation rejects duplicate destinations by inode identity', (t) => {
   const root = temporaryDirectory('next-fluent-output-duplicates-');
   try {
     const first = path.join(root, 'first.ftl');
     const second = path.join(root, 'second.ftl');
     fs.writeFileSync(first, 'previous output\n');
+    if (fs.statSync(first, { bigint: true }).ino === 0n) {
+      t.skip('this filesystem does not expose stable file identities');
+      return;
+    }
     fs.linkSync(first, second);
 
     assert.throws(
@@ -128,7 +136,7 @@ test('pseudo commit refuses to overwrite an output removed after staging', () =>
   }
 });
 
-test('pseudo commit refuses to replace an output whose inode changed after staging', () => {
+test('pseudo commit refuses to replace an output whose inode changed after staging', (t) => {
   const root = temporaryDirectory('next-fluent-output-replaced-');
   const destination = path.join(root, 'messages.ftl');
   const originalStat = fs.statSync;
@@ -136,13 +144,19 @@ test('pseudo commit refuses to replace an output whose inode changed after stagi
   let replaced = false;
   try {
     fs.writeFileSync(destination, 'previous output\n');
+    if (fs.statSync(destination, { bigint: true }).ino === 0n) {
+      t.skip('this filesystem does not expose stable file identities');
+      return;
+    }
+    const replacement = path.join(root, 'external-replacement.tmp');
+    fs.writeFileSync(replacement, 'external replacement\n');
     fs.statSync = (target, ...args) => {
       if (path.resolve(String(target)) === destination) {
         destinationStats += 1;
         if (destinationStats === 3) {
           replaced = true;
           fs.unlinkSync(destination);
-          fs.writeFileSync(destination, 'external replacement\n');
+          fs.renameSync(replacement, destination);
         }
       }
       return originalStat(target, ...args);
