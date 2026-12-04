@@ -82,7 +82,9 @@ test('pseudo replacement falls back to a copied backup when hard links are unava
     ]);
 
     assert.equal(fs.readFileSync(destination, 'utf8'), 'new output\n');
-    assert.equal(fs.statSync(destination).mode & 0o777, 0o640);
+    if (process.platform !== 'win32') {
+      assert.equal(fs.statSync(destination).mode & 0o777, 0o640);
+    }
     assert.deepEqual(
       fs.readdirSync(root).filter((name) => name.startsWith('.next-fluent-pseudo-')),
       []
