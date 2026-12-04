@@ -319,6 +319,31 @@ function validateTypegenOutput(inputFiles: string[], output: string): void {
   }
 }
 
+/**
+ * Replace the generated declaration file atomically. Writing directly to an
+ * existing hard link can truncate a catalog if the path is swapped after the
+ * last validation. A same-directory temporary file plus rename replaces the
+ * directory entry instead of following a late symlink/hard-link substitution.
+ */
+function writeTypegenAtomically(inputFiles: string[], output: string, content: string): void {
+  const destination = physicalPath(output);
+  validateTypegenOutput(inputFiles, destination);
+  const directory = path.dirname(destination);
+  const temporaryDirectory = fs.mkdtempSync(path.join(directory, '.next-fluent-typegen-'));
+  const temporaryFile = path.join(temporaryDirectory, 'declarations.tmp');
+
+  try {
+    fs.writeFileSync(temporaryFile, content, { encoding: 'utf8', flag: 'wx' });
+    if (fs.existsSync(destination)) {
+      const previousStats = fs.statSync(destination);
+      fs.chmodSync(temporaryFile, previousStats.mode & 0o777);
+    }
+    fs.renameSync(temporaryFile, destination);
+  } finally {
+    fs.rmSync(temporaryDirectory, { recursive: true, force: true });
+  }
+}
+
 export interface TypegenResult {
   files: string[];
   changed: boolean;
@@ -358,8 +383,7 @@ export function writeTypeDeclarations(input: string, output: string): TypegenRes
   fs.mkdirSync(path.dirname(output), { recursive: true });
   // Recheck at the write boundary too: declaration generation and directory
   // creation can take time, during which an output alias may have appeared.
-  validateTypegenOutput(files, output);
-  fs.writeFileSync(output, content, 'utf8');
+  writeTypegenAtomically(files, output, content);
   return { files, changed: true, output };
 }
 

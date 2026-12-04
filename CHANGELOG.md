@@ -34,7 +34,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- The shared typegen writer rejects catalog output extensions and symlink/hard-link aliases of input catalogs, including direct API calls, Next plugin startup and watcher regenerations; it revalidates the destination immediately before writing.
+- The shared typegen writer rejects catalog output extensions and symlink/hard-link aliases of input catalogs, including direct API calls, Next plugin startup and watcher regenerations; it revalidates the destination immediately before writing. Generated declarations are now committed with an atomic same-directory rename to avoid truncating a catalog through a late path swap.
 - `watchCatalogs()` rejects invalid polling intervals instead of letting Node clamp them to a 1ms busy loop.
 - Pseudo-localization preserves HTML overlay tags when quoted attributes contain `>`, and `pseudoLocalizeFtl()` rejects custom delimiters that would alter Fluent structure.
 - `check --usage` recognizes only complete type-only assertions as static keys; expressions concatenated after `as` or `satisfies` remain dynamic instead of being misreported as literal keys.
