@@ -27,19 +27,10 @@ import { spawnSync } from 'node:child_process';
 
 const FLOORS = { lines: 97, branches: 93, functions: 96.5 };
 
-// Keep one module cache and one V8 coverage profile across the complete suite.
-// Node 22 uses the experimental flag name; Node 23.6+ renamed it.
-const [nodeMajor, nodeMinor] = process.versions.node.split('.').map(Number);
-const isolationFlag =
-  nodeMajor > 23 || (nodeMajor === 23 && nodeMinor >= 6)
-    ? '--test-isolation=none'
-    : '--experimental-test-isolation=none';
-
 const run = spawnSync(
   process.execPath,
   [
     '--test',
-    isolationFlag,
     '--experimental-test-coverage',
     '--test-coverage-include=dist/**',
     `--test-coverage-lines=${FLOORS.lines}`,
