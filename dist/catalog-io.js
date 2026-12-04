@@ -3,6 +3,7 @@ import path from "node:path";
 import { jsonToFluent, stripCatalogBom } from "./catalog.js";
 import { generateTypeDeclarations } from "./typegen.js";
 import { canonicalizeLocale } from "./utils.js";
+import { validateTypegenCatalogOutput, writeTypegenCatalogOutput } from "./catalog-output.js";
 const CATALOG_EXTENSIONS = [".ftl", ".json"];
 const DEFAULT_CATALOG_DIRS = ["messages", "locales", "src/messages", "src/locales"];
 function isCatalogFile(name) {
@@ -147,52 +148,6 @@ function physicalPath(value) {
 function pathKey(value) {
   return path.normalize(value).toLowerCase();
 }
-function fileIdentity(value) {
-  const stats = fs.statSync(value, { bigint: true, throwIfNoEntry: false });
-  if (!stats) return null;
-  if (!stats.isFile()) {
-    throw new Error("[next-fluent] Type generation output must be a regular file: " + value);
-  }
-  return stats.ino === 0n ? null : `${stats.dev}:${stats.ino}`;
-}
-function validateTypegenOutput(inputFiles, output) {
-  if (/\.(?:ftl|json)$/i.test(output)) {
-    throw new Error(
-      "[next-fluent] Type generation output must not be a catalog (.ftl or .json): " + output
-    );
-  }
-  const sourcePaths = new Set(inputFiles.map((file) => pathKey(physicalPath(file))));
-  const sourceIds = /* @__PURE__ */ new Set();
-  for (const file of inputFiles) {
-    const identity = fileIdentity(file);
-    if (identity !== null) sourceIds.add(identity);
-  }
-  const destinationPath = physicalPath(output);
-  const destinationKey = pathKey(destinationPath);
-  const destinationId = fileIdentity(output);
-  if (sourcePaths.has(destinationKey) || destinationId !== null && sourceIds.has(destinationId)) {
-    throw new Error(
-      "[next-fluent] Type generation output would overwrite an input catalog: " + output
-    );
-  }
-}
-function writeTypegenAtomically(inputFiles, output, content) {
-  const destination = physicalPath(output);
-  validateTypegenOutput(inputFiles, destination);
-  const directory = path.dirname(destination);
-  const temporaryDirectory = fs.mkdtempSync(path.join(directory, ".next-fluent-typegen-"));
-  const temporaryFile = path.join(temporaryDirectory, "declarations.tmp");
-  try {
-    fs.writeFileSync(temporaryFile, content, { encoding: "utf8", flag: "wx" });
-    if (fs.existsSync(destination)) {
-      const previousStats = fs.statSync(destination);
-      fs.chmodSync(temporaryFile, previousStats.mode & 511);
-    }
-    fs.renameSync(temporaryFile, destination);
-  } finally {
-    fs.rmSync(temporaryDirectory, { recursive: true, force: true });
-  }
-}
 function assertCatalogInput(input) {
   try {
     const stats = fs.statSync(input);
@@ -206,12 +161,12 @@ function writeTypeDeclarations(input, output) {
   assertCatalogInput(input);
   const files = collectCatalogFiles(input);
   assertCatalogInput(input);
-  validateTypegenOutput(files, output);
+  validateTypegenCatalogOutput(files, output);
   const content = generateTypeDeclarations(files.map(readCatalog));
   const previous = fs.existsSync(output) ? fs.readFileSync(output, "utf8") : null;
   if (previous === content) return { files, changed: false, output };
   fs.mkdirSync(path.dirname(output), { recursive: true });
-  writeTypegenAtomically(files, output, content);
+  writeTypegenCatalogOutput(files, output, content);
   return { files, changed: true, output };
 }
 function catalogSnapshot(input) {

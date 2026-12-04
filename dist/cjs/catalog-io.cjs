@@ -45,6 +45,7 @@ var import_node_path = __toESM(require("node:path"), 1);
 var import_catalog = require("./catalog.cjs");
 var import_typegen = require("./typegen.cjs");
 var import_utils = require("./utils.cjs");
+var import_catalog_output = require("./catalog-output.cjs");
 const CATALOG_EXTENSIONS = [".ftl", ".json"];
 const DEFAULT_CATALOG_DIRS = ["messages", "locales", "src/messages", "src/locales"];
 function isCatalogFile(name) {
@@ -189,52 +190,6 @@ function physicalPath(value) {
 function pathKey(value) {
   return import_node_path.default.normalize(value).toLowerCase();
 }
-function fileIdentity(value) {
-  const stats = import_node_fs.default.statSync(value, { bigint: true, throwIfNoEntry: false });
-  if (!stats) return null;
-  if (!stats.isFile()) {
-    throw new Error("[next-fluent] Type generation output must be a regular file: " + value);
-  }
-  return stats.ino === 0n ? null : `${stats.dev}:${stats.ino}`;
-}
-function validateTypegenOutput(inputFiles, output) {
-  if (/\.(?:ftl|json)$/i.test(output)) {
-    throw new Error(
-      "[next-fluent] Type generation output must not be a catalog (.ftl or .json): " + output
-    );
-  }
-  const sourcePaths = new Set(inputFiles.map((file) => pathKey(physicalPath(file))));
-  const sourceIds = /* @__PURE__ */ new Set();
-  for (const file of inputFiles) {
-    const identity = fileIdentity(file);
-    if (identity !== null) sourceIds.add(identity);
-  }
-  const destinationPath = physicalPath(output);
-  const destinationKey = pathKey(destinationPath);
-  const destinationId = fileIdentity(output);
-  if (sourcePaths.has(destinationKey) || destinationId !== null && sourceIds.has(destinationId)) {
-    throw new Error(
-      "[next-fluent] Type generation output would overwrite an input catalog: " + output
-    );
-  }
-}
-function writeTypegenAtomically(inputFiles, output, content) {
-  const destination = physicalPath(output);
-  validateTypegenOutput(inputFiles, destination);
-  const directory = import_node_path.default.dirname(destination);
-  const temporaryDirectory = import_node_fs.default.mkdtempSync(import_node_path.default.join(directory, ".next-fluent-typegen-"));
-  const temporaryFile = import_node_path.default.join(temporaryDirectory, "declarations.tmp");
-  try {
-    import_node_fs.default.writeFileSync(temporaryFile, content, { encoding: "utf8", flag: "wx" });
-    if (import_node_fs.default.existsSync(destination)) {
-      const previousStats = import_node_fs.default.statSync(destination);
-      import_node_fs.default.chmodSync(temporaryFile, previousStats.mode & 511);
-    }
-    import_node_fs.default.renameSync(temporaryFile, destination);
-  } finally {
-    import_node_fs.default.rmSync(temporaryDirectory, { recursive: true, force: true });
-  }
-}
 function assertCatalogInput(input) {
   try {
     const stats = import_node_fs.default.statSync(input);
@@ -248,12 +203,12 @@ function writeTypeDeclarations(input, output) {
   assertCatalogInput(input);
   const files = collectCatalogFiles(input);
   assertCatalogInput(input);
-  validateTypegenOutput(files, output);
+  (0, import_catalog_output.validateTypegenCatalogOutput)(files, output);
   const content = (0, import_typegen.generateTypeDeclarations)(files.map(readCatalog));
   const previous = import_node_fs.default.existsSync(output) ? import_node_fs.default.readFileSync(output, "utf8") : null;
   if (previous === content) return { files, changed: false, output };
   import_node_fs.default.mkdirSync(import_node_path.default.dirname(output), { recursive: true });
-  writeTypegenAtomically(files, output, content);
+  (0, import_catalog_output.writeTypegenCatalogOutput)(files, output, content);
   return { files, changed: true, output };
 }
 function catalogSnapshot(input) {

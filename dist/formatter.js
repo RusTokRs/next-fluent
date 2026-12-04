@@ -208,19 +208,33 @@ function createFormatter(optionsOrLocale) {
     },
     list(value, lfOptionsOrName) {
       const fallback = () => {
-        try {
-          return value == null ? "" : String(value);
-        } catch {
-          return "";
+        if (typeof value === "string" || typeof value === "number" || typeof value === "bigint" || typeof value === "boolean" || typeof value === "symbol") {
+          return String(value);
         }
+        return "";
       };
-      if (value == null) return "";
-      try {
-        if (typeof value[Symbol.iterator] !== "function") return fallback();
-      } catch {
+      if (value === null || value === void 0) return "";
+      let items;
+      if (typeof value === "string") {
+        items = [value];
+      } else if (typeof value === "object") {
+        try {
+          const iterator = Reflect.get(value, Symbol.iterator);
+          if (typeof iterator !== "function") return fallback();
+        } catch {
+          return fallback();
+        }
+        items = value;
+      } else {
         return fallback();
       }
-      const items = typeof value === "string" ? [value] : value;
+      const fallbackItems = () => {
+        try {
+          return Array.from(items).join(", ");
+        } catch {
+          return fallback();
+        }
+      };
       const lfOptions = resolveFormat(formats?.list, lfOptionsOrName, "list");
       const cacheKey = formatterCacheKey(locale, lfOptions);
       let formatter = cacheKey === void 0 ? void 0 : lfCache.get(cacheKey);
@@ -229,17 +243,13 @@ function createFormatter(optionsOrLocale) {
           formatter = new Intl.ListFormat(locale, lfOptions);
           if (cacheKey !== void 0) lfCache.set(cacheKey, formatter);
         } catch {
-          return Array.from(items).join(", ");
+          return fallbackItems();
         }
       }
       try {
         return formatter.format(items);
       } catch {
-        try {
-          return Array.from(items).join(", ");
-        } catch {
-          return fallback();
-        }
+        return fallbackItems();
       }
     }
   };
