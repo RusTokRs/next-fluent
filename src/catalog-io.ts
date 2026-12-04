@@ -372,7 +372,10 @@ export interface WatchCatalogsOptions {
    * to exit even though the config evaluated a watcher.
    */
   unref?: boolean;
-  /** Polling interval in ms when polling is used. Defaults to 300. */
+  /**
+   * Polling interval in ms when polling is used. Defaults to 300.
+   * Must be an integer from 1 through 2_147_483_647 (Node's timer limit).
+   */
   intervalMs?: number;
 }
 
@@ -417,6 +420,13 @@ export function watchCatalogs(
   output: string,
   handlers: WatchCatalogsOptions = {}
 ): () => void {
+  const intervalMs = handlers.intervalMs ?? 300;
+  if (!Number.isSafeInteger(intervalMs) || intervalMs < 1 || intervalMs > 2_147_483_647) {
+    throw new RangeError(
+      '[next-fluent] watchCatalogs intervalMs must be an integer between 1 and 2147483647.'
+    );
+  }
+
   let timer: ReturnType<typeof setTimeout> | undefined;
   let poller: ReturnType<typeof setInterval> | undefined;
   let watcher: fs.FSWatcher | undefined;
@@ -491,7 +501,7 @@ export function watchCatalogs(
         signature = next;
         regenerate();
       }
-    }, handlers.intervalMs ?? 300);
+    }, intervalMs);
     if (handlers.unref) poller.unref?.();
   };
 
