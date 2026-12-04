@@ -266,7 +266,12 @@ test('all locale-prefix strategies preserve their redirect and rewrite contracts
   const existingPrefix = await always(makeRequest('/en/docs'));
   assert.equal(existingPrefix.status, 200);
 
-  const routerInternalTarget = await asNeeded(makeRequest('/en/docs', {
+  const asNeededWithPathnames = createI18nMiddleware({
+    ...BASE,
+    localePrefix: 'as-needed',
+    pathnames: { '/about': { en: '/about-us', ru: '/o-nas' } },
+  });
+  const routerInternalTarget = await asNeededWithPathnames(makeRequest('/en/about', {
     headers: { 'sec-fetch-dest': 'empty' },
   }));
   assert.equal(routerInternalTarget.status, 200);
