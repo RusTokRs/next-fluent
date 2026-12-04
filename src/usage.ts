@@ -307,6 +307,36 @@ const NAMESPACE_ARGUMENT: Record<string, number> = {
 /** An argument that is an object literal — the argument reader balances braces. */
 const OBJECT_LITERAL = /^\{[\s\S]*\}$/;
 
+function stripComments(source: string): string {
+  let result = '';
+  for (let index = 0; index < source.length;) {
+    const ch = source[index];
+    if (ch === "'" || ch === '"' || ch === String.fromCharCode(96)) {
+      const end = scanStringLiteral(source, index);
+      if (end === -1) return source;
+      result += source.slice(index, end);
+      index = end;
+      continue;
+    }
+    if (ch === '/' && source[index + 1] === '/') {
+      index += 2;
+      while (index < source.length && source[index] !== '\n' && source[index] !== '\r') index++;
+      result += ' ';
+      continue;
+    }
+    if (ch === '/' && source[index + 1] === '*') {
+      const end = source.indexOf('*/', index + 2);
+      if (end === -1) return source;
+      result += ' ';
+      index = end + 2;
+      continue;
+    }
+    result += ch;
+    index++;
+  }
+  return result;
+}
+
 function readObjectNamespace(text: string): {
   namespace?: string;
   found: boolean;
@@ -337,7 +367,7 @@ function readObjectNamespace(text: string): {
   let found = false;
   let unreadable = false;
   for (const [from, to] of properties) {
-    const raw = text.slice(from, to).trim();
+    const raw = stripComments(text.slice(from, to)).trim();
     if (!raw) continue;
     if (/^\s*\.\.\./.test(masked.slice(from, to))) {
       unreadable = true;
@@ -373,8 +403,8 @@ function readObjectNamespace(text: string): {
       continue;
     }
 
-    const keyText = text.slice(from, colon).trim();
-    const valueText = text.slice(colon + 1, to).trim();
+    const keyText = stripComments(text.slice(from, colon)).trim();
+    const valueText = stripComments(text.slice(colon + 1, to)).trim();
     let key: string | undefined;
     if (keyText === 'namespace') key = 'namespace';
     else if (keyText.startsWith('[') && keyText.endsWith(']')) {

@@ -74,3 +74,20 @@ test('createTranslator follows runtime namespace argument precedence', () => {
   assert.equal(report.dynamicSites, 1);
   assert.deepEqual(report.issues.filter((issue) => issue.kind === 'missing'), []);
 });
+test('comments around a top-level namespace property do not hide the literal', () => {
+  const source = [
+    'const t = await getTranslations({',
+    '  /* comment before the property */',
+    "  namespace /* comment after key */: /* comment before value */ 'checkout',",
+    '});',
+    "t('title');",
+  ].join('\\n');
+  const report = analyzeUsage(
+    catalogs,
+    [{ path: 'app/page.tsx', content: source }],
+    { referenceLocale: 'en' }
+  );
+
+  assert.deepEqual(report.usedKeys, ['checkout-title']);
+  assert.deepEqual(report.issues.filter((issue) => issue.kind === 'missing'), []);
+});
