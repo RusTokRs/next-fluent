@@ -191,16 +191,17 @@ function scanStringLiteral(text: string, start: number): number {
  * Unsupported or legacy escapes stay dynamic rather than being guessed.
  */
 function decodeStringLiteral(literal: string): string | undefined {
+  const templateQuote = String.fromCharCode(96);
   const quote = literal[0];
-  if (quote !== '"' && quote !== "'" && quote !== '\`') return undefined;
+  if (quote !== '"' && quote !== "'" && quote !== templateQuote) return undefined;
   const raw = literal.slice(1, -1);
   let value = '';
 
   for (let index = 0; index < raw.length; index++) {
     const current = raw[index];
     if (current !== '\\') {
-      if (quote !== '\`' && (current === '\n' || current === '\r')) return undefined;
-      if (quote === '\`' && current === '\r') {
+      if (quote !== templateQuote && (current === '\n' || current === '\r')) return undefined;
+      if (quote === templateQuote && current === '\r') {
         if (raw[index + 1] === '\n') index++;
         value += '\n';
       } else {
@@ -255,20 +256,26 @@ function decodeStringLiteral(literal: string): string | undefined {
       case '\\':
       case "'":
       case '"':
-      case '\`':
       case '/':
-      case '
- *
- * The literal has to be the entire argument, apart from type-level syntax that
- * the compiler erases and that therefore cannot change the value: `t('key' as
- * const)` and `t('key' satisfies Key)` use exactly the same key as `t('key')`,
- * and reporting them as unverifiable was simply wrong.
- *
- * Anything else is not a literal. A greedy quote-to-quote match used to read
- * `t('k-' + 'one')` as the literal `k-' + 'one` — a key no catalog can contain,
- * reported as *missing*, with the real keys also called unused. Both verdicts
- * were false; an expression is now unverifiable (a dynamic site), which is what
- * it is.
+      case '$':
+        value += escaped;
+        break;
+      default:
+        if (escaped === templateQuote) {
+          value += escaped;
+          break;
+        }
+        return undefined;
+    }
+  }
+
+  return value;
+}
+
+/**
+ * The key a call site passes, when the argument really is a string literal.
+ * Only complete type-only suffixes are accepted; complex type syntax remains
+ * dynamic so runtime expressions are never mistaken for a literal key.
  */
 const SIMPLE_TYPE_REFERENCE = String.raw`[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*`;
 const TYPE_ONLY_SUFFIX = new RegExp(
