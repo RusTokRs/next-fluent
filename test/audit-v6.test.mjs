@@ -443,7 +443,9 @@ test('V5-10: a loopback proxy on a loopback connection is still trusted', async 
 
 const linkProbe = `
 import { createI18nMiddleware } from ${JSON.stringify(pathToFileURL(path.join(ROOT, 'dist', 'middleware.js')).href)};
-const middleware = createI18nMiddleware({ locales: ['en', 'ru'], defaultLocale: 'en', localePrefix: 'as-needed', localeDetection: false });
+const middlewareOptions = { locales: ['en', 'ru'], defaultLocale: 'en', localePrefix: 'as-needed', localeDetection: false };
+if (process.env.NODE_ENV === 'production') middlewareOptions.trustedHosts = ['example.com'];
+const middleware = createI18nMiddleware(middlewareOptions);
 const response = await middleware({
   url: 'https://example.com/about',
   nextUrl: { pathname: '/about', search: '' },

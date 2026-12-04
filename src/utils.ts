@@ -550,26 +550,29 @@ export function getLocaleDirection(locale: string): LocaleDirection {
   }
 }
 
-function isStringArray(value: unknown): value is readonly string[] {
+function isDenseArray(value: unknown): value is readonly unknown[] {
   if (!Array.isArray(value)) return false;
-  const items: readonly unknown[] = value;
-  for (let index = 0; index < items.length; index++) {
-    if (!Object.hasOwn(items, index) || typeof items[index] !== 'string') return false;
+  for (let index = 0; index < value.length; index++) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, index);
+    if (!descriptor || !('value' in descriptor)) return false;
   }
   return true;
 }
 
 export function validateI18nConfig(options: BaseI18nConfig): void {
-  if (!options || !isStringArray(options.locales) || options.locales.length === 0) {
+  if (!options || !Array.isArray(options.locales) || options.locales.length === 0) {
     throw new Error('[next-fluent] "locales" must be a non-empty array.');
+  }
+  if (!isDenseArray(options.locales)) {
+    throw new Error('[next-fluent] "locales" must be a dense non-empty array.');
   }
 
   // Locale matching throughout the package is canonical and case-insensitive.
   // Reject duplicate canonical identities at configuration time instead of
   // allowing two raw spellings to compete for the same runtime locale.
   const canonicalLocales = new Set<string>();
-  for (const loc of options.locales) {
-    const canonical = canonicalizeLocale(loc);
+  for (const loc of options.locales as readonly unknown[]) {
+    const canonical = canonicalizeLocale(typeof loc === 'string' ? loc : undefined);
     if (!canonical) {
       throw new Error(
         `[next-fluent] Invalid locale tag in "locales": "${localeDiagnosticValue(loc)}"`

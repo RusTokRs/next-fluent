@@ -426,6 +426,7 @@ function readObjectNamespace(text: string): {
     const valueText = uncommented.slice(colon + 1, to).trim();
     let key: string | undefined;
     if (keyText === 'namespace') key = 'namespace';
+    else if (keyText === 'locales') key = 'locales';
     else if (keyText.startsWith('[') && keyText.endsWith(']')) {
       key = staticString(keyText.slice(1, -1).trim());
       if (key === undefined) {

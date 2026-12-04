@@ -15,6 +15,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Typegen and pseudo now share internal physical-path validation, staged-file creation, permission preservation, same-filesystem replacement and cleanup helpers; the public API surface is unchanged.
 - Pseudo preflight now rejects ancestor/descendant output-path conflicts before creating any output directories.
 
+### Fixed (Runtime and diagnostics)
+
+- `check --usage` now recognizes the `locales` property in `createTranslator` fallback-bundle options and correctly applies the optional third namespace argument.
+- Navigation compares resolved domain identity rather than raw host spelling, so a trailing-dot FQDN with an explicit port remains on the current domain.
+- Locale configuration distinguishes sparse arrays from invalid locale entries and reports the offending non-string locale; typegen reports input-catalog alias collisions before extension checks.
+
 ### Added
 
 - Formatter cache keys distinguish primitive option types, include non-enumerable own data properties, and bypass caching for inherited/accessor/object-valued or oversized options. Cache-key creation no longer invokes user getters or toJSON. CURRENCY/PERCENT keys distinguish omitted options from invalid precision/display values.

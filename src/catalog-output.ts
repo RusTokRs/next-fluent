@@ -132,12 +132,12 @@ export function validateCatalogOutputs(
 
 export function validateTypegenCatalogOutput(inputFiles: string[], output: string): void {
   const destination = physicalPath(output);
+  validateCatalogOutputs(inputFiles, [destination], null, 'typegen');
   if (/\.(?:ftl|json)$/i.test(destination)) {
     throw new Error(
       '[next-fluent] Type generation output must not be a catalog (.ftl or .json): ' + output
     );
   }
-  validateCatalogOutputs(inputFiles, [destination], null, 'typegen');
 }
 
 /**

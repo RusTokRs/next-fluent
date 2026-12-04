@@ -51,25 +51,30 @@ test('normalization enumerates the custom map once, not once per locale', () => 
   }
 });
 
-test('normalization preserves canonical aliases, fallback lookup, and first-match precedence', () => {
-  const locales = ['en', 'pt-BR', 'zh-Hant', 'ru'];
+test('normalization preserves exact canonical aliases and first-match precedence', () => {
+  const locales = ['en-US', 'pt-BR', 'zh-Hant-TW', 'ru'];
   const normalized = normalizeLocalePrefix(locales, {
     prefixes: {
-      en_US: '/american', // Existing lookup semantics allow a supported parent locale.
-      'pt_br': '/brasil',
+      en_US: '/american',
+      pt_br: '/brasil',
       'PT-BR': '/ignored-alias',
-      'zh-Hant-TW': '/traditional',
+      'zh-hant-tw': '/traditional',
       fr: '/unsupported',
     },
   });
   assert.deepEqual(normalized, { mode: 'always', prefixes: {
-    en: '/american', 'pt-BR': '/brasil', 'zh-Hant': '/traditional', ru: '/ru',
+    'en-US': '/american', 'pt-BR': '/brasil', 'zh-Hant-TW': '/traditional', ru: '/ru',
   } });
   assert.equal(normalizeLocalePrefix(['en-US'], {
     prefixes: { en_US: undefined, 'EN-US': '/later-alias' },
   }).prefixes['en-US'], '/en-US', 'an omitted first alias keeps the default prefix');
+  assert.equal(
+    normalizeLocalePrefix(['en'], { prefixes: { en_US: '/american' } }).prefixes.en,
+    '/en',
+    'a regional alias must not fall back to a different configured locale identity'
+  );
   assert.deepEqual(normalizeLocalePrefix(locales, 'never'), { mode: 'never', prefixes: {
-    en: '/en', 'pt-BR': '/pt-BR', 'zh-Hant': '/zh-Hant', ru: '/ru',
+    'en-US': '/en-US', 'pt-BR': '/pt-BR', 'zh-Hant-TW': '/zh-Hant-TW', ru: '/ru',
   } });
 });
 

@@ -255,29 +255,6 @@ export function collectSourceFiles(dir: string): string[] {
   return found;
 }
 
-/**
- * Resolve a path through existing symlinks, including symlinked parents.
- * For a new destination, resolve the nearest existing parent and append the
- * missing path components. A dangling symlink is an error, not a new file.
- */
-function physicalPath(value: string): string {
-  const absolute = path.resolve(value);
-  try {
-    return fs.realpathSync.native(absolute);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    if (fs.lstatSync(absolute, { throwIfNoEntry: false })) throw error;
-    const parent = path.dirname(absolute);
-    if (parent === absolute) throw error;
-    return path.join(physicalPath(parent), path.basename(absolute));
-  }
-}
-
-/** Conservative cross-platform path comparison, matching the CLI policy. */
-function pathKey(value: string): string {
-  return path.normalize(value).toLowerCase();
-}
-
 export interface TypegenResult {
   files: string[];
   changed: boolean;

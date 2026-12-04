@@ -431,6 +431,6 @@ test('watchCatalogs regenerates on change and reports a missing directory', asyn
   });
   failed();
   assert.equal(errors.length, 1, 'watching a missing directory must report through onError');
-  assert.match(errors[0], /not a directory/);
+  assert.match(errors[0], /directory is missing or unreadable/);
   assert.ok(errors[0].includes(missing), 'the message names the directory');
 });

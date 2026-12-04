@@ -200,7 +200,9 @@ test('--reference matches a canonicalized file name', () => {
 
 const middlewareProbe = `
 import { createI18nMiddleware } from ${JSON.stringify(pathToFileURL(path.join(ROOT, 'dist', 'middleware.js')).href)};
-const mw = createI18nMiddleware({ locales: ['en', 'ru'], defaultLocale: 'en', localePrefix: 'as-needed' });
+const middlewareOptions = { locales: ['en', 'ru'], defaultLocale: 'en', localePrefix: 'as-needed' };
+if (process.env.NODE_ENV === 'production') middlewareOptions.trustedHosts = ['localhost'];
+const mw = createI18nMiddleware(middlewareOptions);
 const request = (pathname) => ({
   url: 'http://localhost:3000' + pathname,
   nextUrl: { pathname, search: '' },

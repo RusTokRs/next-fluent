@@ -98,7 +98,7 @@ test('V6-02: numeric ports are honoured, everything else is rejected', () => {
   for (const port of ['@evil.com', '80/../x', 'x', '12 34', '3000/', '-1']) {
     assert.throws(
       () => absoluteUrlFromObject({ pathname: '/a', hostname: 'example.com', port }),
-      /port must be numeric/,
+      /port must be between 0 and 65535/,
       `port ${JSON.stringify(port)} was accepted`
     );
   }
@@ -110,7 +110,7 @@ test('V6-02: numeric ports are honoured, everything else is rejected', () => {
         { href: { pathname: '/a', hostname: 'example.com', port: '@evil.com' } },
         { locales: ['en'], defaultLocale: 'en', localePrefix: 'as-needed' }
       ),
-    /port must be numeric/
+    /port must be between 0 and 65535/
   );
 });
 

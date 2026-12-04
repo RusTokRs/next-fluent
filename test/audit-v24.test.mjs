@@ -158,11 +158,21 @@ test('V24-05: the webpack hook sets the alias and delegates to the user hook', (
   assert.equal(plain.webpack(bare, {}), bare, 'without a user hook the config comes back');
   assert.ok(bare.resolve.alias['next-fluent/config'], 'the alias is set');
 
-  const withUser = apply({ webpack: (config) => { calls.push(config); return 'user-result'; } });
-  const out = withUser.webpack({ resolve: {} }, { isServer: true });
-  assert.equal(out, 'user-result', 'the user hook decides the return value');
-  assert.equal(calls.length, 1, 'and it receives the already-aliased config');
-  assert.ok(calls[0].resolve.alias['next-fluent/config']);
+  const userConfig = { resolve: { alias: { 'user-alias': './user.ts' } } };
+  const withUser = apply({ webpack: (config) => { calls.push(config); return userConfig; } });
+  const initial = { resolve: {} };
+  const out = withUser.webpack(initial, { isServer: true });
+  assert.equal(calls.length, 1, 'the custom hook is called once');
+  assert.equal(calls[0], initial, 'the original Next.js config is passed to the custom hook');
+  assert.equal(initial.resolve.alias?.['next-fluent/config'], undefined, 'the internal alias is applied after the custom hook');
+  assert.equal(out, userConfig, 'the custom hook may return a replacement config object');
+  assert.equal(out.resolve.alias['user-alias'], './user.ts', 'the user alias survives');
+  assert.ok(out.resolve.alias['next-fluent/config'], 'the internal alias is applied to the returned config');
+
+  assert.throws(
+    () => apply({ webpack: () => 'user-result' }).webpack({ resolve: {} }, {}),
+    /custom Webpack hook must return a configuration object/
+  );
 });
 
 test('V24-06: typegen against a catalog directory generates types quietly', () => {
@@ -186,11 +196,7 @@ test('V24-06: typegen against a catalog directory generates types quietly', () =
   }
 });
 
-test('V24-07: typegen pointed at a single file still reports the dead watcher', () => {
-  // Measured, not assumed: `writeTypeDeclarations` accepts a file, so generation
-  // succeeds — and then `watchCatalogs` gets the same path, finds it is not a
-  // directory, and reports through the plugin's `onError`. Without that arrow
-  // being wired, the dev watcher would be silently dead.
+test('V24-07: typegen watcher supports a single catalog file', () => {
   const dir = tempCatalog();
   const file = path.join(dir, 'en.ftl');
   const output = path.join(dir, 'next-fluent.d.ts');
@@ -201,10 +207,7 @@ test('V24-07: typegen pointed at a single file still reports the dead watcher', 
     const { error } = captureConsole(() => apply({}));
 
     assert.ok(fs.existsSync(output), 'types are still generated from the file');
-    assert.ok(
-      error.some((line) => /Type generation failed/.test(line) && /not a directory/.test(line)),
-      `expected the watcher failure to be reported, got ${JSON.stringify(error)}`
-    );
+    assert.deepEqual(error, [], 'a single catalog file is a supported watch target');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

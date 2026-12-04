@@ -363,7 +363,7 @@ export function resolveLocalizedPathname(
     : mappedPathname;
 
   const withBasePath = `${basePath}${finalPath === '/' && basePath ? '' : finalPath}${search}${hash}`;
-  if (targetDomain && targetDomain.domain.toLowerCase() !== options.domain?.toLowerCase()) {
+  if (targetDomain && targetDomain !== sourceDomain) {
     return `https://${targetDomain.domain}${withBasePath}`;
   }
   return withBasePath;
