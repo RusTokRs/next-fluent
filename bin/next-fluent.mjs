@@ -247,7 +247,6 @@ function writePseudoOutputsTransactionally(files, inputDirectory, generated) {
 
   try {
     for (const { dest, content } of generated) {
-      fs.mkdirSync(path.dirname(dest), { recursive: true });
       entries.push({
         requestedDestination: dest,
         destination: physicalPath(dest),
@@ -263,17 +262,23 @@ function writePseudoOutputsTransactionally(files, inputDirectory, generated) {
     }
 
     const destinations = entries.map((entry) => entry.destination);
+    // Validate physical paths before creating missing parents, so an aliased
+    // output cannot cause mkdir to create directories inside an input tree.
+    validateOutputs(files, destinations, inputDirectory, 'pseudo');
+
+    for (const entry of entries) {
+      fs.mkdirSync(path.dirname(entry.destination), { recursive: true });
+      if (physicalPath(entry.requestedDestination) !== entry.destination) {
+        throw new Error(
+          `Pseudo output path changed while preparing catalogs: ${entry.requestedDestination}`
+        );
+      }
+    }
     validateOutputs(files, destinations, inputDirectory, 'pseudo');
 
     // Stage all files first. A parse, permission, or disk error here leaves
     // every existing output untouched.
     for (const entry of entries) {
-      if (physicalPath(entry.requestedDestination) !== entry.destination) {
-        throw new Error(
-          `Pseudo output path changed while generating catalogs: ${entry.requestedDestination}`
-        );
-      }
-
       const previousStats = fs.lstatSync(entry.destination, { throwIfNoEntry: false });
       entry.hadPrevious = Boolean(previousStats);
       entry.previousIdentity = entry.hadPrevious ? fileIdentity(entry.destination) : null;
