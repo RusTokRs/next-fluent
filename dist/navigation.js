@@ -11,6 +11,7 @@ import { snapshotRoutingConfig } from "./routing.js";
 import { matchLocalePrefix, normalizeLocalePrefix } from "./locale-prefix.js";
 import { validatePathnames, validateRouteEnvironment } from "./route-engine.js";
 import {
+  isExternalUrl,
   resolveLocalizedPathname,
   rewriteToInternalPath,
   switchLocaleHref
@@ -18,7 +19,7 @@ import {
 import { LocalizedLink, useLocale } from "./client.js";
 import { domainLocalePrefix, findLocaleDomain } from "./domain-routing.js";
 import { requestLocale } from "./request-store.js";
-import { formatUrlObject, resolveLocalizedPathname as resolveLocalizedPathname2, assertSafeHref, isExternalUrl } from "./nav-url.js";
+import { formatUrlObject, resolveLocalizedPathname as resolveLocalizedPathname2, assertSafeHref, isExternalUrl as isExternalUrl2 } from "./nav-url.js";
 function createNavigation(input) {
   const config = snapshotRoutingConfig(input);
   validateI18nConfig({
@@ -118,20 +119,14 @@ function createNavigation(input) {
   }
   function redirect(url, options) {
     const [href, opts] = redirectArgs(url, options);
-    const target = switchLocaleHref(
-      getPathname({ href, locale: redirectLocale(opts.locale), forcePrefix: opts.forcePrefix }),
-      opts.locale,
-      config
-    );
+    const pathname = getPathname({ href, locale: redirectLocale(opts.locale), forcePrefix: opts.forcePrefix });
+    const target = isExternalUrl(pathname) ? pathname : switchLocaleHref(pathname, opts.locale, config);
     return nextRedirect(target, opts.type ? RedirectType[opts.type] : void 0);
   }
   function permanentRedirect(url, options) {
     const [href, opts] = redirectArgs(url, options);
-    const target = switchLocaleHref(
-      getPathname({ href, locale: redirectLocale(opts.locale), forcePrefix: opts.forcePrefix }),
-      opts.locale,
-      config
-    );
+    const pathname = getPathname({ href, locale: redirectLocale(opts.locale), forcePrefix: opts.forcePrefix });
+    const target = isExternalUrl(pathname) ? pathname : switchLocaleHref(pathname, opts.locale, config);
     return nextPermanentRedirect(target, opts.type ? RedirectType[opts.type] : void 0);
   }
   return {
@@ -148,6 +143,6 @@ export {
   assertSafeHref,
   createNavigation,
   formatUrlObject,
-  isExternalUrl,
+  isExternalUrl2 as isExternalUrl,
   resolveLocalizedPathname2 as resolveLocalizedPathname
 };

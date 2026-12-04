@@ -250,9 +250,7 @@ function resolveLocalizedPathname(options, config) {
 function switchLocaleHref(target, explicitLocale, config) {
   const { locales, basePath = "" } = config;
   const safeTarget = isExternalUrl(target) ? target : normalizeLeadingSlashes(target);
-  const cookieOptions = config;
-  const canPersistLocale = cookieOptions.localeCookie !== false && (cookieOptions.localeDetection !== false || cookieOptions.localeCookie !== void 0);
-  if (!explicitLocale || safeTarget.startsWith("#") || !canPersistLocale) return safeTarget;
+  if (!explicitLocale || safeTarget.startsWith("#")) return safeTarget;
   const locale = matchSupportedLocale(explicitLocale, locales);
   if (!locale) return safeTarget;
   const absolute = isExternalUrl(target);
