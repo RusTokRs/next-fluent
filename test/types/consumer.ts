@@ -13,6 +13,8 @@ import { createI18n } from '../../dist/factory.js';
 
 const t = useTranslations('app');
 t('hello', { name: 'Ada' });
+// @ts-expect-error Typed message arguments reject unknown variables
+t('hello', { name: 'Ada', extra: 'nope' });
 t('title');
 
 createElement(FormattedMessage, { id: 'app-hello', args: { name: 'Ada' } });

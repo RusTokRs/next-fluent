@@ -34,6 +34,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Server locale configuration now snapshots caller-owned locale arrays, preventing post-configuration mutation from silently expanding the global allow-list.
 - Typed dynamic navigation routes now require a URL object with their path parameters; raw template strings can no longer turn `[id]` into a literal encoded segment.
 - Cleared the TypeScript 7.1 ESLint failures in middleware, URL validation, route validation, and locale-prefix validation without weakening the lint rules.
+- Tightened typed translation arguments and correlated `FormattedMessage` IDs with their exact argument requirements, rejecting missing and unknown variables.
 
 - The Next.js typegen watcher now supports both catalog directories and single
   .ftl/.json files. In development it remains active when the configured input

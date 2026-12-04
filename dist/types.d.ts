@@ -34,7 +34,7 @@ export type NamespaceKeys<Namespace extends string> = FluentMessageKeys extends 
 export type NamespaceArgs<Namespace extends string> = FluentMessageKeys extends never ? FluentArgs : {
     [K in FluentMessageKeys as K extends `${Namespace}.${infer Rest}` ? Rest : K extends `${Namespace}-${infer Rest}` ? Rest : never]: FluentMessages[K];
 };
-export type MessageArgsFor<K extends string, ArgsMap extends object> = K extends keyof ArgsMap ? ArgsMap[K] extends Record<string, never> | undefined ? [args?: never] : [args: ArgsMap[K] & FluentArgs] : [args?: FluentArgs];
+export type MessageArgsFor<K extends string, ArgsMap extends object> = K extends keyof ArgsMap ? ArgsMap[K] extends Record<string, never> | undefined ? [args?: never] : [args: ArgsMap[K]] : [args?: FluentArgs];
 export interface TranslationFn<Key extends string = DefaultKey, ArgsMap extends object = AppFluentMessages> {
     <K extends Key>(key: K, ...args: MessageArgsFor<K, ArgsMap>): string;
     raw<K extends Key>(key: K, ...args: MessageArgsFor<K, ArgsMap>): string[] | string;
@@ -49,17 +49,17 @@ export type Translations<Key extends string = DefaultKey, ArgsMap extends object
 type FormattedMessageArgs<Key extends DefaultKey, ArgsMap extends object> = Key extends keyof ArgsMap ? ArgsMap[Key] extends Record<string, never> | undefined ? {
     args?: never;
 } : {
-    args: ArgsMap[Key] & FluentArgs;
+    args: ArgsMap[Key];
 } : {
     args?: FluentArgs;
 };
-export type FormattedMessageProps<Key extends DefaultKey = DefaultKey, ArgsMap extends object = AppFluentMessages> = {
+export type FormattedMessageProps<Key extends DefaultKey = DefaultKey, ArgsMap extends object = AppFluentMessages> = Key extends unknown ? {
     id: Key;
     values?: RichTranslationValues;
     fallback?: React.ReactNode;
     className?: string;
     as?: React.ElementType;
-} & FormattedMessageArgs<Key, ArgsMap>;
+} & FormattedMessageArgs<Key, ArgsMap> : never;
 export interface FormatterOptions {
     locale: string;
     timeZone?: string;

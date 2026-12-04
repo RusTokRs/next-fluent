@@ -28,6 +28,12 @@ Once the server loader was restored and the build gate passed, ESLint exposed tw
 
 Fix: explicitly typed prototype values as `unknown`, added narrowly scoped and explained `no-control-regex` suppressions only on the security-validation expressions, and used `String(localePrefix)` for the invalid-configuration diagnostic. The lint rules remain enabled.
 
+### V31-05 — P2: Typed message arguments were widened and FormattedMessage keys were not correlated
+
+Known message argument maps were intersected with `FluentArgs`, whose string index signature allowed arbitrary extra variables. Separately, `FormattedMessageProps` intersected `{ id: Key }` with a distributive argument union, allowing the id and argument shape to be inferred from different keys. CI's generated-consumer type check exposed both defects as unused `@ts-expect-error` directives for missing and unknown `FormattedMessage` arguments.
+
+Fix: known message keys now use their exact generated argument maps without the broad index-signature intersection. `FormattedMessageProps` distributes over each key while keeping its `id` and argument requirement in the same branch. Untyped fallback calls still accept `FluentArgs`. Added a consumer assertion for extra variables on `t()`.
+
 ## Verification status
 
 - Added `test/audit-v31.test.mjs` for global and instance-scoped request loaders, server entry points, and immutable server locale configuration.
@@ -36,5 +42,5 @@ Fix: explicitly typed prototype values as `unknown`, added narrowly scoped and e
 - No local test suite, typecheck, or lint command was run, per the repository owner's instruction.
 - GitHub Actions run `47278469424` completed the build step; its `check-dist` gate identified ten stale generated ESM/CJS artifacts, synchronized in follow-up commit `89d79d6a`.
 - GitHub Actions run `47279130921` confirmed build and dist synchronization, then exposed the twelve ESLint diagnostics documented in V31-04.
-- After those lint fixes were committed as `1474dc6f`, CI again completed the build successfully; `check-dist` then identified four generated files changed by the emitted lint comments and the `String(localePrefix)` diagnostic. The exact build outputs for those four files are synchronized in this follow-up. The next CI run will verify the final tree.
+- After those lint fixes were committed as `1474dc6f`, CI completed build, dist synchronization, lint, and the main typecheck. Its generated-consumer type gate exposed the two `FormattedMessage` contract defects documented in V31-05; the fixes are included in the current follow-up.
 - No `AGENTS.md` exists at the repository root or in the recursive file tree.
