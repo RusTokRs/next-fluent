@@ -3,12 +3,13 @@ import { FluentProvider } from "./client.js";
 import { getRequestConfigSnapshot } from "./server.js";
 async function FluentServerProvider({ children, locale }) {
   const config = await getRequestConfigSnapshot(locale);
+  const fallbackConfig = config.fallbackMessages === void 0 && config.fallbackLocale && config.fallbackLocale !== config.locale ? await getRequestConfigSnapshot(config.fallbackLocale) : void 0;
   const defaultTranslationValues = config.defaultTranslationValues ? Object.fromEntries(Object.entries(config.defaultTranslationValues).filter(
     ([, value]) => typeof value !== "function"
   )) : void 0;
   const dropped = [];
   const quote = (names) => names.map((name) => `"${name}"`).join(", ");
-  const functionNames = Object.keys(config.functions ?? {});
+  const functionNames = [.../* @__PURE__ */ new Set([...Object.keys(config.functions ?? {}), ...Object.keys(fallbackConfig?.functions ?? {})])];
   if (functionNames.length > 0) {
     dropped.push(`Fluent function${functionNames.length === 1 ? "" : "s"} ${quote(functionNames)}`);
   }
@@ -27,8 +28,8 @@ async function FluentServerProvider({ children, locale }) {
   return React.createElement(FluentProvider, {
     locale: config.locale,
     messages: config.messages,
-    fallbackLocale: config.fallbackLocale,
-    fallbackMessages: config.fallbackMessages,
+    fallbackLocale: fallbackConfig?.locale ?? config.fallbackLocale,
+    fallbackMessages: config.fallbackMessages ?? fallbackConfig?.messages,
     defaultTranslationValues,
     timeZone: config.timeZone,
     now: config.now,

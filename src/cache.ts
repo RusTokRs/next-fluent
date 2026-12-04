@@ -74,7 +74,7 @@ interface CachedBundle {
  * A `WeakMap` keyed by that object keeps the isolation without leaking it.
  */
 const functionBundleCaches = new WeakMap<object, LRUCache<CachedBundle>>();
-const functionIdentities = new WeakMap<Function, number>();
+const functionIdentities = new WeakMap<FluentFunction, number>();
 let nextFunctionIdentity = 0;
 
 function getFunctionSignature(

@@ -21,6 +21,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function Probe() {
   const requestHeaders = await headers();
+  const formatsFirst = requestHeaders.get('x-probe-formats-first') === '1' ? await getFormats() : undefined;
   const locale = await getLocale();
   const otherLocale = locale === 'ru' ? 'en' : 'ru';
   await getTranslations({ locale: otherLocale });
@@ -43,6 +44,7 @@ export default async function Probe() {
       data-probe-timezone={timeZone}
       data-probe-formatted-date={formatter.dateTime(now)}
       data-probe-formats={formats?.number ? Object.keys(formats.number).sort().join(',') : ''}
+      data-probe-formats-first={formatsFirst?.number ? Object.keys(formatsFirst.number).sort().join(',') : ''}
       data-probe-config-marker={String(store.defaultTranslationValues?.configMarker ?? '')}
       data-probe-price={formatter.number(1234.5, 'price')}
       data-probe-messages={typeof messages === 'string' ? String(messages.length) : 'json'}

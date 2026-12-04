@@ -185,8 +185,8 @@ const runConfigFn = cache(
 function isCurrentRequestLocale(locale) {
   if (!isRequestScopeActive()) return false;
   const requestLocale = getRequestStore().locale;
-  return requestLocale !== void 0 &&
-    matchSupportedLocale(locale, [requestLocale]) === requestLocale;
+  const canonical = canonicalizeLocale(locale);
+  return requestLocale !== void 0 && canonical !== void 0 && canonical === canonicalizeLocale(requestLocale);
 }
 async function loadConfig(locale, override) {
   const configFn = override ?? await resolveConfigFn();
@@ -267,7 +267,7 @@ function getStaticParams(locales) {
 async function getFormats() {
   const store = getRequestStore();
   if (store.formats) return store.formats;
-  const locale = store.locale ?? globalDefaultLocale;
+  const locale = await getLocale();
   const config = await loadConfig(locale);
   return config.formats ?? store.formats;
 }
@@ -307,11 +307,12 @@ async function forLocale(locale, options) {
   const effectiveLocale = config?.locale ?? locale;
   fallbackLocale ??= config?.fallbackLocale;
   fallbackMessages ??= config?.fallbackMessages;
-  defaultTranslationValues ??= config?.defaultTranslationValues ?? store.defaultTranslationValues;
-  strictNamespace ??= config?.strictNamespace ?? store.strictNamespace;
-  useIsolating ??= config?.useIsolating ?? store.useIsolating;
-  onError ??= config?.onError ?? store.onError;
-  getMessageFallback ??= config?.getMessageFallback ?? store.getMessageFallback;
+  const requestDefaults = !requestConfig && isCurrentRequestLocale(locale) ? store : void 0;
+  defaultTranslationValues ??= config?.defaultTranslationValues ?? requestDefaults?.defaultTranslationValues;
+  strictNamespace ??= config?.strictNamespace ?? requestDefaults?.strictNamespace;
+  useIsolating ??= config?.useIsolating ?? requestDefaults?.useIsolating;
+  onError ??= config?.onError ?? requestDefaults?.onError;
+  getMessageFallback ??= config?.getMessageFallback ?? requestDefaults?.getMessageFallback;
   const mergedFunctions = {
     ...config?.functions,
     ...customFunctions
@@ -333,12 +334,12 @@ async function forLocale(locale, options) {
     bundle = cached;
   }
   const fallbackBundleList = [];
-  if (fallbackMessages) {
+  if (fallbackMessages !== void 0) {
     const fbLoc = fallbackLocale ?? "en";
     fallbackBundleList.push(createServerBundle(fbLoc, fallbackMessages, bundleOptions));
   }
   const fallbacksToLoad = /* @__PURE__ */ new Set();
-  if (fallbackLocale && fallbackLocale !== effectiveLocale && !fallbackMessages) {
+  if (fallbackLocale && fallbackLocale !== effectiveLocale && fallbackMessages === void 0) {
     fallbacksToLoad.add(fallbackLocale);
   }
   if (fallbackLocales) {

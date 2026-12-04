@@ -30,6 +30,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Resolve the request locale before the first getFormats() lookup; keep alternate-locale and instance translation defaults separate from the active request store.
+- FluentServerProvider now loads a locale-only fallback catalog and forwards its resolved locale and messages; an explicitly empty fallback is not replaced by a loader result.
+- Use FluentFunction rather than the broad Function type for custom-function cache identities.
 - Restored the server request-config resolver and request-scoped loader accidentally removed from `src/server.ts`; server APIs no longer reference an undefined `loadConfig` during the TypeScript 7 build.
 - Server locale configuration now snapshots caller-owned locale arrays, preventing post-configuration mutation from silently expanding the global allow-list.
 - Typed dynamic navigation routes now require a URL object with their path parameters; raw template strings can no longer turn `[id]` into a literal encoded segment.

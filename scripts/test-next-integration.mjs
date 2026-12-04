@@ -190,6 +190,17 @@ async function checkLocaleDetection(base, output) {
     }
   }
 
+  // A format-only consumer must negotiate the request locale before loading
+  // its catalog, even if no translation or provider was requested yet.
+  const formatsFirst = await fetch(`${base}/probe`, {
+    redirect: 'manual',
+    headers: { 'accept-language': 'ru', 'x-probe-formats-first': '1' },
+  });
+  const formatsHtml = await formatsFirst.text();
+  if (formatsFirst.status !== 200 || !formatsHtml.includes('data-probe-formats-first="price,ruProbe"')) {
+    throw new Error(`getFormats() loaded the wrong locale before translation: ${formatsFirst.status}\n${formatsHtml.slice(0, 1000)}`);
+  }
+
   // Two requests in flight at once must not share the memoized store: one asks
   // for Russian, the other for English, and both render their own catalog.
   const [ru, en] = await Promise.all(

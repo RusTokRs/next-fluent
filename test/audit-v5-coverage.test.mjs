@@ -124,6 +124,45 @@ test('FluentServerProvider forwards one snapshot and drops functions', async () 
   }
 });
 
+test('FluentServerProvider loads a locale-only fallback and uses its resolved locale', async () => {
+  const calls = [];
+  server.setRequestConfig(({ locale }) => {
+    calls.push(locale);
+    return locale === 'ru'
+      ? { locale, messages: 'hello = Привет', fallbackLocale: 'en-US' }
+      : { locale: 'en', messages: 'only = Fallback' };
+  });
+  try {
+    const element = await FluentServerProvider({ locale: 'ru', children: null });
+    assert.equal(element.props.fallbackLocale, 'en');
+    assert.equal(element.props.fallbackMessages, 'only = Fallback');
+    assert.deepEqual(calls, ['ru', 'en-US']);
+    const t = await server.forLocale('ru');
+    assert.equal(t('only'), 'Fallback');
+  } finally {
+    server.setRequestConfig(() => ({ locale: 'en', messages: '' }));
+  }
+});
+
+test('explicit empty fallback messages do not trigger a fallback catalog load', async () => {
+  const calls = [];
+  server.setRequestConfig(({ locale }) => {
+    calls.push(locale);
+    if (locale !== 'ru') throw new Error('Unexpected fallback loader call');
+    return { locale, messages: 'hello = Привет', fallbackLocale: 'en', fallbackMessages: '' };
+  });
+  try {
+    const element = await FluentServerProvider({ locale: 'ru', children: null });
+    assert.equal(element.props.fallbackMessages, '');
+    const t = await server.forLocale('ru');
+    assert.equal(t('hello'), 'Привет');
+    assert.equal(t.has('only'), false);
+    assert.deepEqual(calls, ['ru', 'ru']);
+  } finally {
+    server.setRequestConfig(() => ({ locale: 'en', messages: '' }));
+  }
+});
+
 // ---------------------------------------------------------------------------
 // server.ts — request-scope fallbacks and option plumbing
 // ---------------------------------------------------------------------------
