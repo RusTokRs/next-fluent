@@ -1,15 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import * as server from '../dist/server.js';
 
 const BASELINE = { locales: ['en'], defaultLocale: 'en' };
 
 async function withNextRequest(headers, cookieValues, run) {
-  const [{ workAsyncStorage }, { workUnitAsyncStorage }, { RequestCookies }] = await Promise.all([
-    import('next/dist/server/app-render/work-async-storage.external.js'),
-    import('next/dist/server/app-render/work-unit-async-storage.external.js'),
-    import('next/dist/server/web/spec-extension/cookies.js'),
-  ]);
+  const previousAsyncLocalStorage = globalThis.AsyncLocalStorage;
+  if (typeof previousAsyncLocalStorage !== 'function') {
+    globalThis.AsyncLocalStorage = AsyncLocalStorage;
+  }
+  try {
+    const [{ workAsyncStorage }, { workUnitAsyncStorage }, { RequestCookies }] = await Promise.all([
+      import('next/dist/server/app-render/work-async-storage.external.js'),
+      import('next/dist/server/app-render/work-unit-async-storage.external.js'),
+      import('next/dist/server/web/spec-extension/cookies.js'),
+    ]);
   const cookieHeader = Object.entries(cookieValues ?? {})
     .map(([name, value]) => `${name}=${encodeURIComponent(value)}`)
     .join('; ');
@@ -36,16 +42,20 @@ async function withNextRequest(headers, cookieValues, run) {
     dev: false,
     runInCleanSnapshot: (fn, ...args) => fn(...args),
   };
-  const previousEnv = process.env.NODE_ENV;
-  process.env.NODE_ENV = 'production';
-  try {
-    return await workAsyncStorage.run(
-      workStore,
-      () => workUnitAsyncStorage.run(requestStore, run)
-    );
+    const previousEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    try {
+      return await workAsyncStorage.run(
+        workStore,
+        () => workUnitAsyncStorage.run(requestStore, run)
+      );
+    } finally {
+      if (previousEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previousEnv;
+    }
   } finally {
-    if (previousEnv === undefined) delete process.env.NODE_ENV;
-    else process.env.NODE_ENV = previousEnv;
+    if (previousAsyncLocalStorage === undefined) delete globalThis.AsyncLocalStorage;
+    else globalThis.AsyncLocalStorage = previousAsyncLocalStorage;
   }
 }
 
