@@ -22,5 +22,6 @@ The consumer regression assertions cover missing required arguments, unknown arg
 
 - CI run `47286952217`: all eight matrix jobs stopped at build with the two TS2345 diagnostics described above.
 - CI run `47291629724`: build, dist freshness, ESLint, and main typecheck passed in the completed jobs; the generated consumer type gate failed with TS2769 for valid `createElement(FormattedMessage, ...)` calls. Two matrix jobs were still running when the failure was inspected.
+- CI run `47292161818` confirms the concrete-component source builds. The completed jobs passed build; the first completed Ubuntu/Next 15 jobs then failed only at `check-dist` because the generated `dist/client.d.ts` still described the old generic component signature. The exact declaration output is synchronized in the follow-up commit.
 - No local tests, typecheck, or lint commands were run; the repository owner runs local tests.
-- A new CI run is triggered by the concrete-component signature fix. Its result must be checked before this pass is marked closed.
+- A new CI run is triggered by the declaration sync. Its result must be checked before this pass is marked closed.
