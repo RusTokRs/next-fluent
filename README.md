@@ -347,7 +347,7 @@ A `redirect()` call that names no locale resolves against the **current request
 locale** — the one `setRequestLocale` stored — so `redirect('/about')` on a
 Russian page goes to `/ru/o-nas`, the same page `useRouter().push('/about')`
 would reach. Outside a request scope, where there is no locale to read, it falls
-back to `defaultLocale`. Pass `locale` explicitly when the switch is the point of the call. `redirect()` and `permanentRedirect()` use the same locale-switch signal as client-side navigation, so a default-locale switch in `as-needed` mode and any switch in `never` mode persists before the canonical URL is served.
+back to `defaultLocale`. Pass `locale` explicitly when the switch is the point of the call. `redirect()` and `permanentRedirect()` use the locale-switch signal for internal paths, including default-locale switches in `as-needed` mode and switches in `never` mode. For absolute domain targets, the signal is added when locale-cookie persistence is enabled; otherwise the canonical domain URL is preserved.
 
 ---
 

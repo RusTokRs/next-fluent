@@ -18,8 +18,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed (Runtime and diagnostics)
 
 - FluentProvider now keys bundle memoization by exact catalog source rather than a 32-bit hash, preventing stale primary or fallback translations on hash collisions.
-- Explicit-locale redirect() and permanentRedirect() now use the same temporary locale-switch signal as Link and router methods, including default-locale switches in as-needed and all switches in never mode.
-- Internal navigation hrefs reject decoded dot segments, encoded path separators, malformed percent escapes and encoded control characters before locale or basePath rewriting.
+- Explicit-locale redirect() and permanentRedirect() now use the temporary locale-switch signal for internal paths. Absolute domain targets remain canonical when locale-cookie persistence is disabled and use the signal when the cookie can be updated.
+- Internal navigation hrefs reject decoded traversal, encoded backslashes, malformed percent escapes and controls before locale or basePath rewriting. Direct URL-object pathnames also reject encoded separators; percent-encoded slashes remain supported inside string route parameters.
 - localeCookie: false now disables cookie reads as well as writes; detected responses no longer vary on Cookie when it cannot affect locale selection.
 - useNow() clones Date snapshots per consumer and returns a defensive Date copy, so mutating one component's value cannot change a sibling's instant.
 - Repaired the coverage runner's middleware matcher and newline-delimited aggregate suite; added a syntax and generated-import regression test.
