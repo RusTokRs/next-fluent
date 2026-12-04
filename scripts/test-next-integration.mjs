@@ -160,11 +160,25 @@ async function checkLocaleDetection(base, output) {
     // reached the request store, and the formatter only formats in UTC if the
     // configured zone did. Outside a request scope there is no store to write
     // to, which is why this can only be checked here.
+    const localeConfig = locale === 'ru'
+      ? {
+          now: '2024-02-01T00:00:00.000Z',
+          timeZone: 'Europe/Moscow',
+          formats: 'price,ruProbe',
+          configMarker: 'ru-config',
+        }
+      : {
+          now: '2024-01-01T00:00:00.000Z',
+          timeZone: 'UTC',
+          formats: 'enProbe,price',
+          configMarker: 'en-config',
+        };
     const expected = [
       `data-probe-locale="${locale}"`,
-      `data-probe-now="2024-01-01T00:00:00.000Z"`,
-      'data-probe-timezone="UTC"',
-      'data-probe-formats="number"',
+      `data-probe-now="${localeConfig.now}"`,
+      `data-probe-timezone="${localeConfig.timeZone}"`,
+      `data-probe-formats="${localeConfig.formats}"`,
+      `data-probe-config-marker="${localeConfig.configMarker}"`,
       `data-probe-hello="${hello}"`,
     ];
     for (const marker of expected) {
@@ -242,8 +256,12 @@ async function checkRuntime(nextCli) {
     // A snapshot for another locale is a side-channel query: it reports that
     // locale but must not replace the request's own (V6-07).
     if (!liveHtml.includes('data-snapshot-locale="en"') ||
-        !liveHtml.includes('data-scope-locale-after-snapshot="ru"')) {
-      throw new Error(`A config snapshot replaced the request locale (${live.status}).\n${liveHtml.slice(0, 500)}\n${output}`);
+        !liveHtml.includes('data-scope-locale-after-snapshot="ru"') ||
+        !liveHtml.includes('data-own-snapshot-timezone="Europe/Moscow"') ||
+        !liveHtml.includes('data-own-snapshot-now="2024-02-01T00:00:00.000Z"') ||
+        !liveHtml.includes('data-scope-timezone-after-snapshot="Europe/Moscow"') ||
+        !liveHtml.includes('data-scope-now-after-snapshot="2024-02-01T00:00:00.000Z"')) {
+      throw new Error(`A snapshot for another locale changed the active request state (${live.status}).\n${liveHtml.slice(0, 700)}\n${output}`);
     }
     // Concurrent requests for different locales: React's request scope is
     // per-request, so neither the memoized store nor the bundle cache of one
@@ -269,10 +287,17 @@ async function checkRuntime(nextCli) {
         // The dynamic route has no server-locale marker; it proves the request
         // scope, the forwarded header and that a snapshot of another locale
         // does not leak into the request's own locale (V6-07).
+        const localeConfig = locale === 'ru'
+          ? { timeZone: 'Europe/Moscow', now: '2024-02-01T00:00:00.000Z' }
+          : { timeZone: 'UTC', now: '2024-01-01T00:00:00.000Z' };
         expected.push(
           `data-header-locale="${locale}"`,
           `data-scope-locale="${locale}"`,
-          `data-scope-locale-after-snapshot="${locale}"`
+          `data-scope-locale-after-snapshot="${locale}"`,
+          `data-own-snapshot-timezone="${localeConfig.timeZone}"`,
+          `data-own-snapshot-now="${localeConfig.now}"`,
+          `data-scope-timezone-after-snapshot="${localeConfig.timeZone}"`,
+          `data-scope-now-after-snapshot="${localeConfig.now}"`
         );
       } else {
         expected.push(`data-server-locale="${locale}"`);

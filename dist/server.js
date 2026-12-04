@@ -182,6 +182,18 @@ async function resolveConfigFn() {
 const runConfigFn = cache(
   (fn, locale) => Promise.resolve().then(() => fn({ locale }))
 );
+/**
+ * Shared request-store defaults belong to the locale the current render is
+ * actually serving. A component may load another locale for a language switcher
+ * or shared widget; that config must remain a return value, not become ambient
+ * state for the rest of the request.
+ */
+function isCurrentRequestLocale(locale) {
+  if (!isRequestScopeActive()) return false;
+  const requestLocale = getRequestStore().locale;
+  return requestLocale !== void 0 &&
+    matchSupportedLocale(locale, [requestLocale]) === requestLocale;
+}
 async function loadConfig(locale, override) {
   const configFn = override ?? await resolveConfigFn();
   if (!configFn) return { locale, messages: "" };
@@ -196,7 +208,7 @@ async function loadConfig(locale, override) {
     throw new Error("[next-fluent] Request config returned an invalid locale.");
   }
   const normalizedResult = resultLocale !== void 0 && resultLocale !== result.locale ? { ...result, locale: resultLocale } : result;
-  if (!override) {
+  if (!override && isCurrentRequestLocale(locale)) {
     const store = getRequestStore();
     store.defaultTranslationValues ??= normalizedResult.defaultTranslationValues;
     store.timeZone ??= normalizedResult.timeZone;
@@ -218,11 +230,13 @@ async function getRequestConfigSnapshot(localeArg) {
   const result = await loadConfig(requestedLocale);
   const store = getRequestStore();
   const locale = result.locale && canonicalizeLocale(result.locale) || requestedLocale;
+  const belongsToRequest = isCurrentRequestLocale(requestedLocale);
   const timeZone = result.timeZone ?? store.timeZone ?? getTimeZone();
   const now = result.now ?? store.now ?? getNow();
-  store.locale ??= locale;
-  store.timeZone = timeZone;
-  store.now = now;
+  if (belongsToRequest) {
+    store.timeZone = timeZone;
+    store.now = now;
+  }
   return { ...result, locale, timeZone, now };
 }
 function getTimeZone() {

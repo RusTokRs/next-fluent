@@ -323,6 +323,19 @@ const runConfigFn = cache(
     Promise.resolve().then(() => fn({ locale }))
 );
 
+/**
+ * Shared request-store defaults belong to the locale the current render is
+ * actually serving. A component may load another locale for a language switcher
+ * or shared widget; that config must remain a return value, not become ambient
+ * state for the rest of the request.
+ */
+function isCurrentRequestLocale(locale: string): boolean {
+  if (!isRequestScopeActive()) return false;
+  const requestLocale = getRequestStore().locale;
+  return requestLocale !== undefined &&
+    matchSupportedLocale(locale, [requestLocale]) === requestLocale;
+}
+
 async function loadConfig(locale: string, override?: RequestConfigFn): Promise<RequestConfigResult> {
   const configFn = override ?? await resolveConfigFn();
   if (!configFn) return { locale, messages: '' };
@@ -345,9 +358,9 @@ async function loadConfig(locale: string, override?: RequestConfigFn): Promise<R
     resultLocale !== undefined && resultLocale !== result.locale
       ? { ...result, locale: resultLocale }
       : result;
-  // Instance-scoped loaders (override) must not leak side-channel values into
-  // the shared request store — those defaults belong to the global config only.
-  if (!override) {
+  // Instance-scoped loaders and configs for other locales must not leak
+  // side-channel values into the active request's shared store.
+  if (!override && isCurrentRequestLocale(locale)) {
     const store = getRequestStore();
     store.defaultTranslationValues ??= normalizedResult.defaultTranslationValues;
     store.timeZone ??= normalizedResult.timeZone;
@@ -375,16 +388,16 @@ export async function getRequestConfigSnapshot(localeArg?: string): Promise<Requ
   const result = await loadConfig(requestedLocale);
   const store = getRequestStore();
   const locale = (result.locale && canonicalizeLocale(result.locale)) || requestedLocale;
+  const belongsToRequest = isCurrentRequestLocale(requestedLocale);
   const timeZone = result.timeZone ?? store.timeZone ?? getTimeZone();
   const now = result.now ?? store.now ?? getNow();
-  // The snapshot may be taken for a locale other than the request's own (a
-  // shared header widget, for example). Writing it back replaced the request
-  // locale for every later `getLocale()` call in the same render, so an
-  // explicit snapshot no longer overwrites a locale the request already
-  // resolved. `timeZone`/`now` stay: they are what the synchronous helpers read.
-  store.locale ??= locale;
-  store.timeZone = timeZone;
-  store.now = now;
+  // A snapshot for another locale is a read-only side query. It may report its
+  // own zone and instant to the caller, but must not replace the active request
+  // values consumed by synchronous helpers later in this render.
+  if (belongsToRequest) {
+    store.timeZone = timeZone;
+    store.now = now;
+  }
   return { ...result, locale, timeZone, now };
 }
 

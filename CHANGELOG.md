@@ -36,6 +36,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Localized route templates now have to preserve dynamic parameter cardinality (single, required catch-all, or optional catch-all); reordering named parameters remains supported.
 - Dynamic route values reject empty, dot, dot-dot, and control-character segments before URL encoding, preventing URL normalization from collapsing or traversing generated paths.
 - The documented Next 16 integration command now sets its version through a Node wrapper and works on Windows shells as well as POSIX shells.
+- Request-store defaults, formats, time zone and `now` are now populated only from the active request locale; alternate-locale translation/config snapshots no longer mutate the current render's ambient settings.
 - Cleared the TypeScript 7.1 ESLint failures in middleware, URL validation, route validation, and locale-prefix validation without weakening the lint rules.
 - Tightened typed translation arguments and correlated `FormattedMessage` IDs with their exact argument requirements, rejecting missing, unknown, and cross-message variables.
 - Kept the `FormattedMessage` runtime lookup compatible with the stricter distributive public props under TypeScript 7.1 and exposed the component with a concrete React-compatible props signature.
