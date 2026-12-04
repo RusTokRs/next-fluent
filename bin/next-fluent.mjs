@@ -14,6 +14,7 @@ import {
   writeTypeDeclarations,
   DEFAULT_CATALOG_DIRS,
 } from '../dist/catalog-io.js';
+import { validateCatalogOutputs, writePseudoOutputsTransactionally } from '../dist/catalog-output.js';
 
 const USAGE = `Usage:
   next-fluent typegen [--input <path>] [--output <path>] [--watch]
@@ -152,256 +153,6 @@ const inputPath = resolveInputPath(options.input);
  * Resolve aliases even when the leaf does not exist yet. A dangling symlink
  * must fail rather than be mistaken for an ordinary missing output path.
  */
-function physicalPath(value) {
-  const absolute = path.resolve(value);
-  try {
-    return fs.realpathSync.native(absolute);
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
-    if (fs.lstatSync(absolute, { throwIfNoEntry: false })) throw error;
-    const parent = path.dirname(absolute);
-    if (parent === absolute) throw error;
-    return path.join(physicalPath(parent), path.basename(absolute));
-  }
-}
-
-function pathKey(value) {
-  // Retain the existing cross-platform conservative case-folding policy.
-  return path.normalize(value).toLowerCase();
-}
-
-function fileIdentity(value) {
-  const stat = fs.statSync(value, { bigint: true, throwIfNoEntry: false });
-  if (!stat) return null;
-  if (!stat.isFile()) throw new Error(`Expected a regular file: ${value}`);
-  return stat.ino === 0n ? null : `${stat.dev}:${stat.ino}`;
-}
-
-function isInside(root, target) {
-  const relative = path.relative(pathKey(root), pathKey(target));
-  return relative === '' ||
-    (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
-}
-
-/** Preflight every destination against every input, including hard links. */
-function validateOutputs(files, destinations, inputDirectory, label) {
-  const sourcePaths = new Set(files.map((file) => pathKey(physicalPath(file))));
-  const sourceIds = new Set(files.map(fileIdentity).filter((id) => id !== null));
-  const destinationPaths = new Set();
-  const destinationIds = new Set();
-  const physicalInput = inputDirectory ? physicalPath(inputDirectory) : null;
-
-  for (const dest of destinations) {
-    const actual = physicalPath(dest);
-    const key = pathKey(actual);
-    const identity = fileIdentity(dest);
-    if (sourcePaths.has(key) || (identity !== null && sourceIds.has(identity))) {
-      const guidance = label === 'pseudo'
-        ? inputDirectory
-          ? ' Choose a different output directory.'
-          : ' Choose a different output path.'
-        : '';
-      throw new Error(`--output would overwrite an input catalog: ${dest}.${guidance}`);
-    }
-    if (destinationPaths.has(key) || (identity !== null && destinationIds.has(identity))) {
-      throw new Error(`Multiple catalogs map to the same ${label} output: ${dest}`);
-    }
-    if (physicalInput &&
-        (isInside(inputDirectory, path.resolve(dest)) || isInside(physicalInput, actual))) {
-      throw new Error(`--output must be outside the input directory: ${inputDirectory}`);
-    }
-    destinationPaths.add(key);
-    if (identity !== null) destinationIds.add(identity);
-  }
-}
-
-/**
- * Check whether a path currently names a filesystem entry, including a broken
- * symlink. lstat avoids following an output link during rollback.
- */
-function pseudoPathExists(value) {
-  return Boolean(value && fs.lstatSync(value, { throwIfNoEntry: false }));
-}
-
-/** Remove transaction staging directories without masking the original error. */
-function cleanupPseudoTransaction(entries) {
-  for (const entry of entries) {
-    if (!entry.temporaryDirectory) continue;
-    try {
-      fs.rmSync(entry.temporaryDirectory, { recursive: true, force: true });
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
-      console.warn(
-        `[next-fluent] Could not clean up pseudo transaction files at ${entry.temporaryDirectory}: ${detail}`
-      );
-    }
-  }
-}
-
-/**
- * Stage every pseudo catalog before committing any of them. Existing outputs
- * are retained as same-filesystem backups until all replacements succeed.
- * If a later rename fails, earlier replacements are reversed in reverse order.
- *
- * This provides rollback for reported filesystem errors; it is not a crash-
- * atomic multi-file transaction. A process or machine crash during commit can
- * still leave a partially installed set and its recovery files.
- */
-function writePseudoOutputsTransactionally(files, inputDirectory, generated) {
-  const entries = [];
-
-  try {
-    for (const { dest, content } of generated) {
-      entries.push({
-        requestedDestination: dest,
-        destination: physicalPath(dest),
-        content,
-        temporaryDirectory: null,
-        stageFile: null,
-        backupFile: null,
-        hadPrevious: false,
-        previousIdentity: null,
-        installAttempted: false,
-        installed: false,
-      });
-    }
-
-    const destinations = entries.map((entry) => entry.destination);
-    // Validate physical paths before creating missing parents, so an aliased
-    // output cannot cause mkdir to create directories inside an input tree.
-    validateOutputs(files, destinations, inputDirectory, 'pseudo');
-
-    for (const entry of entries) {
-      fs.mkdirSync(path.dirname(entry.destination), { recursive: true });
-      if (physicalPath(entry.requestedDestination) !== entry.destination) {
-        throw new Error(
-          `Pseudo output path changed while preparing catalogs: ${entry.requestedDestination}`
-        );
-      }
-    }
-    validateOutputs(files, destinations, inputDirectory, 'pseudo');
-
-    // Stage all files first. A parse, permission, or disk error here leaves
-    // every existing output untouched.
-    for (const entry of entries) {
-      const previousStats = fs.lstatSync(entry.destination, { throwIfNoEntry: false });
-      entry.hadPrevious = Boolean(previousStats);
-      entry.previousIdentity = entry.hadPrevious ? fileIdentity(entry.destination) : null;
-      entry.temporaryDirectory = fs.mkdtempSync(
-        path.join(path.dirname(entry.destination), '.next-fluent-pseudo-')
-      );
-      entry.stageFile = path.join(entry.temporaryDirectory, 'catalog.tmp');
-      entry.backupFile = path.join(entry.temporaryDirectory, 'catalog.backup');
-
-      fs.writeFileSync(entry.stageFile, entry.content, { encoding: 'utf8', flag: 'wx' });
-      if (previousStats?.isFile()) {
-        fs.chmodSync(entry.stageFile, previousStats.mode & 0o777);
-      }
-    }
-
-    // Recheck the complete set after staging, then check each destination
-    // again immediately before moving its original entry out of the way.
-    validateOutputs(files, destinations, inputDirectory, 'pseudo');
-
-    for (const entry of entries) {
-      if (physicalPath(entry.requestedDestination) !== entry.destination) {
-        throw new Error(
-          `Pseudo output path changed before commit: ${entry.requestedDestination}`
-        );
-      }
-
-      const currentStats = fs.lstatSync(entry.destination, { throwIfNoEntry: false });
-      if (Boolean(currentStats) !== entry.hadPrevious) {
-        throw new Error(`Pseudo output changed before commit: ${entry.destination}`);
-      }
-      if (
-        entry.hadPrevious &&
-        entry.previousIdentity !== null &&
-        fileIdentity(entry.destination) !== entry.previousIdentity
-      ) {
-        throw new Error(`Pseudo output was replaced before commit: ${entry.destination}`);
-      }
-
-      if (entry.hadPrevious) {
-        try {
-          // A hard link keeps the exact original inode and metadata available
-          // while rename atomically replaces the destination entry.
-          fs.linkSync(entry.destination, entry.backupFile);
-        } catch (error) {
-          const unsupported = new Set([
-            'EACCES',
-            'EMLINK',
-            'ENOSYS',
-            'ENOTSUP',
-            'EOPNOTSUPP',
-            'EPERM',
-            'EXDEV',
-          ]);
-          if (!unsupported.has(error.code)) throw error;
-          fs.copyFileSync(entry.destination, entry.backupFile, fs.constants.COPYFILE_EXCL);
-          fs.chmodSync(entry.backupFile, currentStats.mode & 0o777);
-        }
-      }
-
-      entry.installAttempted = true;
-      fs.renameSync(entry.stageFile, entry.destination);
-      entry.installed = true;
-    }
-  } catch (error) {
-    const rollbackErrors = [];
-
-    for (let index = entries.length - 1; index >= 0; index -= 1) {
-      const entry = entries[index];
-      try {
-        const stageExists = pseudoPathExists(entry.stageFile);
-        const destinationExists = pseudoPathExists(entry.destination);
-        const backupExists = pseudoPathExists(entry.backupFile);
-        const installed =
-          entry.installed ||
-          (entry.installAttempted && !stageExists && destinationExists);
-
-        if (installed && destinationExists) {
-          fs.unlinkSync(entry.destination);
-        }
-
-        if (backupExists) {
-          if (pseudoPathExists(entry.destination)) {
-            if (installed) {
-              throw new Error(
-                `Cannot restore previous pseudo catalog because the destination is occupied: ${entry.destination}`
-              );
-            }
-            // The staged rename did not happen, so the original destination
-            // is still in place; the backup is redundant and will be cleaned.
-          } else {
-            fs.renameSync(entry.backupFile, entry.destination);
-          }
-        }
-      } catch (rollbackError) {
-        rollbackErrors.push(
-          rollbackError instanceof Error ? rollbackError.message : String(rollbackError)
-        );
-      }
-    }
-
-    if (rollbackErrors.length > 0) {
-      const recoveryDirectories = entries
-        .filter((entry) => entry.temporaryDirectory && pseudoPathExists(entry.temporaryDirectory))
-        .map((entry) => entry.temporaryDirectory);
-      const original = error instanceof Error ? error.message : String(error);
-      throw new Error(
-        `Pseudo-localization failed: ${original}. Rollback was incomplete: ${rollbackErrors.join('; ')}. Recovery data was retained in: ${recoveryDirectories.join(', ')}`,
-        { cause: error }
-      );
-    }
-
-    cleanupPseudoTransaction(entries);
-    throw error;
-  }
-
-  cleanupPseudoTransaction(entries);
-}
-
 // ---------------------------------------------------------------------------
 // typegen
 // ---------------------------------------------------------------------------
@@ -420,7 +171,7 @@ if (command === 'typegen') {
     if (/\.(?:ftl|json)$/i.test(output)) {
       throw new Error('--output must not be a catalog (.ftl or .json) for "typegen".');
     }
-    validateOutputs(files, [output], null, 'typegen');
+    validateCatalogOutputs(files, [output], null, 'typegen');
     return undefined;
   });
   const result = runGuarded(() => writeTypeDeclarations(inputPath, output));
@@ -574,7 +325,7 @@ if (command === 'pseudo') {
       }))
     : [{ source: files[0], dest: resolvedOutput }];
 
-  runGuarded(() => validateOutputs(
+  runGuarded(() => validateCatalogOutputs(
     files,
     destinations.map(({ dest }) => dest),
     isDirectoryInput ? inputPath : null,

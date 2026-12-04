@@ -15,7 +15,7 @@ Triage of the CI run for V54 and follow-up checks around formatter fallbacks, CL
 - Update watcher regressions to cover the supported single-file mode and the current unavailable-target message. Ensure every watcher is stopped in `finally`, and use unref'd polling in tests so an assertion failure cannot keep the process alive.
 - Align the locale-prefix regression with the plain-object contract and align pseudo/route assertions with the current diagnostics.
 - Add an actionable pseudo CLI hint that distinguishes a different output directory from a different output file path.
-- Restore a safe string fallback for non-iterable formatter-list inputs; nullish values remain empty, and both iterator-property access and fallback string conversion are guarded.
+- Restore a safe primitive-string fallback for non-iterable formatter-list inputs; nullish and object-valued inputs remain empty, and iterator-property access is guarded.
 - Keep the existing route diagnostic's stable "Route parameters differ for …" prefix while retaining the names/kinds explanation.
 
 ## Verification

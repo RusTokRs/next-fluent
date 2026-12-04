@@ -308,11 +308,16 @@ export function createFormatter(optionsOrLocale: string | FormatterOptions): For
 
     list(value: Iterable<string>, lfOptionsOrName?: Intl.ListFormatOptions | string): string {
       const fallback = (): string => {
-        try {
-          return value == null ? '' : String(value);
-        } catch {
-          return '';
+        if (
+          typeof value === 'string' ||
+          typeof value === 'number' ||
+          typeof value === 'bigint' ||
+          typeof value === 'boolean' ||
+          typeof value === 'symbol'
+        ) {
+          return String(value);
         }
+        return '';
       };
 
       if (value == null) return '';

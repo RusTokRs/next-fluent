@@ -3,6 +3,7 @@ import path from 'node:path';
 import { jsonToFluent, stripCatalogBom } from './catalog';
 import { generateTypeDeclarations } from './typegen';
 import { canonicalizeLocale } from './utils';
+import { validateTypegenCatalogOutput, writeTypegenCatalogOutput } from './catalog-output';
 
 /**
  * Node-side catalog I/O shared by the CLI and the Next.js plugin.
@@ -277,73 +278,6 @@ function pathKey(value: string): string {
   return path.normalize(value).toLowerCase();
 }
 
-/** Identity of an existing regular file, including hard links. */
-function fileIdentity(value: string): string | null {
-  const stats = fs.statSync(value, { bigint: true, throwIfNoEntry: false });
-  if (!stats) return null;
-  if (!stats.isFile()) {
-    throw new Error('[next-fluent] Type generation output must be a regular file: ' + value);
-  }
-  return stats.ino === 0n ? null : `${stats.dev}:${stats.ino}`;
-}
-
-/**
- * Protect the public writer and every watcher regeneration, not only the CLI.
- * A lexical path comparison misses symlinks and hard links; resolve physical
- * paths and compare both physical paths and file identities before each write.
- */
-function validateTypegenOutput(inputFiles: string[], output: string): void {
-  if (/\.(?:ftl|json)$/i.test(output)) {
-    throw new Error(
-      '[next-fluent] Type generation output must not be a catalog (.ftl or .json): ' + output
-    );
-  }
-
-  const sourcePaths = new Set(inputFiles.map((file) => pathKey(physicalPath(file))));
-  const sourceIds = new Set<string>();
-  for (const file of inputFiles) {
-    const identity = fileIdentity(file);
-    if (identity !== null) sourceIds.add(identity);
-  }
-
-  const destinationPath = physicalPath(output);
-  const destinationKey = pathKey(destinationPath);
-  const destinationId = fileIdentity(output);
-  if (
-    sourcePaths.has(destinationKey) ||
-    (destinationId !== null && sourceIds.has(destinationId))
-  ) {
-    throw new Error(
-      '[next-fluent] Type generation output would overwrite an input catalog: ' + output
-    );
-  }
-}
-
-/**
- * Replace the generated declaration file atomically. Writing directly to an
- * existing hard link can truncate a catalog if the path is swapped after the
- * last validation. A same-directory temporary file plus rename replaces the
- * directory entry instead of following a late symlink/hard-link substitution.
- */
-function writeTypegenAtomically(inputFiles: string[], output: string, content: string): void {
-  const destination = physicalPath(output);
-  validateTypegenOutput(inputFiles, destination);
-  const directory = path.dirname(destination);
-  const temporaryDirectory = fs.mkdtempSync(path.join(directory, '.next-fluent-typegen-'));
-  const temporaryFile = path.join(temporaryDirectory, 'declarations.tmp');
-
-  try {
-    fs.writeFileSync(temporaryFile, content, { encoding: 'utf8', flag: 'wx' });
-    if (fs.existsSync(destination)) {
-      const previousStats = fs.statSync(destination);
-      fs.chmodSync(temporaryFile, previousStats.mode & 0o777);
-    }
-    fs.renameSync(temporaryFile, destination);
-  } finally {
-    fs.rmSync(temporaryDirectory, { recursive: true, force: true });
-  }
-}
-
 export interface TypegenResult {
   files: string[];
   changed: boolean;
@@ -374,7 +308,7 @@ export function writeTypeDeclarations(input: string, output: string): TypegenRes
   assertCatalogInput(input);
   // This guard is deliberately inside the shared writer: CLI, direct API calls,
   // Next config startup and every watcher regeneration must share the same rule.
-  validateTypegenOutput(files, output);
+  validateTypegenCatalogOutput(files, output);
   const content = generateTypeDeclarations(files.map(readCatalog));
 
   const previous = fs.existsSync(output) ? fs.readFileSync(output, 'utf8') : null;
@@ -383,7 +317,7 @@ export function writeTypeDeclarations(input: string, output: string): TypegenRes
   fs.mkdirSync(path.dirname(output), { recursive: true });
   // Recheck at the write boundary too: declaration generation and directory
   // creation can take time, during which an output alias may have appeared.
-  writeTypegenAtomically(files, output, content);
+  writeTypegenCatalogOutput(files, output, content);
   return { files, changed: true, output };
 }
 

@@ -1,6 +1,6 @@
 # Индекс аудитов
 
-Пятьдесят пять проходов независимого инженерного аудита. Документы лежат в корне
+Пятьдесят шесть проходов независимого инженерного аудита. Документы лежат в корне
 репозитория; этот файл — только навигация и статус, чтобы не перечитывать
 историю целиком.
 
@@ -32,7 +32,8 @@
 | V24-01–V24-03 | [`ENGINEERING_AUDIT_V24.md`](../ENGINEERING_AUDIT_V24.md) | 12.10.2026 | 1 пункт (1 P2): вотчер каталогов молча не смотрел ничего при `unref`; два модуля с неполным покрытием функций | **закрыт** — проверка каталога перенесена выше ветки `unref`, 12 тестов; 1 падает на коде до правки. `cache.js` → 100/100/100, `plugin.js` 60.00 → 100.00 функций |
 | V25-01–V25-14 | [`ENGINEERING_AUDIT_V25.md`](../ENGINEERING_AUDIT_V25.md) | 12.10.2026 | 0 дефектов: 24 непокрытых ветки в `factory.js` (72.22 %) и `navigation.js` (72.92 %) при 100 % строк; цели взяты из сырых данных V8, а не по исходникам | **закрыт** — 14 тестов, код библиотеки не менялся. Ветки: `factory.js` 72.22 → 96.55, `navigation.js` 72.92 → 95.16; функции `factory.js` 88.89 → 100; `dist/` в целом 94.13 → 94.84 веток |
 
-| V55-01–V55-03 | [`ENGINEERING_AUDIT_V55.md`](../ENGINEERING_AUDIT_V55.md) | 04.12.2026 | CI timeout из-за устаревших watcher-тестов; расхождения тестов и CLI/route diagnostics; fallback `formatter.list()` для primitive | исправлены тестовые ожидания и утечки polling timers; восстановлен fallback и понятная CLI-подсказка; CI ожидается |
+| V56-01 | [`ENGINEERING_AUDIT_V56.md`](../ENGINEERING_AUDIT_V56.md) | 04.12.2026 | Дублирование path validation и atomic output writer между typegen и pseudo | общий внутренний `catalog-output.ts`; публичные экспорты не расширены; CI ожидает build artifacts и матрицу |
+| V55-01–V55-03 | [`ENGINEERING_AUDIT_V55.md`](../ENGINEERING_AUDIT_V55.md) | 04.12.2026 | CI timeout из-за устаревших watcher-тестов; расхождения тестов и CLI/route diagnostics; fallback `formatter.list()` для primitive | исправлены тестовые ожидания и утечки polling timers; fallback ограничен безопасными primitive; CLI-подсказка добавлена; полная CI-матрица ожидается |
 | V54-01 | [`ENGINEERING_AUDIT_V54.md`](../ENGINEERING_AUDIT_V54.md) | 04.12.2026 | Ошибка записи позднего pseudo output оставляла часть каталога обновлённой, часть старой | staged batch commit с backup/rollback, recovery data при ошибке rollback; failure-injection regression добавлена; initial CI gates пройдены, тестовая матрица блокировалась устаревшими тестами V55 |
 | V53-01 | [`ENGINEERING_AUDIT_V53.md`](../ENGINEERING_AUDIT_V53.md) | 04.12.2026 | TOCTOU в CLI `pseudo`: подмена output после preflight могла усечь исходный каталог через symlink/hard link | исправлено атомарной заменой; 33 артефакта `dist/` синхронизированы; CI initial gates пройдены, тестовая матрица ожидается |
 | V52-01 | [`ENGINEERING_AUDIT_V52.md`](../ENGINEERING_AUDIT_V52.md) | 04.12.2026 | TOCTOU между проверкой typegen output и `writeFileSync` мог повредить hard-linked catalog | добавлена атомарная замена через temp file + rename; `dist/` синхронизирован; CI initial gates пройдены, тестовая матрица ожидается |
