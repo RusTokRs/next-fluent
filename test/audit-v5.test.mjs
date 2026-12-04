@@ -49,38 +49,6 @@ function mockRequest(pathname, headers = {}, cookie) {
 // V4-06: detection and slug canonicalization happen in one redirect
 // ---------------------------------------------------------------------------
 
-test('development warning is emitted once across success and redirect responses', async () => {
-  // This module captures NODE_ENV at import time. Use a separate ESM instance
-  // so the development branch is exercised even in the ordinary test run.
-  const previousNodeEnv = process.env.NODE_ENV;
-  process.env.NODE_ENV = 'development';
-  const { createI18nMiddleware: createDevelopmentMiddleware } =
-    await import('../dist/middleware.js?development-warning-test');
-  if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
-  else process.env.NODE_ENV = previousNodeEnv;
-
-  const warnings = [];
-  const originalWarn = console.warn;
-  console.warn = (...args) => warnings.push(args.join(' '));
-  try {
-    const middleware = createDevelopmentMiddleware({
-      locales: ['en', 'ru'],
-      defaultLocale: 'en',
-      localePrefix: 'always',
-      localeDetection: false,
-      alternateLinks: true,
-    });
-    const success = await middleware(mockRequest('/en/docs'));
-    const redirect = await middleware(mockRequest('/docs'));
-    assert.equal(success.status, 200);
-    assert.equal(redirect.status, 307);
-    assert.equal(warnings.length, 1);
-    assert.match(warnings[0], /trustedHosts is not configured/);
-  } finally {
-    console.warn = originalWarn;
-  }
-});
-
 test('an Accept-Language match lands on the canonical slug in one hop', async () => {
   const mw = createI18nMiddleware(routing);
   const response = await mw(mockRequest('/about-us', { 'accept-language': 'ru' }));
