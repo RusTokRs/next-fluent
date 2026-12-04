@@ -55,7 +55,7 @@ t('title');`;
 
 test('createTranslator follows runtime namespace argument precedence', () => {
   const report = analyzeUsage(
-    { en: 'checkout-title = Checkout\nnav-title = Navigation\\n' },
+    { en: 'checkout-title = Checkout\nnav-title = Navigation\n' },
     [{
       path: 'app/page.tsx',
       content: [
@@ -74,6 +74,7 @@ test('createTranslator follows runtime namespace argument precedence', () => {
   assert.equal(report.dynamicSites, 1);
   assert.deepEqual(report.issues.filter((issue) => issue.kind === 'missing'), []);
 });
+
 test('comments around a top-level namespace property do not hide the literal', () => {
   const source = [
     'const t = await getTranslations({',
@@ -81,7 +82,7 @@ test('comments around a top-level namespace property do not hide the literal', (
     "  namespace /* comment after key */: /* comment before value */ 'checkout',",
     '});',
     "t('title');",
-  ].join('\\n');
+  ].join('\n');
   const report = analyzeUsage(
     catalogs,
     [{ path: 'app/page.tsx', content: source }],
