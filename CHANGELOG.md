@@ -35,7 +35,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Typed dynamic navigation routes now require a URL object with their path parameters; raw template strings can no longer turn `[id]` into a literal encoded segment.
 - Cleared the TypeScript 7.1 ESLint failures in middleware, URL validation, route validation, and locale-prefix validation without weakening the lint rules.
 - Tightened typed translation arguments and correlated `FormattedMessage` IDs with their exact argument requirements, rejecting missing, unknown, and cross-message variables.
-- Kept the `FormattedMessage` runtime lookup compatible with the stricter distributive public props under TypeScript 7.1.
+- Kept the `FormattedMessage` runtime lookup compatible with the stricter distributive public props under TypeScript 7.1 and exposed the component with a concrete React-compatible props signature.
 
 - The Next.js typegen watcher now supports both catalog directories and single
   .ftl/.json files. In development it remains active when the configured input

@@ -5,7 +5,6 @@ import NextLink from 'next/link.js';
 import { domainLocalePrefix, findLocaleDomain } from './domain-routing';
 import type { FluentBundle, FluentFunction } from '@fluent/bundle';
 import type {
-  DefaultKey,
   FluentMessages,
   FormattedMessageProps,
   Formatter,
@@ -386,21 +385,18 @@ export function useTranslations(namespace?: string): Translations {
   );
 }
 
-export function FormattedMessage<
-  Key extends DefaultKey = DefaultKey,
-  ArgsMap extends object = FluentMessages
->({
+export function FormattedMessage({
   id,
   args,
   values,
   fallback,
   className,
   as: Component,
-}: FormattedMessageProps<Key, ArgsMap>): React.ReactNode {
-  // The public props type already validates the key/argument pair. The runtime
-  // lookup only needs a string key; keeping it broad avoids leaking the
-  // unresolved distributive conditional type into this implementation under TS 7.
-  const t = useTranslations() as Translations<string, ArgsMap>;
+}: FormattedMessageProps): React.ReactNode {
+  // The public props union validates the key/argument pair. The implementation
+  // is a concrete React component (rather than a generic component signature),
+  // while its runtime lookup only needs a string key.
+  const t = useTranslations() as Translations<string, FluentMessages>;
 
   if (!t.has(id)) {
     if (fallback !== undefined) return fallback;

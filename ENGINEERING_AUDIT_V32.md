@@ -12,10 +12,15 @@ After V31-05, the component's public `FormattedMessageProps<Key, ArgsMap>` corre
 
 Evidence: GitHub Actions run `47286952217` failed the build step in all eight Node/Next/OS matrix jobs at `src/client.ts:402` and `src/client.ts:411`. The failure was reproduced in both Node 22 and Node 24 jobs and both Next 15 and Next 16 profiles.
 
-Fix: keep the public generic props unchanged and strictly correlated, but widen the private runtime lookup surface to `Translations<string, ArgsMap>`. The component boundary has already checked the supplied key and argument pair; the implementation's `has()` and `rich()` calls only need a string key. This is an implementation-only widening and does not relax the exported component contract. Added a consumer type assertion proving that arguments belonging to `app-hello` cannot be supplied with `app-title`.
+The first follow-up widened only the private runtime lookup to `Translations<string, ArgsMap>`, which cleared the build and main typecheck. CI run `47291629724` then exposed a second issue at the generated consumer gate: the generic component function itself was not assignable to React's `FunctionComponent<P>` for the distributive union props. Valid `createElement(FormattedMessage, ...)` calls failed with TS2769.
+
+Final fix: expose `FormattedMessage` as a concrete component whose parameter is the default `FormattedMessageProps` union (backed by the consumer's global `FluentMessages` augmentation). Keep the generic `FormattedMessageProps<Key, ArgsMap>` type exported for explicit type-level use. The implementation's private translator remains string-keyed because the public props union has already validated the key/argument pair. This keeps the strict key-to-arguments correlation while making the component assignable to React's component type.
+
+The consumer regression assertions cover missing required arguments, unknown arguments, unknown keys, and arguments paired with the wrong message key.
 
 ## Verification status
 
-- The failing CI run is `47286952217`; its eight matrix jobs all stopped at build with the two TS2345 diagnostics above.
+- CI run `47286952217`: all eight matrix jobs stopped at build with the two TS2345 diagnostics described above.
+- CI run `47291629724`: build, dist freshness, ESLint, and main typecheck passed in the completed jobs; the generated consumer type gate failed with TS2769 for valid `createElement(FormattedMessage, ...)` calls. Two matrix jobs were still running when the failure was inspected.
 - No local tests, typecheck, or lint commands were run; the repository owner runs local tests.
-- A new CI run is triggered by the fix commit. Its result must be checked before this pass is marked closed.
+- A new CI run is triggered by the concrete-component signature fix. Its result must be checked before this pass is marked closed.
