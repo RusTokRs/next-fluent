@@ -220,7 +220,7 @@ export function createI18nMiddleware(input: I18nMiddlewareOptions) {
   const configuredDefaultLocale = matchConfiguredLocale(rawDefaultLocale, allLocales) ?? rawDefaultLocale;
 
   return async function middleware(request: NextMiddlewareRequestLike) {
-    const { NextResponse } = await import('next/server');
+    const { NextResponse } = await import('next/server.js').catch(() => import('next/server'));
 
     const { pathname: rawPathname, search } = request.nextUrl;
     const requestOrigin = new URL(request.url);
