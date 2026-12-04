@@ -212,6 +212,9 @@ test('V25-13: getLocale falls back to the configured default outside a request',
 });
 
 test('V25-14: a runtime without loadMessages falls back to the global request config', async () => {
+  // This file may share a process with other test files in coverage mode.
+  // Start from the no-global-config state that this test is specifying.
+  server.setRequestConfig(undefined);
   const bare = createI18n({ locales: ['en', 'ru'], defaultLocale: 'en', localePrefix: 'always' });
 
   // With neither a loader nor a global config there is nothing to serve, so the

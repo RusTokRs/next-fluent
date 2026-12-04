@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 const previousNodeEnv = process.env.NODE_ENV;
 process.env.NODE_ENV = 'production';
-const { createI18nMiddleware } = await import('../dist/middleware.js');
+const { createI18nMiddleware } = await import('../dist/middleware.js?coverage-production');
 if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
 else process.env.NODE_ENV = previousNodeEnv;
 
