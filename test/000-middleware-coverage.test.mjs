@@ -1,0 +1,274 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+// Load the middleware before the rest of the suite so this worker records the
+// full request pipeline, not only the small subset exercised by early imports.
+const previousNodeEnv = process.env.NODE_ENV;
+process.env.NODE_ENV = 'development';
+const { createI18nMiddleware } = await import('../dist/middleware.js');
+if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+else process.env.NODE_ENV = previousNodeEnv;
+
+const BASE = {
+  locales: ['en', 'ru'],
+  defaultLocale: 'en',
+  localePrefix: 'always',
+  localeDetection: false,
+  alternateLinks: false,
+};
+
+function makeRequest(pathname, options = {}) {
+  const origin = options.origin ?? 'https://example.test';
+  const url = new URL(pathname, origin);
+  const requestHeaders = new Headers();
+  const host = Object.hasOwn(options, 'host') ? options.host : url.host;
+  if (host !== null) requestHeaders.set('host', host);
+  for (const [name, value] of Object.entries(options.headers ?? {})) {
+    requestHeaders.set(name, value);
+  }
+
+  const nextUrl = { pathname: url.pathname, search: url.search };
+  if (options.basePath !== undefined) nextUrl.basePath = options.basePath;
+
+  const headers = { get: (name) => requestHeaders.get(name) };
+  if (options.headerMode === 'entries') headers.entries = () => requestHeaders.entries();
+  else if (options.headerMode !== 'none') {
+    headers.forEach = (callback) =>
+      requestHeaders.forEach((value, name) => callback(value, name));
+  }
+
+  const cookies = new Map(Object.entries(options.cookies ?? {}));
+  return {
+    url: url.href,
+    nextUrl,
+    headers,
+    cookies: {
+      get(name) {
+        const value = cookies.get(name);
+        return value === undefined ? undefined : { value };
+      },
+    },
+  };
+}
+
+test('middleware validates cookie options and preserves explicit cookie settings', async () => {
+  assert.throws(
+    () => createI18nMiddleware({ ...BASE, localeCookie: [] }),
+    /plain cookie-options object/
+  );
+  assert.throws(
+    () => createI18nMiddleware({ ...BASE, localeCookie: new Date() }),
+    /plain cookie-options object/
+  );
+  assert.throws(
+    () => createI18nMiddleware({ ...BASE, localeCookie: { name: 'bad name' } }),
+    /valid HTTP cookie name/
+  );
+  assert.throws(
+    () => createI18nMiddleware({
+      ...BASE,
+      localeCookie: Object.create({ name: 'LANG' }),
+    }),
+    /plain cookie-options object/
+  );
+
+  const options = Object.assign(Object.create(null), {
+    name: 'LANG',
+    path: '/app',
+    secure: false,
+  });
+  const middleware = createI18nMiddleware({ ...BASE, localeCookie: options });
+  const response = await middleware(makeRequest('/en/docs'));
+  const cookie = response.headers.get('set-cookie') ?? '';
+  assert.match(cookie, /LANG=en/);
+  assert.match(cookie, /Path=\/app/);
+  assert.doesNotMatch(cookie, /; Secure(?:;|$)/i);
+});
+
+test('middleware enforces trusted hosts and parses default ports and malformed authorities', async () => {
+  const middleware = createI18nMiddleware({
+    ...BASE,
+    trustedHosts: ['example.test'],
+  });
+
+  const foreign = await middleware(makeRequest('/en/docs', {
+    origin: 'https://example.test',
+    host: 'evil.test',
+  }));
+  assert.equal(foreign.status, 421);
+
+  const missingDirectHost = await middleware(makeRequest('/en/docs', {
+    origin: 'https://example.test',
+    host: null,
+  }));
+  assert.equal(missingDirectHost.status, 200);
+
+  const defaultPort = await middleware(makeRequest('/docs', {
+    origin: 'https://backend.internal:3000',
+    host: 'example.test:443',
+  }));
+  assert.equal(defaultPort.headers.get('location'), 'https://example.test/en/docs');
+
+  const malformed = await middleware(makeRequest('/docs', {
+    origin: 'https://backend.internal:3000',
+    host: '[',
+  }));
+  assert.equal(malformed.status, 421);
+});
+
+test('forwarded hosts are trusted only through the configured domain or a loopback proxy', async () => {
+  const domains = createI18nMiddleware({
+    ...BASE,
+    trustedHosts: ['backend.internal'],
+    domains: [{
+      domain: 'public.example.test',
+      defaultLocale: 'en',
+      locales: ['en', 'ru'],
+    }],
+  });
+  const forwarded = await domains(makeRequest('/ru/docs', {
+    origin: 'https://backend.internal',
+    host: 'backend.internal',
+    headers: { 'x-forwarded-host': 'public.example.test' },
+  }));
+  assert.equal(forwarded.status, 200);
+
+  const spoofed = await domains(makeRequest('/ru/docs', {
+    origin: 'https://evil.test',
+    host: 'evil.test',
+    headers: { 'x-forwarded-host': 'public.example.test' },
+  }));
+  assert.equal(spoofed.status, 421);
+
+  const loopback = createI18nMiddleware(BASE);
+  const localProxy = await loopback(makeRequest('/docs', {
+    origin: 'http://127.0.0.1:3000',
+    host: '127.0.0.1:3000',
+    headers: { 'x-forwarded-host': 'localhost:3000' },
+  }));
+  assert.equal(localProxy.headers.get('location'), 'http://localhost:3000/en/docs');
+
+  const publicSpoof = await loopback(makeRequest('/docs', {
+    origin: 'https://backend.internal:3000',
+    host: 'example.test',
+    headers: { 'x-forwarded-host': 'localhost:3000' },
+  }));
+  assert.equal(publicSpoof.headers.get('location'), 'https://example.test/en/docs');
+});
+
+test('domain routing redirects a locale prefix to the domain that serves it', async () => {
+  const middleware = createI18nMiddleware({
+    ...BASE,
+    domains: [
+      { domain: 'en.example.test', defaultLocale: 'en', locales: ['en'] },
+      { domain: 'ru.example.test', defaultLocale: 'ru', locales: ['ru'] },
+    ],
+  });
+  const response = await middleware(makeRequest('/ru/docs', {
+    origin: 'https://internal.test',
+    host: 'en.example.test',
+  }));
+  assert.equal(response.headers.get('location'), 'https://ru.example.test/ru/docs');
+});
+
+test('all locale-prefix strategies preserve their redirect and rewrite contracts', async () => {
+  const never = createI18nMiddleware({
+    ...BASE,
+    localePrefix: 'never',
+    localeDetection: true,
+  });
+  const neverResponse = await never(makeRequest('/docs', {
+    headers: { 'accept-language': 'ru' },
+  }));
+  assert.equal(neverResponse.status, 200);
+  assert.equal(neverResponse.request.headers.get('x-next-locale'), 'ru');
+  assert.match(neverResponse.headers.get('vary') ?? '', /Accept-Language, Cookie/);
+
+  const asNeeded = createI18nMiddleware({
+    ...BASE,
+    localePrefix: 'as-needed',
+  });
+  const defaultPrefix = await asNeeded(makeRequest('/en/docs'));
+  assert.equal(defaultPrefix.headers.get('location'), 'https://example.test/docs');
+  const nonDefaultPrefix = await asNeeded(makeRequest('/ru/docs'));
+  assert.equal(nonDefaultPrefix.status, 200);
+  assert.equal(nonDefaultPrefix.headers.get('x-next-locale'), 'ru');
+
+  const detected = createI18nMiddleware({
+    ...BASE,
+    localePrefix: 'as-needed',
+    localeDetection: true,
+  });
+  const preferred = await detected(makeRequest('/docs', {
+    headers: { 'accept-language': 'ru' },
+  }));
+  assert.equal(preferred.headers.get('location'), 'https://example.test/ru/docs');
+
+  const always = createI18nMiddleware(BASE);
+  const missingPrefix = await always(makeRequest('/docs'));
+  assert.equal(missingPrefix.headers.get('location'), 'https://example.test/en/docs');
+  const existingPrefix = await always(makeRequest('/en/docs'));
+  assert.equal(existingPrefix.status, 200);
+});
+
+test('cookie writes distinguish document responses, router fetches and locale switches', async () => {
+  const middleware = createI18nMiddleware({
+    ...BASE,
+    localePrefix: 'as-needed',
+    localeDetection: true,
+  });
+
+  const document = await middleware(makeRequest('/ru/docs', {
+    headers: { 'sec-fetch-dest': 'document' },
+  }));
+  assert.match(document.headers.get('set-cookie') ?? '', /NEXT_LOCALE=ru/);
+
+  const router = await middleware(makeRequest('/ru/docs', {
+    headers: { 'sec-fetch-dest': 'empty' },
+  }));
+  assert.equal(router.headers.get('set-cookie'), null);
+
+  const switched = await middleware(makeRequest('/en/docs', {
+    cookies: { NEXT_LOCALE: 'ru' },
+    headers: { 'sec-fetch-dest': 'empty' },
+  }));
+  assert.equal(switched.headers.get('location'), 'https://example.test/docs');
+  assert.match(switched.headers.get('set-cookie') ?? '', /NEXT_LOCALE=en/);
+});
+
+test('middleware supports basePath in both NextRequest representations', async () => {
+  const middleware = createI18nMiddleware({
+    ...BASE,
+    basePath: '/app',
+  });
+
+  const inline = await middleware(makeRequest('/app/docs'));
+  assert.equal(inline.headers.get('location'), 'https://example.test/app/en/docs');
+
+  const separated = await middleware(makeRequest('/docs', { basePath: '/app' }));
+  assert.equal(separated.headers.get('location'), 'https://example.test/app/en/docs');
+});
+
+test('middleware supports entries-only headers and builds alternate links on trusted origins', async () => {
+  const middleware = createI18nMiddleware({
+    ...BASE,
+    trustedHosts: ['example.test'],
+    alternateLinks: true,
+  });
+  const entriesOnly = await middleware(makeRequest('/en/docs', {
+    headerMode: 'entries',
+    headers: {
+      'x-next-fluent-rewrite': '/en/docs',
+      'x-next-fluent-rewrite-token': 'client-forged',
+    },
+  }));
+  assert.equal(entriesOnly.status, 200);
+  assert.equal(entriesOnly.request.headers.get('x-next-fluent-rewrite'), null);
+  assert.equal(entriesOnly.request.headers.get('x-next-fluent-rewrite-token'), null);
+  assert.ok(entriesOnly.headers.get('link'));
+
+  const noHeaderIterator = await middleware(makeRequest('/en/docs', {
+    headerMode: 'none',
+  }));
+  assert.equal(noHeaderIterator.request.headers.get('x-next-locale'), 'en');
+});
