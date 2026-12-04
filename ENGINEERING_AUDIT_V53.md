@@ -11,7 +11,7 @@ Focused follow-up to the CLI output preflight in V44 and the atomic typegen writ
 ## Changes
 
 - Resolve each destination to its physical path and revalidate the complete output set against every input catalog and against other destinations immediately before staging that file.
-- Write to a unique temporary file in the destination directory and atomically rename it over the resolved destination. A late symlink/hard-link substitution is replaced as a directory entry instead of being followed.
+- Write to a unique temporary file in a private subdirectory under the destination directory (on the same filesystem) and atomically rename it over the resolved destination. A late symlink/hard-link substitution is replaced as a directory entry instead of being followed.
 - Preserve the existing regular file's permission bits when replacing a generated output.
 - Add a child-process regression that injects a hard link to the source catalog at the exact `renameSync()` boundary and verifies the source remains unchanged.
 

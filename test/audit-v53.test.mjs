@@ -28,12 +28,13 @@ test('pseudo atomically replaces an output swapped to a hard link to an input ca
     mkdirSync(input);
     writeFileSync(source, original);
     writeFileSync(preload, `import fs from 'node:fs';
+import path from 'node:path';
 const source = ${JSON.stringify(source)};
 const destination = ${JSON.stringify(destination)};
 const marker = ${JSON.stringify(marker)};
 const originalRename = fs.renameSync;
 fs.renameSync = (from, to) => {
-  if (to === destination) {
+  if (path.basename(to) === path.basename(destination)) {
     fs.linkSync(source, destination);
     fs.writeFileSync(marker, 'injected');
   }
