@@ -10,7 +10,7 @@ import {
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
 const cli = fileURLToPath(new URL('../bin/next-fluent.mjs', import.meta.url));
@@ -33,8 +33,13 @@ const source = ${JSON.stringify(source)};
 const destination = ${JSON.stringify(destination)};
 const marker = ${JSON.stringify(marker)};
 const originalRename = fs.renameSync;
+const samePath = (left, right) => {
+  const a = path.resolve(left);
+  const b = path.resolve(right);
+  return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
+};
 fs.renameSync = (from, to) => {
-  if (path.basename(to) === path.basename(destination)) {
+  if (samePath(to, destination)) {
     fs.linkSync(source, destination);
     fs.writeFileSync(marker, 'injected');
   }
@@ -44,7 +49,7 @@ fs.renameSync = (from, to) => {
 
     const result = spawnSync(
       process.execPath,
-      ['--import', preload, cli, 'pseudo', '--input', input, '--output', output],
+      ['--import', pathToFileURL(preload).href, cli, 'pseudo', '--input', input, '--output', output],
       { cwd: root, encoding: 'utf8' }
     );
 

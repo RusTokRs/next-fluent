@@ -41,9 +41,14 @@ import path from 'node:path';
 const target = ${JSON.stringify(secondOutput)};
 const marker = ${JSON.stringify(marker)};
 const originalRename = fs.renameSync;
+const samePath = (left, right) => {
+  const a = path.resolve(left);
+  const b = path.resolve(right);
+  return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
+};
 let injected = false;
 fs.renameSync = (from, to) => {
-  if (!injected && to === target && path.basename(from) === 'catalog.tmp') {
+  if (!injected && samePath(to, target) && path.basename(from) === 'catalog.tmp') {
     injected = true;
     originalRename(from, to);
     fs.writeFileSync(marker, 'injected');
@@ -109,10 +114,15 @@ const target = ${JSON.stringify(secondOutput)};
 const commitMarker = ${JSON.stringify(commitMarker)};
 const rollbackMarker = ${JSON.stringify(rollbackMarker)};
 const originalRename = fs.renameSync;
+const samePath = (left, right) => {
+  const a = path.resolve(left);
+  const b = path.resolve(right);
+  return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
+};
 let commitInjected = false;
 let rollbackInjected = false;
 fs.renameSync = (from, to) => {
-  if (!commitInjected && to === target && path.basename(from) === 'catalog.tmp') {
+  if (!commitInjected && samePath(to, target) && path.basename(from) === 'catalog.tmp') {
     commitInjected = true;
     originalRename(from, to);
     fs.writeFileSync(commitMarker, 'injected');
@@ -120,7 +130,7 @@ fs.renameSync = (from, to) => {
     error.code = 'EIO';
     throw error;
   }
-  if (!rollbackInjected && to === target && path.basename(from) === 'catalog.backup') {
+  if (!rollbackInjected && samePath(to, target) && path.basename(from) === 'catalog.backup') {
     rollbackInjected = true;
     fs.writeFileSync(rollbackMarker, 'injected');
     const error = new Error('injected rollback failure');

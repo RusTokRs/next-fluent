@@ -18,9 +18,14 @@ test('typegen atomically replaces a destination swapped to a catalog hard link',
   let injected = false;
   let catalogAfter = '';
   let outputAfter = '';
+  const samePath = (left, right) => {
+    const a = path.resolve(left);
+    const b = path.resolve(right);
+    return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
+  };
 
   fs.renameSync = (from, to) => {
-    if (to === output) {
+    if (samePath(to, output)) {
       fs.linkSync(catalog, output);
       injected = true;
     }
