@@ -133,21 +133,6 @@ function collectSourceFiles(dir) {
   walk(dir);
   return found;
 }
-function physicalPath(value) {
-  const absolute = path.resolve(value);
-  try {
-    return fs.realpathSync.native(absolute);
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-    if (fs.lstatSync(absolute, { throwIfNoEntry: false })) throw error;
-    const parent = path.dirname(absolute);
-    if (parent === absolute) throw error;
-    return path.join(physicalPath(parent), path.basename(absolute));
-  }
-}
-function pathKey(value) {
-  return path.normalize(value).toLowerCase();
-}
 function assertCatalogInput(input) {
   try {
     const stats = fs.statSync(input);

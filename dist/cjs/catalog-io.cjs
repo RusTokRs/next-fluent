@@ -175,21 +175,6 @@ function collectSourceFiles(dir) {
   walk(dir);
   return found;
 }
-function physicalPath(value) {
-  const absolute = import_node_path.default.resolve(value);
-  try {
-    return import_node_fs.default.realpathSync.native(absolute);
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-    if (import_node_fs.default.lstatSync(absolute, { throwIfNoEntry: false })) throw error;
-    const parent = import_node_path.default.dirname(absolute);
-    if (parent === absolute) throw error;
-    return import_node_path.default.join(physicalPath(parent), import_node_path.default.basename(absolute));
-  }
-}
-function pathKey(value) {
-  return import_node_path.default.normalize(value).toLowerCase();
-}
 function assertCatalogInput(input) {
   try {
     const stats = import_node_fs.default.statSync(input);

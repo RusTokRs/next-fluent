@@ -235,7 +235,7 @@ function resolveLocalizedPathname(options, config) {
   const prefix = wantsPrefix ? prefixForLocale(resolvedLocale, prefixConfig) : "";
   const finalPath = prefix ? mappedPathname === "/" ? prefix : `${prefix}${mappedPathname.startsWith("/") ? mappedPathname : `/${mappedPathname}`}` : mappedPathname;
   const withBasePath = `${basePath}${finalPath === "/" && basePath ? "" : finalPath}${search}${hash}`;
-  if (targetDomain && targetDomain.domain.toLowerCase() !== options.domain?.toLowerCase()) {
+  if (targetDomain && targetDomain !== sourceDomain) {
     return `https://${targetDomain.domain}${withBasePath}`;
   }
   return withBasePath;

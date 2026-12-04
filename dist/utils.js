@@ -351,21 +351,24 @@ function getLocaleDirection(locale) {
     return "ltr";
   }
 }
-function isStringArray(value) {
+function isDenseArray(value) {
   if (!Array.isArray(value)) return false;
-  const items = value;
-  for (let index = 0; index < items.length; index++) {
-    if (!Object.hasOwn(items, index) || typeof items[index] !== "string") return false;
+  for (let index = 0; index < value.length; index++) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, index);
+    if (!descriptor || !("value" in descriptor)) return false;
   }
   return true;
 }
 function validateI18nConfig(options) {
-  if (!options || !isStringArray(options.locales) || options.locales.length === 0) {
+  if (!options || !Array.isArray(options.locales) || options.locales.length === 0) {
     throw new Error('[next-fluent] "locales" must be a non-empty array.');
+  }
+  if (!isDenseArray(options.locales)) {
+    throw new Error('[next-fluent] "locales" must be a dense non-empty array.');
   }
   const canonicalLocales = /* @__PURE__ */ new Set();
   for (const loc of options.locales) {
-    const canonical = canonicalizeLocale(loc);
+    const canonical = canonicalizeLocale(typeof loc === "string" ? loc : void 0);
     if (!canonical) {
       throw new Error(
         `[next-fluent] Invalid locale tag in "locales": "${localeDiagnosticValue(loc)}"`

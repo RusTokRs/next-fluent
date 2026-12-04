@@ -111,12 +111,12 @@ function validateCatalogOutputs(files, destinations, inputDirectory, label) {
 }
 function validateTypegenCatalogOutput(inputFiles, output) {
   const destination = physicalPath(output);
+  validateCatalogOutputs(inputFiles, [destination], null, "typegen");
   if (/\.(?:ftl|json)$/i.test(destination)) {
     throw new Error(
       "[next-fluent] Type generation output must not be a catalog (.ftl or .json): " + output
     );
   }
-  validateCatalogOutputs(inputFiles, [destination], null, "typegen");
 }
 function stageCatalogOutput(destination, content, directoryPrefix, stageFileName) {
   const previousStats = import_node_fs.default.lstatSync(destination, { throwIfNoEntry: false });
