@@ -9,8 +9,8 @@ test('pseudoLocalizeFtl rejects delimiters that can change Fluent pattern struct
     { prefix: '}' },
     { suffix: '{' },
     { suffix: '}' },
-    { prefix: 'before\\nafter' },
-    { suffix: 'before\\rafter' },
+    { prefix: 'before\nafter' },
+    { suffix: 'before\rafter' },
   ]) {
     assert.throws(
       () => pseudoLocalizeFtl('message = Hello', options),

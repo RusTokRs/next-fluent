@@ -204,7 +204,7 @@ function wrapPatternEdges(pattern: Pattern, options: PseudoOptions): void {
 function assertSafePseudoDelimiters(options: PseudoOptions): void {
   for (const [name, value] of [['prefix', options.prefix], ['suffix', options.suffix]] as const) {
     if (value === undefined) continue;
-    if (typeof value !== 'string' || /[{}\\r\\n]/.test(value)) {
+    if (typeof value !== 'string' || /[{}\r\n]/.test(value)) {
       throw new TypeError(
         `[next-fluent] pseudoLocalizeFtl ${name} must be a string without braces or line breaks.`
       );
