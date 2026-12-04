@@ -30,6 +30,33 @@ import path from 'node:path';
 
 const FLOORS = { lines: 97, branches: 93, functions: 96.5 };
 
+const focusedMiddlewareRun = spawnSync(
+  process.execPath,
+  [
+    '--test',
+    '--experimental-test-coverage',
+    '--test-coverage-include=dist/middleware.js',
+    'test/000-middleware-coverage.test.mjs',
+  ],
+  {
+    encoding: 'utf8',
+    maxBuffer: 32 * 1024 * 1024,
+    cwd: process.cwd(),
+    env: { ...process.env, NODE_ENV: 'development' },
+  }
+);
+const focusedMiddlewareReport = `${focusedMiddlewareRun.stdout ?? ''}\\n${focusedMiddlewareRun.stderr ?? ''}`;
+const focusedMiddlewareRow = focusedMiddlewareReport
+  .split(/\\r?\\n/)
+  .find((line) => /middleware\\.js\\s+\\|/.test(line));
+if (focusedMiddlewareRun.status !== 0) {
+  console.error(focusedMiddlewareReport);
+  process.exit(focusedMiddlewareRun.status ?? 1);
+}
+console.log(
+  `[next-fluent] Focused middleware coverage: ${focusedMiddlewareRow?.trim() ?? 'not reported'}.`
+);
+
 const reportPath = path.join(os.tmpdir(), `next-fluent-coverage-${process.pid}.tap`);
 fs.rmSync(reportPath, { force: true });
 
