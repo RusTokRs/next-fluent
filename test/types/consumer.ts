@@ -23,6 +23,8 @@ createElement(FormattedMessage, { id: 'app-title' });
 createElement(FormattedMessage, { id: 'app-hello' });
 // @ts-expect-error Unknown message arguments are rejected
 createElement(FormattedMessage, { id: 'app-hello', args: { name: 'Ada', extra: 'nope' } });
+// @ts-expect-error Arguments for one message cannot be paired with another message's key
+createElement(FormattedMessage, { id: 'app-title', args: { name: 'Ada' } });
 // @ts-expect-error Unknown message keys are rejected
 createElement(FormattedMessage, { id: 'app-unknown' });
 // @ts-expect-error Unknown message key

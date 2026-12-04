@@ -397,7 +397,10 @@ export function FormattedMessage<
   className,
   as: Component,
 }: FormattedMessageProps<Key, ArgsMap>): React.ReactNode {
-  const t = useTranslations() as Translations<Key, ArgsMap>;
+  // The public props type already validates the key/argument pair. The runtime
+  // lookup only needs a string key; keeping it broad avoids leaking the
+  // unresolved distributive conditional type into this implementation under TS 7.
+  const t = useTranslations() as Translations<string, ArgsMap>;
 
   if (!t.has(id)) {
     if (fallback !== undefined) return fallback;

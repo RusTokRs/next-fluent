@@ -42,5 +42,6 @@ Fix: known message keys now use their exact generated argument maps without the 
 - No local test suite, typecheck, or lint command was run, per the repository owner's instruction.
 - GitHub Actions run `47278469424` completed the build step; its `check-dist` gate identified ten stale generated ESM/CJS artifacts, synchronized in follow-up commit `89d79d6a`.
 - GitHub Actions run `47279130921` confirmed build and dist synchronization, then exposed the twelve ESLint diagnostics documented in V31-04.
-- After those lint fixes were committed as `1474dc6f`, CI completed build, dist synchronization, lint, and the main typecheck. Its generated-consumer type gate exposed the two `FormattedMessage` contract defects documented in V31-05; the fixes are included in the current follow-up.
-- No `AGENTS.md` exists at the repository root or in the recursive file tree.
+- After those lint fixes were committed as `1474dc6f`, CI completed build, dist synchronization, lint, and the main typecheck. Its generated-consumer type gate exposed the two `FormattedMessage` contract defects documented in V31-05; the public contract was tightened in commit `06200ec8`.
+- The follow-up CI run `47286952217` then exposed a TypeScript 7.1 implementation-only generic narrowing error in `src/client.ts`; it is tracked and fixed in V32.
+- Root `AGENTS.md` was added in commit `e1a37613` with repository architecture, TypeScript, testing, runtime-boundary, and release rules.
