@@ -139,6 +139,10 @@ test('pseudo commit refuses to overwrite an output removed after staging', () =>
 test('pseudo commit refuses to replace an output whose inode changed after staging', (t) => {
   const root = temporaryDirectory('next-fluent-output-replaced-');
   const destination = path.join(root, 'messages.ftl');
+  const physicalDestination = path.resolve(fs.realpathSync.native(destination));
+  const destinationKey = process.platform === 'win32'
+    ? physicalDestination.toLowerCase()
+    : physicalDestination;
   const originalStat = fs.statSync;
   let destinationStats = 0;
   let replaced = false;
@@ -151,7 +155,9 @@ test('pseudo commit refuses to replace an output whose inode changed after stagi
     const replacement = path.join(root, 'external-replacement.tmp');
     fs.writeFileSync(replacement, 'external replacement\n');
     fs.statSync = (target, ...args) => {
-      if (path.resolve(String(target)) === destination) {
+      const targetPath = path.resolve(String(target));
+      const targetKey = process.platform === 'win32' ? targetPath.toLowerCase() : targetPath;
+      if (targetKey === destinationKey) {
         destinationStats += 1;
         // The first two identity reads validate destinations; the third captures
         // the staged output's baseline. Replace it during the post-staging validation.
