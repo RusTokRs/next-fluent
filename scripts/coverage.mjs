@@ -47,8 +47,8 @@ const focusedMiddlewareRun = spawnSync(
 );
 const focusedMiddlewareReport = `${focusedMiddlewareRun.stdout ?? ''}\n${focusedMiddlewareRun.stderr ?? ''}`;
 const focusedMiddlewareRow = focusedMiddlewareReport
-  .split(/\\r?\\n/)
-  .find((line) => /middleware\\.js\\s+\\|/.test(line));
+  .split(/\r?\n/)
+  .find((line) => /middleware\.js\s+\|/.test(line));
 if (focusedMiddlewareRun.status !== 0) {
   console.error(focusedMiddlewareReport);
   process.exit(focusedMiddlewareRun.status ?? 1);
