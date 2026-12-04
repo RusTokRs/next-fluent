@@ -30,6 +30,21 @@ import path from 'node:path';
 
 const FLOORS = { lines: 97, branches: 93, functions: 96.5 };
 
+// The complete CI test step already runs every test file. For the coverage
+// pass, keep the middleware entry in one worker: isolated workers otherwise
+// report competing profiles for the same dist URL instead of one useful profile.
+const allTestFiles = fs.readdirSync(path.join(process.cwd(), 'test'), { withFileTypes: true })
+  .filter((entry) => entry.isFile() && entry.name.endsWith('.test.mjs'))
+  .map((entry) => path.join('test', entry.name));
+const middlewareCoverageFile = path.join('test', '000-middleware-coverage.test.mjs');
+const coverageTestFiles = allTestFiles.filter((file) =>
+  file === middlewareCoverageFile ||
+  !/createI18nMiddleware|dist\\/middleware\\.js|next-fluent\\/middleware/.test(
+    fs.readFileSync(file, 'utf8')
+  )
+);
+const excludedMiddlewareTestFiles = allTestFiles.length - coverageTestFiles.length;
+
 const focusedMiddlewareRun = spawnSync(
   process.execPath,
   [
@@ -73,7 +88,7 @@ const run = spawnSync(
     `--test-coverage-lines=${FLOORS.lines}`,
     `--test-coverage-branches=${FLOORS.branches}`,
     `--test-coverage-functions=${FLOORS.functions}`,
-    'test/*.test.mjs',
+    ...coverageTestFiles,
   ],
   {
     encoding: 'utf8',
@@ -89,14 +104,15 @@ fs.rmSync(reportPath, { force: true });
 const reportLines = report.split(/\r?\n/);
 const testTotals = reportLines.filter((line) => /^# (?:tests|pass|fail) \d+/.test(line));
 const middlewareProbeNames = [
-  'localeCookie validates plain objects',
-  'request headers support entries-only adapters',
-  'forwarded public domains and loopback proxies',
-  'development warning is emitted once',
-  'production requires an explicit host allow-list',
-  'configured domains are the production host allow-list',
-  'explicit trustedHosts override domain-derived hosts',
-  'localeDetection false does not create a default cookie',
+  'middleware validates cookie options',
+  'middleware enforces trusted hosts',
+  'forwarded hosts are trusted only',
+  'domain routing redirects a locale prefix',
+  'all locale-prefix strategies preserve',
+  'localized slugs rewrite, infer locale',
+  'cookie writes distinguish document responses',
+  'middleware supports basePath',
+  'middleware supports entries-only headers',
 ];
 const middlewareProbes = middlewareProbeNames.filter((name) => report.includes(name));
 const skippedMiddlewareProbes = middlewareProbes.filter((name) =>
@@ -105,7 +121,8 @@ const skippedMiddlewareProbes = middlewareProbes.filter((name) =>
 console.log(
   `[next-fluent] Coverage worker: ${testTotals.join(' / ') || 'no TAP totals'}; ` +
     `middleware probes: ${middlewareProbes.length}/${middlewareProbeNames.length}; ` +
-    `skipped: ${skippedMiddlewareProbes.length}.`
+    `skipped: ${skippedMiddlewareProbes.length}; ` +
+    `other middleware test files deferred to the full suite: ${excludedMiddlewareTestFiles}.`
 );
 
 if (run.stdout) process.stdout.write(run.stdout);
