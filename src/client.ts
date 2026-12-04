@@ -5,7 +5,6 @@ import NextLink from 'next/link.js';
 import { domainLocalePrefix, findLocaleDomain } from './domain-routing';
 import type { FluentBundle, FluentFunction } from '@fluent/bundle';
 import type {
-  FluentMessages,
   FormattedMessageProps,
   Formatter,
   Formats,

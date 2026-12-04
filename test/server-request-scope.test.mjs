@@ -1,19 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import React from 'react';
-import { prerender } from 'react-dom/static';
 
 import * as server from '../dist/server.js';
 
 const BASELINE = { locales: ['en'], defaultLocale: 'en' };
-
-async function render(element) {
-  const { prelude } = await prerender(element);
-  const decoder = new TextDecoder();
-  let html = '';
-  for await (const chunk of prelude) html += decoder.decode(chunk, { stream: true });
-  return html + decoder.decode();
-}
 
 test('setRequestLocale validates tags and preserves the production outside-request warning', () => {
   const previousEnv = process.env.NODE_ENV;
