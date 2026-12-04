@@ -329,7 +329,7 @@ export function createFormatter(optionsOrLocale: string | FormatterOptions): For
         items = [value];
       } else if (typeof value === 'object') {
         try {
-          const iterator = value[Symbol.iterator];
+          const iterator: unknown = Reflect.get(value, Symbol.iterator);
           if (typeof iterator !== 'function') return fallback();
         } catch {
           return fallback();
