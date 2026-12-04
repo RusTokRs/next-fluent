@@ -106,6 +106,18 @@ test('navigation uses source prefixes, target defaults, basePath, params, search
     error.digest === 'NEXT_REDIRECT;replace;https://example.eu/app/russian/tovary/42;308;');
 });
 
+test('absolute domain redirects signal a default-locale switch when cookie persistence is enabled', () => {
+  const nav = createNavigation({ ...config, localeDetection: true });
+  let error;
+  try {
+    nav.redirect('/products/42', { locale: 'de' });
+  } catch (caught) {
+    error = caught;
+  }
+  assert.equal(error?.message, 'NEXT_REDIRECT');
+  assert.match(error?.digest ?? '', /https:\/\/example\.eu\/app\/deutsch\/produkte\/42/);
+});
+
 test('current domain wins when several domains serve a locale', () => {
   const routing = {
     locales: ['en'], defaultLocale: 'en',

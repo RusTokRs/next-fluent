@@ -30,6 +30,15 @@ import { requestLocale } from './request-store';
 // Pure URL helpers stay available from this entry for backwards compatibility.
 export { formatUrlObject, resolveLocalizedPathname, assertSafeHref, isExternalUrl } from './nav-url';
 
+function canPersistLocaleSwitch(config: NavigationConfig): boolean {
+  const cookieOptions = config as NavigationConfig & {
+    localeDetection?: boolean;
+    localeCookie?: boolean | Record<string, unknown>;
+  };
+  return cookieOptions.localeCookie !== false &&
+    (cookieOptions.localeDetection !== false || cookieOptions.localeCookie !== undefined);
+}
+
 export function createNavigation<
   const Locales extends readonly string[],
   const Routes extends Record<string, string | Record<string, string>>
@@ -214,7 +223,9 @@ export function createNavigation<Locales extends readonly string[] = readonly st
   ): never {
     const [href, opts] = redirectArgs(url, options);
     const pathname = getPathname({ href, locale: redirectLocale(opts.locale), forcePrefix: opts.forcePrefix });
-    const target = isExternalUrl(pathname) ? pathname : switchLocaleHref(pathname, opts.locale, config);
+    const target = isExternalUrl(pathname) && !canPersistLocaleSwitch(config)
+      ? pathname
+      : switchLocaleHref(pathname, opts.locale, config);
     return nextRedirect(target, opts.type ? RedirectType[opts.type] : undefined);
   }
 
@@ -224,7 +235,9 @@ export function createNavigation<Locales extends readonly string[] = readonly st
   ): never {
     const [href, opts] = redirectArgs(url, options);
     const pathname = getPathname({ href, locale: redirectLocale(opts.locale), forcePrefix: opts.forcePrefix });
-    const target = isExternalUrl(pathname) ? pathname : switchLocaleHref(pathname, opts.locale, config);
+    const target = isExternalUrl(pathname) && !canPersistLocaleSwitch(config)
+      ? pathname
+      : switchLocaleHref(pathname, opts.locale, config);
     return nextPermanentRedirect(target, opts.type ? RedirectType[opts.type] : undefined);
   }
 
