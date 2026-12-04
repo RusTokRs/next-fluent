@@ -27,6 +27,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createMiddlewareSuiteSource } from './coverage-suite.mjs';
 
 const FLOORS = { lines: 97, branches: 93, functions: 96.5 };
 
@@ -36,11 +37,12 @@ const FLOORS = { lines: 97, branches: 93, functions: 96.5 };
 const allTestFiles = fs.readdirSync(path.join(process.cwd(), 'test'), { withFileTypes: true })
   .filter((entry) => entry.isFile() && entry.name.endsWith('.test.mjs'))
   .map((entry) => path.join('test', entry.name));
-const middlewareImporterFiles = allTestFiles.filter((file) =>
-  /createI18nMiddleware|dist\\/middleware\\.js|next-fluent\\/middleware/.test(
-    fs.readFileSync(file, 'utf8')
-  )
-);
+const middlewareImporterFiles = allTestFiles.filter((file) => {
+  const source = fs.readFileSync(file, 'utf8');
+  return source.includes('createI18nMiddleware') ||
+    source.includes('dist/middleware.js') ||
+    source.includes('next-fluent/middleware');
+});
 const middlewareSuiteFiles = middlewareImporterFiles
   .filter((file) => !['middleware-development.test.mjs', 'middleware-production.test.mjs'].includes(path.basename(file)))
   .sort((left, right) => {
@@ -82,7 +84,7 @@ console.log(
 
 fs.writeFileSync(
   middlewareSuitePath,
-  middlewareSuiteFiles.map((file) => `import './${path.basename(file)}';`).join('\\n')
+  createMiddlewareSuiteSource(middlewareSuiteFiles)
 );
 
 const reportPath = path.join(os.tmpdir(), `next-fluent-coverage-${process.pid}.tap`);

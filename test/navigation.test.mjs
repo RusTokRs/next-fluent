@@ -123,6 +123,67 @@ test('formatUrlObject correctly serializes pathname, search, and hash', () => {
   assert.equal(formatted.hash, '#list');
 });
 
+test('navigation rejects encoded traversal, separators and malformed path segments', () => {
+  const config = {
+    locales: ['en', 'ru'],
+    defaultLocale: 'en',
+    localePrefix: 'as-needed',
+    basePath: '/shop',
+  };
+  for (const href of [
+    '/../admin',
+    '/%2e%2e/admin',
+    '/shop/%2E%2E/admin',
+    '/docs/%2Fprivate',
+    '/docs/%5cprivate',
+    '/docs/%0Aadmin',
+    '/docs/%zz',
+  ]) {
+    assert.throws(
+      () => resolveLocalizedPathname({ href, locale: 'en' }, config),
+      /pathname|traversal|encoded separators/i,
+      `expected unsafe href ${JSON.stringify(href)} to be rejected`
+    );
+  }
+  assert.throws(
+    () => resolveLocalizedPathname({ href: { pathname: '/%2e%2e/admin' }, locale: 'en' }, config),
+    /pathname|traversal|encoded separators/i
+  );
+  assert.throws(
+    () => formatUrlObject({ pathname: '/docs/%2Fprivate' }),
+    /pathname|traversal|encoded separators/i
+  );
+});
+
+test('explicit-locale redirects use a switch signal for default locales and never mode', () => {
+  const capture = (fn) => {
+    try {
+      fn();
+    } catch (error) {
+      return error;
+    }
+    return undefined;
+  };
+
+  for (const localePrefix of ['as-needed', 'never']) {
+    const { redirect, permanentRedirect } = createNavigation({
+      locales: ['en', 'ru'],
+      defaultLocale: 'en',
+      localePrefix,
+    });
+
+    const defaultSwitch = capture(() => redirect('/about', { locale: 'en' }));
+    assert.equal(defaultSwitch?.message, 'NEXT_REDIRECT');
+    assert.match(defaultSwitch?.digest ?? '', /\/en\/about/);
+
+    const regionalSwitch = capture(() =>
+      permanentRedirect({ href: '/about', locale: 'ru' }, 'replace')
+    );
+    assert.equal(regionalSwitch?.message, 'NEXT_REDIRECT');
+    assert.match(regionalSwitch?.digest ?? '', /\/ru\/about/);
+  }
+});
+
 test('createNavigation returns expected navigation instance and throws on invalid config', () => {
   assert.throws(() => {
     createNavigation({ locales: [], defaultLocale: 'en' });

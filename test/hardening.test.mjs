@@ -150,6 +150,20 @@ test('cookie injection: hostile NEXT_LOCALE values fall back to a valid locale',
   }
 });
 
+test('localeCookie false disables cookie reads and omits Cookie from Vary', async () => {
+  const middleware = createI18nMiddleware({
+    locales: ['en', 'ru'],
+    defaultLocale: 'en',
+    localePrefix: 'as-needed',
+    localeCookie: false,
+  });
+  const response = await middleware(mockRequest('/about', {}, 'ru'));
+  assert.equal(response.headers.get('x-next-locale'), 'en');
+  assert.equal(response.headers.get('location'), null);
+  assert.equal(response.headers.get('set-cookie'), null);
+  assert.equal(response.headers.get('vary'), 'Accept-Language');
+});
+
 test('locale resolution refuses values that are not supported locales', () => {
   for (const locale of ['en\r\nX: 1', '../../', '', 'en-US-x'.repeat(40)]) {
     assert.equal(matchSupportedLocale(locale, ['en', 'ru']), undefined, JSON.stringify(locale));

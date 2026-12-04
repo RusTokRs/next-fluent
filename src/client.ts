@@ -19,7 +19,6 @@ import { createFluentBundle, createTranslator } from './bundle';
 import { warnAboutDroppedEntries } from './catalog-integrity';
 import { isFluentSourceArray, isJsonCatalog, jsonToFluent, type MessageSource } from './catalog';
 import { createFormatter } from './formatter';
-import { computeSourceHash } from './cache';
 import { resolveLocalizedPathname, switchLocaleHref } from './nav-url';
 import type { LocalizedLinkConfig, NavigationHref } from './types';
 
@@ -50,9 +49,6 @@ const FluentContext = createContext<FluentContextValue>({
   fallbackBundle: null,
   debug: false,
 });
-
-/** Stable SSR/hydration fallback so `useNow()` never causes markup mismatch. */
-const STATIC_NOW = new Date(0);
 
 /**
  * Keeps the identity of a `functions` prop stable across renders.
@@ -189,28 +185,6 @@ export function FluentProvider({
 
   const stableFunctions = useStableFunctions(functions);
 
-  // The hash is derived from `normalizedMessages`; the raw prop is only checked
-  // for its shape, which cannot change without the normalized value changing.
-  const messagesKey = useMemo(
-    () =>
-      isCatalogText(normalizedMessages)
-        ? computeSourceHash(normalizedMessages)
-        : null,
-    [normalizedMessages]
-  );
-
-  const fallbackMessagesKey = useMemo(
-    () =>
-      isCatalogText(normalizedFallbackMessages)
-        ? computeSourceHash(normalizedFallbackMessages)
-        : null,
-    [normalizedFallbackMessages]
-  );
-
-  // Bundles are keyed by a content hash, so an equal-but-new string reference
-  // does not rebuild the catalog on every render.
-  const bundleIdentity = messagesKey ?? normalizedMessages;
-  const fallbackBundleIdentity = fallbackMessagesKey ?? normalizedFallbackMessages;
 
   const bundle = useMemo<FluentBundle | null>(() => {
     if (!normalizedMessages) return null;
@@ -223,7 +197,7 @@ export function FluentProvider({
     }
     return normalizedMessages;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [locale, bundleIdentity, stableFunctions, useIsolating]);
+  }, [locale, normalizedMessages, stableFunctions, useIsolating]);
 
   const fallbackBundle = useMemo<FluentBundle | null>(() => {
     if (!normalizedFallbackMessages) return null;
@@ -237,7 +211,7 @@ export function FluentProvider({
     }
     return normalizedFallbackMessages;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fallbackLocale, fallbackBundleIdentity, stableFunctions, useIsolating]);
+  }, [fallbackLocale, normalizedFallbackMessages, stableFunctions, useIsolating]);
 
   const resolvedFallbackBundles = useMemo<readonly FluentBundle[] | undefined>(() => {
     if (fallbackBundles) {
@@ -331,12 +305,12 @@ export function useNow(options?: { updateInterval?: number }): Date {
   const contextNow = context.now;
   // A fixed, server/client-stable instant keeps hydration consistent. Without
   // a provider-supplied `now`, the live clock starts ticking after mount.
-  const [now, setNow] = useState<Date>(() => contextNow ?? STATIC_NOW);
+  const [now, setNow] = useState<Date>(() => new Date(contextNow?.getTime() ?? 0));
   const interval = options?.updateInterval;
 
   useEffect(() => {
     if (contextNow) {
-      setNow(contextNow);
+      setNow(new Date(contextNow.getTime()));
     } else {
       setNow(new Date());
     }
@@ -348,7 +322,7 @@ export function useNow(options?: { updateInterval?: number }): Date {
     return () => clearInterval(timer);
   }, [interval]);
 
-  return now;
+  return new Date(now.getTime());
 }
 
 export function useTranslations<Namespace extends string>(

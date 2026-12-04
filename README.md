@@ -347,8 +347,7 @@ A `redirect()` call that names no locale resolves against the **current request
 locale** — the one `setRequestLocale` stored — so `redirect('/about')` on a
 Russian page goes to `/ru/o-nas`, the same page `useRouter().push('/about')`
 would reach. Outside a request scope, where there is no locale to read, it falls
-back to `defaultLocale`. Pass `locale` explicitly when the switch is the point of
-the call.
+back to `defaultLocale`. Pass `locale` explicitly when the switch is the point of the call. `redirect()` and `permanentRedirect()` use the same locale-switch signal as client-side navigation, so a default-locale switch in `as-needed` mode and any switch in `never` mode persists before the canonical URL is served.
 
 ---
 
@@ -612,7 +611,7 @@ createI18nMiddleware({
   // Defaults: { name: cookieName, path: '/', maxAge: 31536000, sameSite: 'lax',
   //             secure: process.env.NODE_ENV === 'production' }
   localeCookie: { name: 'NEXT_LOCALE', sameSite: 'lax', secure: true, maxAge: 31536000 },
-  // localeCookie: false  → never write the cookie (URL-only locale)
+  // localeCookie: false  → ignore and never write the cookie
   localeDetection: true,  // false → ignore cookie + Accept-Language
   alternateLinks: true,   // Link: <url>; rel="alternate"; hreflang="…" (+ x-default)
 });

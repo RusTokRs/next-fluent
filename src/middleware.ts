@@ -357,9 +357,9 @@ export function createI18nMiddleware(input: I18nMiddlewareOptions) {
         ? localizePath(externalPath, locale, locale, pathnames, undefined, allLocales).pathname
         : externalPath;
 
-    const cookieLocale = localeDetection
+    const cookieLocale = localeDetection && cookieConfig
       ? matchSupportedLocale(
-          request.cookies.get(cookieConfig?.name ?? cookieName)?.value ||
+          request.cookies.get(cookieConfig.name)?.value ||
             (cookieName !== 'NEXT_LOCALE' ? request.cookies.get('NEXT_LOCALE')?.value : undefined),
           locales
         )
@@ -484,7 +484,7 @@ export function createI18nMiddleware(input: I18nMiddlewareOptions) {
     const markDetected = <T extends { headers: { append(name: string, value: string): void } }>(
       response: T
     ): T => {
-      if (localeDetection) response.headers.append('Vary', 'Accept-Language, Cookie');
+      if (localeDetection) response.headers.append('Vary', cookieConfig ? 'Accept-Language, Cookie' : 'Accept-Language');
       return response;
     };
 

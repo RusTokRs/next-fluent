@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { FluentProvider } from '../dist/client.js';
+import { computeSourceHash } from '../dist/cache.js';
 import {
   createFluentBundle,
   getCachedFluentBundle,
@@ -55,6 +57,26 @@ test('bundle cache isolates different locales and different sources without coll
   const stats = getBundleCacheStats();
   assert.equal(stats.bundleCount, 2);
   assert.equal(stats.resourceCount, 2);
+});
+
+test('provider memoization does not trust a colliding 32-bit catalog hash', async () => {
+  const sourceA = 'msg = yCdNM3e3';
+  const sourceB = 'msg = C9FaoSyP';
+  assert.equal(computeSourceHash(sourceA), computeSourceHash(sourceB));
+
+  clearBundleCache();
+  const bundleA = createFluentBundle('en', sourceA);
+  const bundleB = createFluentBundle('en', sourceB);
+  assert.notEqual(bundleA, bundleB);
+
+  const { createTranslator } = await import('../dist/index.js');
+  assert.equal(createTranslator(bundleA)('msg'), 'yCdNM3e3');
+  assert.equal(createTranslator(bundleB)('msg'), 'C9FaoSyP');
+
+  const implementation = FluentProvider.toString();
+  assert.match(implementation, /\[locale,\s*normalizedMessages,\s*stableFunctions,\s*useIsolating\]/);
+  assert.match(implementation, /\[fallbackLocale,\s*normalizedFallbackMessages,\s*stableFunctions,\s*useIsolating\]/);
+  assert.doesNotMatch(implementation, /computeSourceHash|bundleIdentity/);
 });
 
 test('clearBundleCache resets cache counters and maps', () => {

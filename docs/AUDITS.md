@@ -1,11 +1,12 @@
 # Индекс аудитов
 
-Пятьдесят семь проходов независимого инженерного аудита. Документы лежат в корне
+Пятьдесят восемь проходов независимого инженерного аудита. Документы лежат в корне
 репозитория; этот файл — только навигация и статус, чтобы не перечитывать
 историю целиком.
 
 | Проход | Документ | Дата | Объём | Статус |
 | --- | --- | --- | --- | --- |
+| V58-01–V58-06 | [`ENGINEERING_AUDIT_V58.md`](../ENGINEERING_AUDIT_V58.md) | 04.12.2026 | 6 исправлений: coverage runner, hash-collision memoization, locale redirects, URL traversal, cookie semantics, mutable Date snapshots | Исправления и регрессии добавлены; build/tests не запускались локально по просьбе владельца; синхронизация dist и CI verification pending |
 | V57-01–V57-06 | [`ENGINEERING_AUDIT_V57.md`](../ENGINEERING_AUDIT_V57.md) | 04.12.2026 | 5 исправлений логики/диагностики, 8 устаревших assertions, 3 Windows portability fixes; coverage debt | 805 тестов проходят во всех 8 CI-ячейках; build/dist/lint/typecheck/consumer/edge проходят; остаётся только coverage floor (порог не снижен) |
 | F01–F20 | [`ENGINEERING_AUDIT.md`](../ENGINEERING_AUDIT.md) | 24.09.2026 | 20 находок | закрыт |
 | N01–N36 | [`ENGINEERING_REVIEW.md`](../ENGINEERING_REVIEW.md) | 25.09.2026 | 36 находок | закрыт |

@@ -212,7 +212,11 @@ export function createNavigation<Locales extends readonly string[] = readonly st
     options?: RedirectOptions | 'push' | 'replace'
   ): never {
     const [href, opts] = redirectArgs(url, options);
-    const target = getPathname({ href, locale: redirectLocale(opts.locale), forcePrefix: opts.forcePrefix });
+    const target = switchLocaleHref(
+      getPathname({ href, locale: redirectLocale(opts.locale), forcePrefix: opts.forcePrefix }),
+      opts.locale,
+      config
+    );
     return nextRedirect(target, opts.type ? RedirectType[opts.type] : undefined);
   }
 
@@ -221,7 +225,11 @@ export function createNavigation<Locales extends readonly string[] = readonly st
     options?: RedirectOptions | 'push' | 'replace'
   ): never {
     const [href, opts] = redirectArgs(url, options);
-    const target = getPathname({ href, locale: redirectLocale(opts.locale), forcePrefix: opts.forcePrefix });
+    const target = switchLocaleHref(
+      getPathname({ href, locale: redirectLocale(opts.locale), forcePrefix: opts.forcePrefix }),
+      opts.locale,
+      config
+    );
     return nextPermanentRedirect(target, opts.type ? RedirectType[opts.type] : undefined);
   }
 

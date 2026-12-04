@@ -37,6 +37,25 @@ function browserNormalizedHref(href: string): string {
   return withoutDiscarded.replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '');
 }
 
+
+/** Reject URL path segments that a browser or server could normalize into another route. */
+function isSafeInternalPathname(pathname: string): boolean {
+  // eslint-disable-next-line no-control-regex -- reject raw URL delimiters and control bytes
+  if (pathname.startsWith('//') || pathname.includes('\\') || /[?#\u0000-\u001f\u007f]/.test(pathname)) {
+    return false;
+  }
+  return pathname.split('/').every((segment) => {
+    try {
+      const decoded = decodeURIComponent(segment);
+      return decoded !== '.' && decoded !== '..' && !decoded.includes('/') && !decoded.includes('\\') &&
+        // eslint-disable-next-line no-control-regex -- reject control bytes after decoding a path segment
+        !/[\u0000-\u001f\u007f]/.test(decoded);
+    } catch {
+      return false;
+    }
+  });
+}
+
 /**
  * Rejects hrefs that can execute script or hijack navigation when they come
  * from untrusted input (`javascript:`, `data:`, `vbscript:`, `file:` and
@@ -102,21 +121,7 @@ export function absoluteUrlFromObject(urlObj: UrlObject): string | undefined {
 
   const rawPath = typeof urlObj.pathname === 'string' && urlObj.pathname ? urlObj.pathname : '/';
   const pathname = rawPath.startsWith('/') ? rawPath : '/' + rawPath;
-  const hasUnsafeSegment = pathname.split('/').some((segment) => {
-    try {
-      const decoded = decodeURIComponent(segment);
-      return decoded === '.' || decoded === '..' || decoded.includes('/') || decoded.includes('\\') ||
-        // eslint-disable-next-line no-control-regex -- reject control bytes after decoding a URL path segment
-        /[\u0000-\u001f\u007f]/.test(decoded);
-    } catch {
-      return true;
-    }
-  });
-  if (
-    pathname.startsWith('//') || pathname.includes('\\') ||
-    // eslint-disable-next-line no-control-regex -- reject control bytes and URL delimiters in pathnames
-    /[?#\u0000-\u001f\u007f]/.test(pathname) || hasUnsafeSegment
-  ) {
+  if (!isSafeInternalPathname(pathname)) {
     throw new Error('[next-fluent] URL object pathname must be an internal path without query, hash, traversal or encoded separators.');
   }
 
@@ -185,8 +190,8 @@ export function formatUrlObject(urlObj: UrlObject): {
     pathname = `/${pathname}`;
   }
   // eslint-disable-next-line no-control-regex -- rejecting C0 controls in a pathname is the point
-  if (pathname.startsWith('//') || pathname.includes('\\') || /[\u0000-\u001f]/.test(pathname)) {
-    throw new Error('[next-fluent] URL object pathname must be an internal path.');
+  if (!isSafeInternalPathname(pathname)) {
+    throw new Error('[next-fluent] URL object pathname must be an internal path without traversal or encoded separators.');
   }
 
   const params = new URLSearchParams();
@@ -298,6 +303,9 @@ export function resolveLocalizedPathname(
   // Ensure leading slash
   if (!rawPathname.startsWith('/')) {
     rawPathname = `/${rawPathname}`;
+  }
+  if (!isSafeInternalPathname(rawPathname)) {
+    throw new Error('[next-fluent] URL pathname must be an internal path without traversal or encoded separators.');
   }
   if (basePath && (rawPathname === basePath || rawPathname.startsWith(`${basePath}/`))) {
     rawPathname = rawPathname.slice(basePath.length) || '/';

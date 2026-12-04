@@ -381,8 +381,9 @@ export interface I18nMiddlewareOptions {
    */
   trustedHosts?: readonly string[];
   /**
-   * Disable or customize the locale cookie. `false` stops the middleware from
-   * ever writing it (the locale then comes from the URL only).
+   * Disable or customize the locale cookie. `false` disables both reading and
+   * writing it; locale selection then uses the URL, Accept-Language and default
+   * locale according to `localeDetection`.
    */
   localeCookie?: boolean | LocaleCookieConfig;
   /**

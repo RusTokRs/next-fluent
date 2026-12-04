@@ -17,6 +17,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed (Runtime and diagnostics)
 
+- FluentProvider now keys bundle memoization by exact catalog source rather than a 32-bit hash, preventing stale primary or fallback translations on hash collisions.
+- Explicit-locale redirect() and permanentRedirect() now use the same temporary locale-switch signal as Link and router methods, including default-locale switches in as-needed and all switches in never mode.
+- Internal navigation hrefs reject decoded dot segments, encoded path separators, malformed percent escapes and encoded control characters before locale or basePath rewriting.
+- localeCookie: false now disables cookie reads as well as writes; detected responses no longer vary on Cookie when it cannot affect locale selection.
+- useNow() clones Date snapshots per consumer and returns a defensive Date copy, so mutating one component's value cannot change a sibling's instant.
+- Repaired the coverage runner's middleware matcher and newline-delimited aggregate suite; added a syntax and generated-import regression test.
+
 - `check --usage` now recognizes the `locales` property in `createTranslator` fallback-bundle options and correctly applies the optional third namespace argument.
 - Navigation and trusted forwarded-host matching compare normalized host identities, so trailing-dot FQDNs with explicit ports do not trigger false cross-domain routing or expose the dotted internal authority.
 - Locale configuration distinguishes sparse arrays from invalid locale entries and reports the offending non-string locale; typegen reports input-catalog alias collisions before extension checks.
