@@ -280,7 +280,7 @@ test('locale detection varies cache responses and cookie writes respect request 
 });
 
 test('request headers support entries-only adapters and client rewrite signals are stripped', async () => {
-  const middleware = createI18nMiddleware(base);
+  const middleware = createI18nMiddleware(middlewareBase);
   const response = await middleware(makeMiddlewareRequest('/en/docs', {
     headerMode: 'entries',
     headers: {
@@ -357,7 +357,7 @@ test('router fetches recognize internal localized targets while documents canoni
   assert.equal(documentNever.headers.get('location'), 'https://example.test/o-nas');
 });
 
-test('unique localized slugs infer locale and foreign locale slugs still rewrite internally', async () => {
+test('unique localized slugs infer locale', async () => {
   const middleware = createI18nMiddleware({
     ...middlewareBase,
     localePrefix: 'as-needed',
@@ -370,7 +370,6 @@ test('unique localized slugs infer locale and foreign locale slugs still rewrite
   assert.equal(slug.headers.get('location'), 'https://example.test/ru/o-nas');
   assert.match(slug.headers.get('vary') ?? '', /Accept-Language, Cookie/);
   assert.match(slug.headers.get('set-cookie') ?? '', /NEXT_LOCALE=ru/);
-
 });
 
 test('forwarded public domains and loopback proxies use only trusted host identities', async () => {
@@ -422,7 +421,7 @@ test('missing, malformed and backend-only Host values cannot bypass the host pol
   }));
   assert.equal(rejectedBackend.status, 421);
 
-  const withoutAllowList = createI18nMiddleware(base);
+  const withoutAllowList = createI18nMiddleware(middlewareBase);
   const malformed = await withoutAllowList(makeMiddlewareRequest('/docs', {
     host: '[',
     origin: 'https://backend.internal:3000',
