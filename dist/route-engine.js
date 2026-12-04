@@ -127,6 +127,11 @@ function findInternalPath(pathname, locale, pathnames) {
   }
   return null;
 }
+function assertValidRouteParameterSegment(value, name) {
+  if (value === "" || value === "." || value === ".." || /[\u0000-\u001f\u007f]/.test(value)) {
+    throw new Error(`[next-fluent] Invalid route parameter segment "${name}".`);
+  }
+}
 function renderTemplate(template, params) {
   const result = [];
   for (const part of segments(template)) {
@@ -142,12 +147,14 @@ function renderTemplate(template, params) {
     }
     if (variable.kind === "one") {
       if (Array.isArray(value)) throw new Error(`[next-fluent] Expected one route parameter: ${variable.name}`);
+      assertValidRouteParameterSegment(value, variable.name);
       result.push(encodeURIComponent(value));
     } else {
       const list = Array.isArray(value) ? value : [value];
       if (variable.kind === "many" && list.length === 0) {
         throw new Error(`[next-fluent] Missing route parameter: ${variable.name}`);
       }
+      for (const item of list) assertValidRouteParameterSegment(item, variable.name);
       result.push(...list.map(encodeURIComponent));
     }
   }

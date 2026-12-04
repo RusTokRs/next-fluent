@@ -165,6 +165,15 @@ export function findInternalPath(
   return null;
 }
 
+function assertValidRouteParameterSegment(value: string, name: string): void {
+  // URL parsers normalize literal dot segments even after encodeURIComponent:
+  // "." and ".." can therefore collapse or escape the generated route.
+  // eslint-disable-next-line no-control-regex -- reject control bytes in URL path segments
+  if (value === '' || value === '.' || value === '..' || /[\u0000-\u001f\u007f]/.test(value)) {
+    throw new Error(`[next-fluent] Invalid route parameter segment "${name}".`);
+  }
+}
+
 export function renderTemplate(template: string, params: Params): string {
   const result: string[] = [];
   for (const part of segments(template)) {
@@ -177,12 +186,14 @@ export function renderTemplate(template: string, params: Params): string {
     }
     if (variable.kind === 'one') {
       if (Array.isArray(value)) throw new Error(`[next-fluent] Expected one route parameter: ${variable.name}`);
+      assertValidRouteParameterSegment(value, variable.name);
       result.push(encodeURIComponent(value));
     } else {
       const list = Array.isArray(value) ? value : [value];
       if (variable.kind === 'many' && list.length === 0) {
         throw new Error(`[next-fluent] Missing route parameter: ${variable.name}`);
       }
+      for (const item of list) assertValidRouteParameterSegment(item, variable.name);
       result.push(...list.map(encodeURIComponent));
     }
   }

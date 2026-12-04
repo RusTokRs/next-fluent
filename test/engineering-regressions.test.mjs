@@ -58,6 +58,29 @@ test('locale switches and dynamic URL objects use the same route model', () => {
   }, config), '/ru/tovary/123?tab=reviews');
 });
 
+
+test('dynamic route parameter values cannot collapse or traverse URL segments', () => {
+  for (const id of ['', '.', '..']) {
+    assert.throws(() => resolveLocalizedPathname({
+      href: { pathname: '/products/[id]', query: { id } },
+      locale: 'ru',
+    }, config), /Invalid route parameter segment "id"/);
+  }
+
+  const catchAll = {
+    ...config,
+    pathnames: {
+      '/docs/[...slug]': { en: '/docs/[...slug]', ru: '/dokumenty/[...slug]' },
+    },
+  };
+  for (const slug of ['', '.', '..']) {
+    assert.throws(() => resolveLocalizedPathname({
+      href: { pathname: '/docs/[...slug]', query: { slug: [slug] } },
+      locale: 'ru',
+    }, catchAll), /Invalid route parameter segment "slug"/);
+  }
+});
+
 test('catch-all and optional catch-all routes localize and rewrite', async () => {
   const catchAll = {
     ...config,
