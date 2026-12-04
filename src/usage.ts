@@ -293,8 +293,6 @@ function staticString(argument: string): string | undefined {
   return decodeStringLiteral(text.slice(0, end));
 }
 /** `namespace: 'x'` inside an options object. */
-const NAMESPACE_PROPERTY = /namespace\s*:\s*(['"`])([^'"`]*)\1/;
-
 /** The argument index a factory's namespace may start at. */
 const NAMESPACE_ARGUMENT: Record<string, number> = {
   useTranslations: 0,
@@ -306,12 +304,99 @@ const NAMESPACE_ARGUMENT: Record<string, number> = {
   createTranslator: 1,
 };
 
-/** A `namespace` property in an options object, whatever its value. */
-const NAMESPACE_KEY = /(?:^|[{,\s])namespace\s*:/;
-/** A spread in an options object: which properties it carries cannot be read. */
-const OBJECT_SPREAD = /(?:^|[{,\s])\.\.\./;
 /** An argument that is an object literal — the argument reader balances braces. */
 const OBJECT_LITERAL = /^\{[\s\S]*\}$/;
+
+function readObjectNamespace(text: string): {
+  namespace?: string;
+  found: boolean;
+  unreadable: boolean;
+} {
+  if (text.includes(String.fromCharCode(96))) return { found: false, unreadable: true };
+
+  const masked = maskNonCode(text);
+  const properties: Array<[number, number]> = [];
+  const stack: string[] = [];
+  let start = 1;
+  for (let index = 1; index < text.length - 1; index++) {
+    const ch = masked[index];
+    if (ch === '{') stack.push('}');
+    else if (ch === '[') stack.push(']');
+    else if (ch === '(') stack.push(')');
+    else if (ch === '}' || ch === ']' || ch === ')') {
+      if (stack.pop() !== ch) return { found: false, unreadable: true };
+    } else if (ch === ',' && stack.length === 0) {
+      properties.push([start, index]);
+      start = index + 1;
+    }
+  }
+  if (stack.length !== 0) return { found: false, unreadable: true };
+  properties.push([start, text.length - 1]);
+
+  let namespace: string | undefined;
+  let found = false;
+  let unreadable = false;
+  for (const [from, to] of properties) {
+    const raw = text.slice(from, to).trim();
+    if (!raw) continue;
+    if (/^\s*\.\.\./.test(masked.slice(from, to))) {
+      unreadable = true;
+      continue;
+    }
+
+    const nested: string[] = [];
+    let colon = -1;
+    for (let index = from; index < to; index++) {
+      const ch = masked[index];
+      if (ch === '{') nested.push('}');
+      else if (ch === '[') nested.push(']');
+      else if (ch === '(') nested.push(')');
+      else if (ch === '}' || ch === ']' || ch === ')') {
+        if (nested.pop() !== ch) {
+          unreadable = true;
+          break;
+        }
+      } else if (ch === ':' && nested.length === 0) {
+        colon = index;
+        break;
+      }
+    }
+    if (unreadable) break;
+
+    if (colon === -1) {
+      if (
+        raw === 'namespace' ||
+        /^namespace\s*\(/.test(raw) ||
+        /^(?:get|set)\s+namespace\b/.test(raw) ||
+        raw.startsWith('[')
+      ) unreadable = true;
+      continue;
+    }
+
+    const keyText = text.slice(from, colon).trim();
+    const valueText = text.slice(colon + 1, to).trim();
+    let key: string | undefined;
+    if (keyText === 'namespace') key = 'namespace';
+    else if (keyText.startsWith('[') && keyText.endsWith(']')) {
+      key = staticString(keyText.slice(1, -1).trim());
+      if (key === undefined) {
+        unreadable = true;
+        continue;
+      }
+    } else key = staticString(keyText);
+
+    if (key === 'namespace') {
+      const value = staticString(valueText);
+      if (value === undefined) unreadable = true;
+      else {
+        found = true;
+        namespace = value || undefined;
+      }
+    }
+  }
+
+  return unreadable ? { found: false, unreadable: true } : { namespace, found, unreadable: false };
+}
 
 /**
  * The namespace a translator factory was called with, and whether it could be
@@ -353,17 +438,13 @@ function factoryNamespace(name: string, args: readonly string[]): { namespace?: 
       continue;
     }
 
-    const named = NAMESPACE_PROPERTY.exec(text);
-    if (named) {
-      literal = true;
-      namespace = named[2] || undefined;
-      continue;
-    }
-
     if (OBJECT_LITERAL.test(text)) {
-      // An options object that declares neither a namespace nor a spread cannot
-      // hide one, so it leaves the translator global.
-      if (NAMESPACE_KEY.test(text) || OBJECT_SPREAD.test(text)) unreadable = true;
+      const parsed = readObjectNamespace(text);
+      if (parsed.unreadable) unreadable = true;
+      else if (parsed.found) {
+        literal = true;
+        namespace = parsed.namespace;
+      }
       continue;
     }
 

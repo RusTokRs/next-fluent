@@ -39,6 +39,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Pseudo-localization preserves HTML overlay tags when quoted attributes contain `>`, and `pseudoLocalizeFtl()` rejects custom delimiters that would alter Fluent structure.
 - `check --usage` recognizes only complete type-only assertions as static keys; expressions concatenated after `as` or `satisfies` remain dynamic instead of being misreported as literal keys.
 - `check --usage` decodes JavaScript escapes in static string/template keys before matching catalog entries; unsupported escapes remain dynamic.
+- `check --usage` reads only top-level `namespace` options; nested properties and spreads that can override the namespace remain unverifiable.
 - Reject JSON message-ID collisions even when literal dotted keys and nested paths have the same diagnostic spelling.
 - Parse FTL resource arrays independently in catalog checks, typegen, usage analysis and namespace pruning, preserving per-resource BOM handling and runtime resource boundaries.
 - Compare and prune effective last-wins message definitions, not attributes or dependencies removed by overrides; use a map for linear-time duplicate-ID merging in typegen.
