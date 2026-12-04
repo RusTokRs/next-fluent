@@ -46,8 +46,8 @@ const middlewareImporterFiles = allTestFiles.filter((file) => {
 const middlewareSuiteFiles = middlewareImporterFiles
   .filter((file) => !['middleware-development.test.mjs', 'middleware-production.test.mjs'].includes(path.basename(file)))
   .sort((left, right) => {
-    const priority = (file) => path.basename(file) === 'audit-v5.test.mjs' ? 0
-      : path.basename(file) === '000-middleware-coverage.test.mjs' ? 1
+    const priority = (file) => path.basename(file) === '000-middleware-coverage.test.mjs' ? 0
+      : path.basename(file) === 'audit-v5.test.mjs' ? 1
       : 2;
     return priority(left) - priority(right) || (left < right ? -1 : left > right ? 1 : 0);
   });
