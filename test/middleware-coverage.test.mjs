@@ -167,6 +167,18 @@ test('rewrite tokens make localized rewrites idempotent and reject forged second
   assert.equal(second.headers.get('location'), null);
   assert.equal(second.headers.get('x-middleware-rewrite'), null);
 
+  const trustedSecondPass = await middleware(makeRequest('/ru/about-us', {
+    headers: {
+      'x-next-fluent-rewrite': '/ru/about-us',
+      'x-next-fluent-rewrite-token': signal.get('x-next-fluent-rewrite-token'),
+    },
+  }));
+  assert.equal(
+    trustedSecondPass.headers.get('x-middleware-rewrite'),
+    'https://example.test/ru/about',
+    'a trusted internal pass can resolve a slug owned by another locale'
+  );
+
   const forged = await middleware(makeRequest('/ru/about', {
     headers: {
       'x-next-fluent-rewrite': '/ru/about',
@@ -218,8 +230,6 @@ test('unique localized slugs infer locale and foreign locale slugs still rewrite
   assert.match(slug.headers.get('vary') ?? '', /Accept-Language, Cookie/);
   assert.match(slug.headers.get('set-cookie') ?? '', /NEXT_LOCALE=ru/);
 
-  const otherLocaleSlug = await middleware(makeRequest('/ru/about-us'));
-  assert.equal(otherLocaleSlug.headers.get('x-middleware-rewrite'), 'https://example.test/ru/about');
 });
 
 test('forwarded public domains and loopback proxies use only trusted host identities', async () => {
