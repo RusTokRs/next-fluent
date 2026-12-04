@@ -41,18 +41,11 @@ import path from 'node:path';
 const target = ${JSON.stringify(secondOutput)};
 const marker = ${JSON.stringify(marker)};
 const originalRename = fs.renameSync;
-const canonicalPath = (value) => {
-  const absolute = path.resolve(value);
-  return path.join(fs.realpathSync.native(path.dirname(absolute)), path.basename(absolute));
-};
-const samePath = (left, right) => {
-  const a = canonicalPath(left);
-  const b = canonicalPath(right);
-  return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
-};
 let injected = false;
 fs.renameSync = (from, to) => {
-  if (!injected && samePath(to, target) && path.basename(from) === 'catalog.tmp') {
+  // The two output basenames are unique (a.ftl and z.ftl); compare the
+  // destination name rather than Windows' short/long temporary-directory paths.
+  if (!injected && path.basename(to) === path.basename(target) && path.basename(from) === 'catalog.tmp') {
     injected = true;
     originalRename(from, to);
     fs.writeFileSync(marker, 'injected');
@@ -118,19 +111,10 @@ const target = ${JSON.stringify(secondOutput)};
 const commitMarker = ${JSON.stringify(commitMarker)};
 const rollbackMarker = ${JSON.stringify(rollbackMarker)};
 const originalRename = fs.renameSync;
-const canonicalPath = (value) => {
-  const absolute = path.resolve(value);
-  return path.join(fs.realpathSync.native(path.dirname(absolute)), path.basename(absolute));
-};
-const samePath = (left, right) => {
-  const a = canonicalPath(left);
-  const b = canonicalPath(right);
-  return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
-};
 let commitInjected = false;
 let rollbackInjected = false;
 fs.renameSync = (from, to) => {
-  if (!commitInjected && samePath(to, target) && path.basename(from) === 'catalog.tmp') {
+  if (!commitInjected && path.basename(to) === path.basename(target) && path.basename(from) === 'catalog.tmp') {
     commitInjected = true;
     originalRename(from, to);
     fs.writeFileSync(commitMarker, 'injected');
@@ -138,7 +122,7 @@ fs.renameSync = (from, to) => {
     error.code = 'EIO';
     throw error;
   }
-  if (!rollbackInjected && samePath(to, target) && path.basename(from) === 'catalog.backup') {
+  if (!rollbackInjected && path.basename(to) === path.basename(target) && path.basename(from) === 'catalog.backup') {
     rollbackInjected = true;
     fs.writeFileSync(rollbackMarker, 'injected');
     const error = new Error('injected rollback failure');
