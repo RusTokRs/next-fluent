@@ -6,7 +6,7 @@
 
 | Проход | Документ | Дата | Объём | Статус |
 | --- | --- | --- | --- | --- |
-| V57-01–V57-04 | [`ENGINEERING_AUDIT_V57.md`](../ENGINEERING_AUDIT_V57.md) | 04.12.2026 | 4 дефекта и 8 устаревших тестовых контрактов: usage analyzer, same-domain FQDN, locale diagnostics, typegen alias diagnostics | исправления и тестовые контракты обновлены; локальные тесты не запускались по просьбе владельца; CI после прохода ожидается |
+| V57-01–V57-06 | [`ENGINEERING_AUDIT_V57.md`](../ENGINEERING_AUDIT_V57.md) | 04.12.2026 | 5 исправлений логики/диагностики, 8 устаревших assertions, 3 Windows portability fixes; coverage debt | 805 тестов проходят во всех 8 CI-ячейках; build/dist/lint/typecheck/consumer/edge проходят; остаётся только coverage floor (порог не снижен) |
 | F01–F20 | [`ENGINEERING_AUDIT.md`](../ENGINEERING_AUDIT.md) | 24.09.2026 | 20 находок | закрыт |
 | N01–N36 | [`ENGINEERING_REVIEW.md`](../ENGINEERING_REVIEW.md) | 25.09.2026 | 36 находок | закрыт |
 | V3-01–V3-18 | [`ENGINEERING_AUDIT_V3.md`](../ENGINEERING_AUDIT_V3.md) | 26.09.2026 | 18 находок | закрыт; 2 пункта вне кода (см. ниже) |
