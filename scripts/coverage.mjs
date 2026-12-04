@@ -39,7 +39,12 @@ const run = spawnSync(
     `--test-coverage-functions=${FLOORS.functions}`,
     'test/*.test.mjs',
   ],
-  { encoding: 'utf8', maxBuffer: 128 * 1024 * 1024, cwd: process.cwd() }
+  {
+    encoding: 'utf8',
+    maxBuffer: 128 * 1024 * 1024,
+    cwd: process.cwd(),
+    env: { ...process.env, NODE_ENV: 'development', NEXT_FLUENT_COVERAGE_RUN: '1' },
+  }
 );
 
 if (run.stdout) process.stdout.write(run.stdout);

@@ -140,6 +140,25 @@ Storefront-chips = ["React Query", "Zod", "Tailwind"]
   assert.deepEqual(chips, ['React Query', 'Zod', 'Tailwind']);
 });
 
+test('development warning is emitted once across success and redirect responses', {
+  skip: process.env.NODE_ENV !== 'development',
+}, async () => {
+  const warnings = [];
+  const originalWarn = console.warn;
+  console.warn = (...args) => warnings.push(args.join(' '));
+  try {
+    const middleware = createI18nMiddleware({ ...middlewareBase, alternateLinks: true });
+    const success = await middleware(makeMiddlewareRequest('/en/docs'));
+    const redirect = await middleware(makeMiddlewareRequest('/docs'));
+    assert.equal(success.status, 200);
+    assert.equal(redirect.status, 307);
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /trustedHosts is not configured/);
+  } finally {
+    console.warn = originalWarn;
+  }
+});
+
 test('Middleware correctly redirects unlocalized routes to locale prefix', async () => {
   const middleware = createI18nMiddleware({
     locales: ['en', 'ru'],
