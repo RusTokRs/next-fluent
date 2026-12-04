@@ -12,7 +12,7 @@ test('typegen atomically replaces a destination swapped to a catalog hard link',
   const catalog = path.join(input, 'en.ftl');
   const output = path.join(root, 'messages.d.ts');
   fs.mkdirSync(input);
-  fs.writeFileSync(catalog, 'hello = Hello\\n');
+  fs.writeFileSync(catalog, 'hello = Hello\n');
   const originalCatalog = fs.readFileSync(catalog, 'utf8');
   const originalRename = fs.renameSync;
   let injected = false;
