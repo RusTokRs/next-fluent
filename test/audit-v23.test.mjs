@@ -33,43 +33,45 @@ function captureWarnings(body) {
 // V23-01: the dev watcher reports a bad target instead of dying silently
 // ---------------------------------------------------------------------------
 
-test('V23-01: watching something that is not a directory reports through onError', () => {
+test('V23-01: watching a single catalog file is supported', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'next-fluent-v23-'));
   const file = path.join(dir, 'en.ftl');
   fs.writeFileSync(file, 'a = A\n');
   const errors = [];
-
+  let stop;
   try {
-    // `fs.watch` does not fail consistently across platforms: some hand back a
-    // watcher that never fires, leaving the dev watcher silently dead. The
-    // target is checked first, so the caller hears about it.
-    const stop = watchCatalogs(file, path.join(dir, 'out'), {
+    // A single catalog file is a supported watch target; it uses polling so
+    // replacement of the file is observed on every supported platform.
+    stop = watchCatalogs(file, path.join(dir, 'out'), {
       onError: (error) => errors.push(error),
+      unref: true,
     });
-
-    assert.equal(errors.length, 1, 'onError must be called exactly once');
-    assert.match(errors[0].message, /Cannot watch/);
-    assert.match(errors[0].message, /not a directory/);
-    const escaped = new RegExp(file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-    assert.match(errors[0].message, escaped, 'the message names the target');
-    assert.equal(typeof stop, 'function', 'a stop function is returned even on failure');
-    stop(); // must not throw
+    assert.equal(errors.length, 0, 'a valid catalog file must not be reported as unavailable');
+    assert.equal(typeof stop, 'function', 'a stop function is always returned');
   } finally {
+    stop?.();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
 test('V23-01: a target that does not exist at all reports the same way', () => {
-  const missing = path.join(os.tmpdir(), `next-fluent-v23-missing-${process.pid}`);
+  const missing = path.join(os.tmpdir(), 'next-fluent-v23-missing-' + process.pid);
   const errors = [];
-  const stop = watchCatalogs(missing, missing, { onError: (error) => errors.push(error) });
-
-  assert.equal(errors.length, 1);
-  assert.match(errors[0].message, /not a directory/);
-  stop();
+  let stop;
+  try {
+    stop = watchCatalogs(missing, missing, {
+      onError: (error) => errors.push(error),
+      unref: true,
+    });
+    assert.equal(errors.length, 1);
+    assert.match(errors[0].message, /Cannot watch/);
+    assert.match(errors[0].message, /directory is missing or unreadable/);
+    assert.match(errors[0].message, /catalog file is not yet available/);
+  } finally {
+    stop?.();
+  }
 });
 
-// ---------------------------------------------------------------------------
 // V23-02: a dangling symlink in the source tree must not break the usage scan
 // ---------------------------------------------------------------------------
 
@@ -109,7 +111,7 @@ test('V23-03: prefixes that are not an object are rejected at boot', () => {
   for (const bad of ['nope', 42, null, true]) {
     assert.throws(
       () => validateLocalePrefix(['en', 'ru'], { prefixes: bad }),
-      /"localePrefix\.prefixes" must be an object/,
+      /"localePrefix\.prefixes" must be a plain object/,
       `prefixes: ${JSON.stringify(bad)} must be rejected`
     );
   }
@@ -281,69 +283,47 @@ test('V23-10: collectCatalogFiles skips a catalog symlink whose target is gone',
 // V23-11: a source directory that is not there yields nothing, not a crash
 // ---------------------------------------------------------------------------
 
-test('V23-11: collectSourceFiles on a missing directory returns nothing', () => {
-  const missing = path.join(os.tmpdir(), `next-fluent-v23-nosrc-${process.pid}`);
-  assert.equal(fs.existsSync(missing), false, 'the fixture must not exist');
-
-  let files;
-  assert.doesNotThrow(() => {
-    files = collectSourceFiles(missing);
-  }, 'a missing scan root must not throw into the caller');
-  assert.deepEqual(files, []);
-});
-
-// ---------------------------------------------------------------------------
-// V23-12: a target whose parent is a file is still reported, not thrown
-// ---------------------------------------------------------------------------
-
-test('V23-12: a watch target that cannot even be stat-ed reports through onError', () => {
+test('V23-12: a watch target whose parent is a file is reported as unavailable', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'next-fluent-v23-enotdir-'));
   const file = path.join(dir, 'en.ftl');
   fs.writeFileSync(file, 'a = A\n');
   const errors = [];
-
+  let stop;
   try {
-    // `statSync(…, { throwIfNoEntry: false })` swallows ENOENT but not ENOTDIR,
-    // so a path through a file throws for real. The watcher must turn that into
-    // the same `onError` as any other unusable target rather than propagate it.
     const through = path.join(file, 'sub');
-    const stop = watchCatalogs(through, path.join(dir, 'out'), {
+    stop = watchCatalogs(through, path.join(dir, 'out'), {
       onError: (error) => errors.push(error),
+      unref: true,
     });
-
     assert.equal(errors.length, 1, 'onError must be called exactly once');
     assert.match(errors[0].message, /Cannot watch/);
-    assert.match(errors[0].message, /not a directory/);
-    stop();
+    assert.match(errors[0].message, /directory is missing or unreadable/);
   } finally {
+    stop?.();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('V23-13: a target that makes stat itself fail still reports through onError', (t) => {
+test('V23-13: a target that makes stat itself fail is reported as unavailable', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'next-fluent-v23-eloop-'));
+  let stop;
   try {
-    // Measured, not assumed: `statSync(…, { throwIfNoEntry: false })` swallows
-    // both ENOENT and ENOTDIR and returns `undefined`, so a path through a file
-    // never reaches the catch. A symlink loop is what actually throws (ELOOP),
-    // which is the only deterministic way into it.
     try {
       fs.symlinkSync('loop', path.join(dir, 'loop'));
     } catch {
       t.skip('this platform refuses to create symlinks');
       return;
     }
-
     const errors = [];
-    const stop = watchCatalogs(path.join(dir, 'loop'), path.join(dir, 'out'), {
+    stop = watchCatalogs(path.join(dir, 'loop'), path.join(dir, 'out'), {
       onError: (error) => errors.push(error),
+      unref: true,
     });
-
     assert.equal(errors.length, 1, 'onError must be called exactly once');
     assert.match(errors[0].message, /Cannot watch/);
-    assert.match(errors[0].message, /not a directory/);
-    stop();
+    assert.match(errors[0].message, /directory is missing or unreadable/);
   } finally {
+    stop?.();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

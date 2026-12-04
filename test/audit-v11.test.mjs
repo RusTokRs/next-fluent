@@ -71,7 +71,7 @@ test('pseudo refuses an output directory that is the input directory', () => {
     // file, so the error named the wrong cause entirely.
     const { status, output } = runCli(p.dir, ['pseudo', '--input', 'messages', '--output', 'messages']);
     assert.equal(status, 1, output);
-    assert.match(output, /would overwrite the catalog/);
+    assert.match(output, /would overwrite an input catalog/);
     assert.ok(
       output.includes(path.join(p.dir, 'messages', 'en.ftl')),
       'the message names the file that would have been destroyed'
@@ -95,7 +95,7 @@ test('pseudo refuses an output file that is the input file', () => {
       'messages/en.ftl',
     ]);
     assert.equal(status, 1, output);
-    assert.match(output, /would overwrite the catalog/);
+    assert.match(output, /would overwrite an input catalog/);
     assert.equal(p.read('en.ftl'), 'greeting = Hi\n');
   } finally {
     p.cleanup();

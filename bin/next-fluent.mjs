@@ -196,7 +196,12 @@ function validateOutputs(files, destinations, inputDirectory, label) {
     const key = pathKey(actual);
     const identity = fileIdentity(dest);
     if (sourcePaths.has(key) || (identity !== null && sourceIds.has(identity))) {
-      throw new Error(`--output would overwrite an input catalog: ${dest}`);
+      const guidance = label === 'pseudo'
+        ? inputDirectory
+          ? ' Choose a different output directory.'
+          : ' Choose a different output path.'
+        : '';
+      throw new Error(`--output would overwrite an input catalog: ${dest}.${guidance}`);
     }
     if (destinationPaths.has(key) || (identity !== null && destinationIds.has(identity))) {
       throw new Error(`Multiple catalogs map to the same ${label} output: ${dest}`);
