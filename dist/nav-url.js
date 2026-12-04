@@ -58,12 +58,14 @@ function absoluteUrlFromObject(urlObj) {
   const hasUnsafeSegment = pathname.split("/").some((segment) => {
     try {
       const decoded = decodeURIComponent(segment);
-      return decoded === "." || decoded === ".." || decoded.includes("/") || decoded.includes("\\") || /[\u0000-\u001f\u007f]/.test(decoded);
+      return decoded === "." || decoded === ".." || decoded.includes("/") || decoded.includes("\\") || // eslint-disable-next-line no-control-regex -- reject control bytes after decoding a URL path segment
+      /[\u0000-\u001f\u007f]/.test(decoded);
     } catch {
       return true;
     }
   });
-  if (pathname.startsWith("//") || pathname.includes("\\") || /[?#\u0000-\u001f\u007f]/.test(pathname) || hasUnsafeSegment) {
+  if (pathname.startsWith("//") || pathname.includes("\\") || // eslint-disable-next-line no-control-regex -- reject control bytes and URL delimiters in pathnames
+  /[?#\u0000-\u001f\u007f]/.test(pathname) || hasUnsafeSegment) {
     throw new Error("[next-fluent] URL object pathname must be an internal path without query, hash, traversal or encoded separators.");
   }
   const rawSearch = typeof urlObj.search === "string" ? urlObj.search : "";

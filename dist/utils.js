@@ -261,7 +261,8 @@ function hasUnsafePathSegment(path) {
   return path.split("/").some((segment) => {
     try {
       const decoded = decodeURIComponent(segment);
-      return decoded === "." || decoded === ".." || decoded.includes("/") || decoded.includes("\\") || /[\u0000-\u001f\u007f]/.test(decoded);
+      return decoded === "." || decoded === ".." || decoded.includes("/") || decoded.includes("\\") || // eslint-disable-next-line no-control-regex -- reject control characters after URL decoding
+      /[\u0000-\u001f\u007f]/.test(decoded);
     } catch {
       return true;
     }
@@ -299,7 +300,8 @@ function validateLocalePrefix(locales, localePrefix) {
         '[next-fluent] "localePrefix.prefixes" contains an unsupported locale: "' + locale + '".'
       );
     }
-    if (typeof prefix !== "string" || !prefix.startsWith("/") || prefix.startsWith("//") || prefix.endsWith("/") || /[?#\\\u0000-\u001f\u007f]/.test(prefix) || prefix.split("/").slice(1).some((segment) => segment === "")) {
+    if (typeof prefix !== "string" || !prefix.startsWith("/") || prefix.startsWith("//") || prefix.endsWith("/") || // eslint-disable-next-line no-control-regex -- reject control characters and URL delimiters in locale prefixes
+    /[?#\\\u0000-\u001f\u007f]/.test(prefix) || prefix.split("/").slice(1).some((segment) => segment === "")) {
       throw new Error(
         '[next-fluent] "localePrefix.prefixes.' + locale + '" must be an absolute path without a trailing slash or repeated separators (received ' + JSON.stringify(prefix) + ")."
       );

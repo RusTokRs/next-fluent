@@ -35,5 +35,6 @@ Fix: explicitly typed prototype values as `unknown`, added narrowly scoped and e
 - The pre-fix CI failure was inspected directly: run `47156102723`, all eight jobs failed at the build step with the six missing-`loadConfig` diagnostics.
 - No local test suite, typecheck, or lint command was run, per the repository owner's instruction.
 - GitHub Actions run `47278469424` completed the build step; its `check-dist` gate identified ten stale generated ESM/CJS artifacts, synchronized in follow-up commit `89d79d6a`.
-- GitHub Actions run `47279130921` then confirmed build and dist synchronization, and exposed the twelve ESLint diagnostics documented in V31-04. Those source fixes are included in the current follow-up; CI will rerun against them.
+- GitHub Actions run `47279130921` confirmed build and dist synchronization, then exposed the twelve ESLint diagnostics documented in V31-04.
+- After those lint fixes were committed as `1474dc6f`, CI again completed the build successfully; `check-dist` then identified four generated files changed by the emitted lint comments and the `String(localePrefix)` diagnostic. The exact build outputs for those four files are synchronized in this follow-up. The next CI run will verify the final tree.
 - No `AGENTS.md` exists at the repository root or in the recursive file tree.
