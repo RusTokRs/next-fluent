@@ -30,18 +30,6 @@ import path from 'node:path';
 
 const FLOORS = { lines: 97, branches: 93, functions: 96.5 };
 
-// Run the comprehensive middleware suite last so the coverage worker that
-// loads the shared middleware entry records the complete request matrix.
-const testFiles = fs.readdirSync(path.join(process.cwd(), 'test'), { withFileTypes: true })
-  .filter((entry) => entry.isFile() && entry.name.endsWith('.test.mjs'))
-  .map((entry) => path.join('test', entry.name))
-  .sort((left, right) => left < right ? -1 : left > right ? 1 : 0);
-const middlewareCoverageFile = path.join('test', '000-middleware-coverage.test.mjs');
-const middlewareCoverageIndex = testFiles.indexOf(middlewareCoverageFile);
-if (middlewareCoverageIndex >= 0) {
-  testFiles.push(testFiles.splice(middlewareCoverageIndex, 1)[0]);
-}
-
 const reportPath = path.join(os.tmpdir(), `next-fluent-coverage-${process.pid}.tap`);
 fs.rmSync(reportPath, { force: true });
 
@@ -49,7 +37,6 @@ const run = spawnSync(
   process.execPath,
   [
     '--test',
-    '--test-concurrency=1',
     '--test-reporter=dot',
     '--test-reporter=tap',
     '--test-reporter-destination=stdout',
@@ -59,7 +46,7 @@ const run = spawnSync(
     `--test-coverage-lines=${FLOORS.lines}`,
     `--test-coverage-branches=${FLOORS.branches}`,
     `--test-coverage-functions=${FLOORS.functions}`,
-    ...testFiles,
+    'test/*.test.mjs',
   ],
   {
     encoding: 'utf8',
