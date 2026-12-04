@@ -214,9 +214,18 @@ type RouteUrlObject<Routes extends string> = {
       : Record<RouteParams<Path>, string | number | readonly (string | number)[]> & Record<string, unknown>;
   };
 }[Routes];
+type StaticRouteKeys<Routes extends string> =
+  Routes extends unknown
+    ? [RouteParams<Routes>] extends [never]
+      ? Routes
+      : never
+    : never;
+
 export type NavigationHref<Routes extends string = string> = string extends Routes
   ? Href
-  : Routes | `${Routes}?${string}` | `${Routes}#${string}` |
+  : StaticRouteKeys<Routes> |
+    `${StaticRouteKeys<Routes>}?${string}` |
+    `${StaticRouteKeys<Routes>}#${string}` |
     `https://${string}` | `http://${string}` | `mailto:${string}` | `#${string}` |
     RouteUrlObject<Routes>;
 

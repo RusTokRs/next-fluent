@@ -61,6 +61,10 @@ navigation.getPathname({ href: '/abut' });
 navigation.getPathname({ href: '/about', locale: 'fr' });
 // @ts-expect-error Dynamic route requires its parameter
 navigation.getPathname({ href: { pathname: '/products/[id]', query: {} } });
+// @ts-expect-error Dynamic route strings do not provide their required path parameters
+navigation.getPathname({ href: '/products/[id]' });
+// @ts-expect-error Query-string shorthand cannot substitute for dynamic path parameters
+navigation.getPathname({ href: '/products/[id]?id=123' });
 
 // V3: locale guard, named formats and error handling are typed.
 const locales = ['en', 'ru'] as const;

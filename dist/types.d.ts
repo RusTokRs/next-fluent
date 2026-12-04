@@ -139,7 +139,8 @@ type RouteUrlObject<Routes extends string> = {
         query: [RouteParams<Path>] extends [never] ? UrlObject['query'] : Record<RouteParams<Path>, string | number | readonly (string | number)[]> & Record<string, unknown>;
     };
 }[Routes];
-export type NavigationHref<Routes extends string = string> = string extends Routes ? Href : Routes | `${Routes}?${string}` | `${Routes}#${string}` | `https://${string}` | `http://${string}` | `mailto:${string}` | `#${string}` | RouteUrlObject<Routes>;
+type StaticRouteKeys<Routes extends string> = Routes extends unknown ? [RouteParams<Routes>] extends [never] ? Routes : never : never;
+export type NavigationHref<Routes extends string = string> = string extends Routes ? Href : StaticRouteKeys<Routes> | `${StaticRouteKeys<Routes>}?${string}` | `${StaticRouteKeys<Routes>}#${string}` | `https://${string}` | `http://${string}` | `mailto:${string}` | `#${string}` | RouteUrlObject<Routes>;
 export interface GetPathnameOptions<Routes extends string = string> {
     href: NavigationHref<Routes>;
     locale?: string;
