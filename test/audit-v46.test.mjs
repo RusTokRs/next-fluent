@@ -11,7 +11,7 @@ test('watchCatalogs rejects polling intervals that Node silently clamps to 1ms',
   const input = path.join(root, 'messages');
   const output = path.join(root, 'messages.d.ts');
   mkdirSync(input);
-  writeFileSync(path.join(input, 'en.ftl'), 'hello = Hello\\n');
+  writeFileSync(path.join(input, 'en.ftl'), 'hello = Hello\n');
 
   try {
     for (const intervalMs of [0, -1, 0.5, NaN, Infinity, -Infinity, 2_147_483_648]) {
