@@ -36,14 +36,22 @@ const FLOORS = { lines: 97, branches: 93, functions: 96.5 };
 const allTestFiles = fs.readdirSync(path.join(process.cwd(), 'test'), { withFileTypes: true })
   .filter((entry) => entry.isFile() && entry.name.endsWith('.test.mjs'))
   .map((entry) => path.join('test', entry.name));
-const middlewareCoverageFile = path.join('test', '000-middleware-coverage.test.mjs');
-const coverageTestFiles = allTestFiles.filter((file) =>
-  file === middlewareCoverageFile ||
-  !/createI18nMiddleware|dist\/middleware\.js|next-fluent\/middleware/.test(
+const middlewareImporterFiles = allTestFiles.filter((file) =>
+  /createI18nMiddleware|dist\\/middleware\\.js|next-fluent\\/middleware/.test(
     fs.readFileSync(file, 'utf8')
   )
 );
-const excludedMiddlewareTestFiles = allTestFiles.length - coverageTestFiles.length;
+const middlewareSuiteFiles = middlewareImporterFiles
+  .filter((file) => !['middleware-development.test.mjs', 'middleware-production.test.mjs'].includes(path.basename(file)))
+  .sort((left, right) => {
+    const priority = (file) => path.basename(file) === 'audit-v5.test.mjs' ? 0
+      : path.basename(file) === '000-middleware-coverage.test.mjs' ? 1
+      : 2;
+    return priority(left) - priority(right) || (left < right ? -1 : left > right ? 1 : 0);
+  });
+const coverageTestFiles = allTestFiles.filter((file) => !middlewareImporterFiles.includes(file));
+const middlewareSuitePath = path.join('test', '.middleware-coverage-suite.mjs');
+const deferredMiddlewareTestFiles = middlewareImporterFiles.length - middlewareSuiteFiles.length;
 
 const focusedMiddlewareRun = spawnSync(
   process.execPath,
@@ -72,6 +80,11 @@ console.log(
   `[next-fluent] Focused middleware coverage: ${focusedMiddlewareRow?.trim() ?? 'not reported'}.`
 );
 
+fs.writeFileSync(
+  middlewareSuitePath,
+  middlewareSuiteFiles.map((file) => `import './${path.basename(file)}';`).join('\\n')
+);
+
 const reportPath = path.join(os.tmpdir(), `next-fluent-coverage-${process.pid}.tap`);
 fs.rmSync(reportPath, { force: true });
 
@@ -89,6 +102,7 @@ const run = spawnSync(
     `--test-coverage-branches=${FLOORS.branches}`,
     `--test-coverage-functions=${FLOORS.functions}`,
     ...coverageTestFiles,
+    middlewareSuitePath,
   ],
   {
     encoding: 'utf8',
@@ -97,6 +111,8 @@ const run = spawnSync(
     env: { ...process.env, NODE_ENV: 'development', NEXT_FLUENT_COVERAGE_RUN: '1' },
   }
 );
+
+fs.rmSync(middlewareSuitePath, { force: true });
 
 const report = fs.existsSync(reportPath) ? fs.readFileSync(reportPath, 'utf8') : '';
 fs.rmSync(reportPath, { force: true });
@@ -122,7 +138,8 @@ console.log(
   `[next-fluent] Coverage worker: ${testTotals.join(' / ') || 'no TAP totals'}; ` +
     `middleware probes: ${middlewareProbes.length}/${middlewareProbeNames.length}; ` +
     `skipped: ${skippedMiddlewareProbes.length}; ` +
-    `other middleware test files deferred to the full suite: ${excludedMiddlewareTestFiles}.`
+    `middleware tests aggregated in one worker: ${middlewareSuiteFiles.length}; ` +
+    `environment-specific middleware tests deferred to the full suite: ${deferredMiddlewareTestFiles}.`
 );
 
 if (run.stdout) process.stdout.write(run.stdout);
