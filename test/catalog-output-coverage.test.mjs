@@ -153,7 +153,9 @@ test('pseudo commit refuses to replace an output whose inode changed after stagi
     fs.statSync = (target, ...args) => {
       if (path.resolve(String(target)) === destination) {
         destinationStats += 1;
-        if (destinationStats === 3) {
+        // The first two identity reads validate destinations; the third captures
+        // the staged output's baseline. Replace it during the post-staging validation.
+        if (destinationStats === 4) {
           replaced = true;
           fs.unlinkSync(destination);
           fs.renameSync(replacement, destination);
