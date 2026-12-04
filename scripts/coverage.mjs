@@ -31,7 +31,7 @@ const run = spawnSync(
   process.execPath,
   [
     '--test',
-    '--test-reporter=dot',
+    '--test-reporter=spec',
     '--experimental-test-coverage',
     '--test-coverage-include=dist/**',
     `--test-coverage-lines=${FLOORS.lines}`,
