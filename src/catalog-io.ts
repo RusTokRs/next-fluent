@@ -356,6 +356,9 @@ export function writeTypeDeclarations(input: string, output: string): TypegenRes
   if (previous === content) return { files, changed: false, output };
 
   fs.mkdirSync(path.dirname(output), { recursive: true });
+  // Recheck at the write boundary too: declaration generation and directory
+  // creation can take time, during which an output alias may have appeared.
+  validateTypegenOutput(files, output);
   fs.writeFileSync(output, content, 'utf8');
   return { files, changed: true, output };
 }

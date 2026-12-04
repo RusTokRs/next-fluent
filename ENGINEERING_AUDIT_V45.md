@@ -6,7 +6,7 @@
 
 ## Changes
 
-- Added one shared pre-write guard inside `writeTypeDeclarations()`, so every caller receives the same protection.
+- Added a shared guard inside `writeTypeDeclarations()` and revalidate again immediately before the write, so direct API calls, plugin startup and watcher regenerations receive the same protection.
 - Reject `.ftl` and `.json` output extensions.
 - Resolve existing symlinks (including parent-directory symlinks), reject dangling output symlinks, and compare both physical paths and device/inode identities to catch hard links.
 - Reject non-regular output targets.
