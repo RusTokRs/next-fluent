@@ -18,7 +18,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed (Runtime and diagnostics)
 
 - `check --usage` now recognizes the `locales` property in `createTranslator` fallback-bundle options and correctly applies the optional third namespace argument.
-- Navigation compares resolved domain identity rather than raw host spelling, so a trailing-dot FQDN with an explicit port remains on the current domain.
+- Navigation and trusted forwarded-host matching compare normalized host identities, so trailing-dot FQDNs with explicit ports do not trigger false cross-domain routing or expose the dotted internal authority.
 - Locale configuration distinguishes sparse arrays from invalid locale entries and reports the offending non-string locale; typegen reports input-catalog alias collisions before extension checks.
 
 ### Added

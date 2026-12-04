@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { defineRouting } from '../dist/routing.js';
-import { createI18nMiddleware } from '../dist/middleware.js';
+import { createI18nMiddleware, normalizeHostForMatching } from '../dist/middleware.js';
 import { normalizeLeadingSlashes } from '../dist/locale-prefix.js';
 import { resolveAcceptLanguage, matchSupportedLocale } from '../dist/utils.js';
 import { jsonToFluent } from '../dist/catalog.js';
@@ -108,6 +108,30 @@ test('trustedHosts: a foreign Host is refused with 421', async () => {
   );
   const response = await middleware(mockRequest('/', { host: 'evil.example' }));
   assert.equal(response.status, 421);
+});
+
+test('trusted forwarded hosts normalize trailing DNS dots before explicit ports', async () => {
+  assert.equal(normalizeHostForMatching('example.com.'), 'example.com');
+  assert.equal(normalizeHostForMatching('example.com.:8443'), 'example.com:8443');
+  assert.equal(normalizeHostForMatching('[::1]:3000'), '[::1]:3000');
+
+  const middleware = createI18nMiddleware(
+    defineRouting({
+      locales: ['en', 'ru'],
+      defaultLocale: 'en',
+      trustedHosts: ['example.com:8443'],
+    })
+  );
+  const response = await middleware(mockRequest('/about', {
+    host: 'example.com.:8443',
+    'x-forwarded-host': 'example.com:8443',
+    'accept-language': 'ru',
+  }));
+  assert.equal(
+    response.headers.get('location'),
+    'http://example.com:8443/ru/about',
+    'the canonical forwarded host should be reflected instead of the dotted internal authority'
+  );
 });
 
 test('cookie injection: hostile NEXT_LOCALE values fall back to a valid locale', async () => {

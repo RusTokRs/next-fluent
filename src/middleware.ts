@@ -84,7 +84,10 @@ const LOOPBACK_HOST = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i;
  * silently skipped domain routing for it.
  */
 export function normalizeHostForMatching(host: string): string {
-  return host.endsWith('.') ? host.slice(0, -1) : host;
+  const match = /^(\[[^\]]+\]|[^:]+)(:\d+)?$/.exec(host);
+  if (!match) return host;
+  const hostname = match[1].endsWith('.') ? match[1].slice(0, -1) : match[1];
+  return hostname + (match[2] ?? '');
 }
 
 export interface NextMiddlewareRequestLike {
