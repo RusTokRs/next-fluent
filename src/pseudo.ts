@@ -197,11 +197,28 @@ function wrapPatternEdges(pattern: Pattern, options: PseudoOptions): void {
 }
 
 /**
+ * Pseudo delimiters become Fluent TextElements. Raw braces start/end
+ * placeables and line breaks change the surrounding pattern structure, so
+ * reject them rather than silently generating a different or invalid catalog.
+ */
+function assertSafePseudoDelimiters(options: PseudoOptions): void {
+  for (const [name, value] of [['prefix', options.prefix], ['suffix', options.suffix]] as const) {
+    if (value === undefined) continue;
+    if (typeof value !== 'string' || /[{}\\r\\n]/.test(value)) {
+      throw new TypeError(
+        `[next-fluent] pseudoLocalizeFtl ${name} must be a string without braces or line breaks.`
+      );
+    }
+  }
+}
+
+/**
  * Transforms an entire FTL file content into pseudo-localized FTL.
  * Preserves message IDs, attributes, selectors, and comments. The pseudo
  * prefix/suffix wraps each message (and each select variant) as a whole.
  */
 export function pseudoLocalizeFtl(ftlContent: string, options: PseudoOptions = {}): string {
+  assertSafePseudoDelimiters(options);
   const resource = parseFtl(ftlContent, 'The catalog');
   // `FluentSerializer` drops `Junk` entries, so a message the parser could not
   // read would silently disappear from the generated pseudo locale — the
