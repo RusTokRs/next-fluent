@@ -11,7 +11,7 @@ import {
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
 const cli = fileURLToPath(new URL('../bin/next-fluent.mjs', import.meta.url));
@@ -59,7 +59,7 @@ fs.renameSync = (from, to) => {
 
     const result = spawnSync(
       process.execPath,
-      ['--import', preload, cli, 'pseudo', '--input', input, '--output', output],
+      ['--import', pathToFileURL(preload).href, cli, 'pseudo', '--input', input, '--output', output],
       { cwd: root, encoding: 'utf8' }
     );
 
@@ -135,7 +135,7 @@ fs.renameSync = (from, to) => {
 
     const result = spawnSync(
       process.execPath,
-      ['--import', preload, cli, 'pseudo', '--input', input, '--output', output],
+      ['--import', pathToFileURL(preload).href, cli, 'pseudo', '--input', input, '--output', output],
       { cwd: root, encoding: 'utf8' }
     );
 
