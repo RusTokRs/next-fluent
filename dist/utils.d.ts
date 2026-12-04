@@ -58,7 +58,9 @@ export interface TrustedHostPattern {
     readonly port?: number;
     readonly wildcard: boolean;
 }
+/** Validates and compiles the Host allow-list once when middleware is created. */
 export declare function compileTrustedHosts(value: unknown): readonly TrustedHostPattern[] | undefined;
+/** Checks a parsed request Host against a previously validated allow-list. */
 export declare function hostMatchesTrustedList(requestHost: string, protocol: string, patterns: readonly TrustedHostPattern[], portlessMatchesAny?: boolean): boolean;
 export declare function withKebabKey(key: string): string;
 export interface BuildKeyCandidatesOptions {

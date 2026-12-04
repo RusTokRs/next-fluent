@@ -27,5 +27,6 @@ Fix: the string branch of `NavigationHref` now contains only routes without rout
 - Added `test/audit-v31.test.mjs` for global and instance-scoped request loaders, server entry points, and immutable server locale configuration.
 - Added TypeScript consumer assertions proving dynamic route templates cannot be passed as raw strings or query-string shorthands.
 - The pre-fix CI failure was inspected directly: run `47156102723`, all eight jobs failed at the build step with the six missing-`loadConfig` diagnostics.
-- Tests, typecheck, lint, and build were not run in this pass, per the repository owner's instruction.
+- No local test suite, typecheck, or lint command was run, per the repository owner's instruction.
+- GitHub Actions run `47278469424` successfully completed the build step in the Linux matrix jobs. Its next `check-dist` step identified ten stale generated ESM/CJS artifacts left by earlier source changes; the exact outputs from that successful build were applied to those ten files in this follow-up. A new CI run will verify the synchronized distribution and continue the remaining gates.
 - No `AGENTS.md` exists at the repository root or in the recursive file tree.

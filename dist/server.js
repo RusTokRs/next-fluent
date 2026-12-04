@@ -30,7 +30,7 @@ function validateServerCookieNames(cookieNames) {
 }
 function configureServerI18n(config) {
   const localesProvided = config.locales !== void 0;
-  const locales = config.locales !== void 0 ? config.locales : globalLocales;
+  const locales = config.locales !== void 0 ? [...config.locales] : globalLocales;
   const defaultLocale = config.defaultLocale !== void 0 ? config.defaultLocale : globalDefaultLocale;
   if (localesProvided || globalLocalesConfigured) {
     validateI18nConfig({ locales, defaultLocale });
@@ -40,12 +40,10 @@ function configureServerI18n(config) {
     );
   }
   if (localesProvided) {
-    globalLocales = locales;
+    globalLocales = Object.freeze(locales);
     globalLocalesConfigured = true;
   }
-  globalDefaultLocale = localesProvided || globalLocalesConfigured
-    ? matchSupportedLocale(defaultLocale, locales) ?? defaultLocale
-    : canonicalizeLocale(defaultLocale) ?? defaultLocale;
+  globalDefaultLocale = localesProvided || globalLocalesConfigured ? matchSupportedLocale(defaultLocale, locales) ?? defaultLocale : canonicalizeLocale(defaultLocale) ?? defaultLocale;
 }
 function setRequestConfig(fn) {
   globalConfigFn = fn;
@@ -77,20 +75,13 @@ function setRequestLocale(locale, locales) {
   getRequestStore().locale = matched;
 }
 async function getLocale(options) {
-  if (options !== void 0 && (
-    typeof options !== "object" || options === null || Array.isArray(options) ||
-    Object.getPrototypeOf(options) !== Object.prototype && Object.getPrototypeOf(options) !== null
-  )) {
+  if (options !== void 0 && (typeof options !== "object" || options === null || Array.isArray(options) || Object.getPrototypeOf(options) !== Object.prototype && Object.getPrototypeOf(options) !== null)) {
     throw new Error("[next-fluent] getLocale options must be a plain object.");
   }
   if (options?.locales !== void 0 && !Array.isArray(options.locales)) {
     throw new Error('[next-fluent] "locales" must be a non-empty array.');
   }
-  const allowedLocales = options?.locales && options.locales.length > 0
-    ? options.locales
-    : globalLocalesConfigured && globalLocales.length > 0
-      ? globalLocales
-      : void 0;
+  const allowedLocales = options?.locales && options.locales.length > 0 ? options.locales : globalLocalesConfigured && globalLocales.length > 0 ? globalLocales : void 0;
   const requestedDefaultLocale = options?.defaultLocale ?? globalDefaultLocale;
   if (options !== void 0) {
     validateI18nConfig({
@@ -101,9 +92,7 @@ async function getLocale(options) {
     });
     validateServerCookieNames(options.cookieNames);
   }
-  const defLocale = allowedLocales
-    ? matchSupportedLocale(requestedDefaultLocale, allowedLocales) ?? requestedDefaultLocale
-    : canonicalizeLocale(requestedDefaultLocale) ?? requestedDefaultLocale;
+  const defLocale = allowedLocales ? matchSupportedLocale(requestedDefaultLocale, allowedLocales) ?? requestedDefaultLocale : canonicalizeLocale(requestedDefaultLocale) ?? requestedDefaultLocale;
   const store = getRequestStore();
   if (store.locale) {
     const matched = matchSupportedLocale(store.locale, allowedLocales ?? globalLocales);

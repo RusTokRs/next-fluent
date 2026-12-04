@@ -15,20 +15,14 @@ function isPathnames(value) {
   return true;
 }
 function isSafePathnameTemplate(value) {
-  if (
-    typeof value !== "string" || !value.startsWith("/") || value.startsWith("//") ||
-    /[?#\\\u0000-\u001f\u007f]/.test(value)
-  ) return false;
+  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//") || /[?#\\\u0000-\u001f\u007f]/.test(value)) return false;
   if (value === "/") return true;
   if (value.endsWith("/")) return false;
   for (const segment of value.slice(1).split("/")) {
     if (!segment) return false;
     try {
       const decoded = decodeURIComponent(segment);
-      if (
-        decoded === "." || decoded === ".." || decoded.includes("/") || decoded.includes("\\") ||
-        /[\u0000-\u001f\u007f]/.test(decoded)
-      ) return false;
+      if (decoded === "." || decoded === ".." || decoded.includes("/") || decoded.includes("\\") || /[\u0000-\u001f\u007f]/.test(decoded)) return false;
     } catch {
       return false;
     }

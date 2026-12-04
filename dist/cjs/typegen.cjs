@@ -81,7 +81,7 @@ function isMessageSourceArray(value) {
   for (let index = 0; index < items.length; index++) {
     if (!Object.hasOwn(items, index)) return false;
     const item = items[index];
-    if (typeof item === "string" || import_catalog.isFluentSourceArray(item) || import_catalog.isJsonCatalog(item)) continue;
+    if (typeof item === "string" || (0, import_catalog.isFluentSourceArray)(item) || (0, import_catalog.isJsonCatalog)(item)) continue;
     return false;
   }
   return true;

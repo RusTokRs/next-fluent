@@ -198,7 +198,9 @@ function catalogSnapshot(input) {
   try {
     const targetStats = import_node_fs.default.statSync(input);
     const isDirectory = targetStats.isDirectory();
-    if (!isDirectory && !(targetStats.isFile() && isCatalogFile(import_node_path.default.basename(input)))) return null;
+    if (!isDirectory && !(targetStats.isFile() && isCatalogFile(import_node_path.default.basename(input)))) {
+      return null;
+    }
     const files = isDirectory ? collectCatalogFiles(input) : [input];
     const root = isDirectory ? input : import_node_path.default.dirname(input);
     return files.map((file) => {
@@ -223,13 +225,15 @@ function watchCatalogs(input, output, handlers = {}) {
     if (targetUnavailable) return;
     targetUnavailable = true;
     handlers.onError?.(
-      new Error("[next-fluent] Cannot watch " + input + ": directory is missing or unreadable, or catalog file is not yet available.")
+      new Error(
+        "[next-fluent] Cannot watch " + input + ": directory is missing or unreadable, or catalog file is not yet available."
+      )
     );
   };
   const ensureWatchTarget = () => {
     try {
-      const stats = import_node_fs.default.statSync(input);
-      if (stats.isDirectory() || stats.isFile() && isCatalogFile(import_node_path.default.basename(input))) {
+      const stats2 = import_node_fs.default.statSync(input);
+      if (stats2.isDirectory() || stats2.isFile() && isCatalogFile(import_node_path.default.basename(input))) {
         targetUnavailable = false;
         return true;
       }
@@ -257,9 +261,9 @@ function watchCatalogs(input, output, handlers = {}) {
     if (poller) clearInterval(poller);
     watcher?.close();
   };
-  const startPolling = (initialSignature) => {
+  const startPolling = (initialSignature2) => {
     if (poller || stopped) return;
-    let signature = initialSignature;
+    let signature = initialSignature2;
     if (signature === null) reportUnavailable();
     poller = setInterval(() => {
       if (stopped) return;

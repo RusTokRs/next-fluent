@@ -156,7 +156,9 @@ function catalogSnapshot(input) {
   try {
     const targetStats = fs.statSync(input);
     const isDirectory = targetStats.isDirectory();
-    if (!isDirectory && !(targetStats.isFile() && isCatalogFile(path.basename(input)))) return null;
+    if (!isDirectory && !(targetStats.isFile() && isCatalogFile(path.basename(input)))) {
+      return null;
+    }
     const files = isDirectory ? collectCatalogFiles(input) : [input];
     const root = isDirectory ? input : path.dirname(input);
     return files.map((file) => {
@@ -181,13 +183,15 @@ function watchCatalogs(input, output, handlers = {}) {
     if (targetUnavailable) return;
     targetUnavailable = true;
     handlers.onError?.(
-      new Error("[next-fluent] Cannot watch " + input + ": directory is missing or unreadable, or catalog file is not yet available.")
+      new Error(
+        "[next-fluent] Cannot watch " + input + ": directory is missing or unreadable, or catalog file is not yet available."
+      )
     );
   };
   const ensureWatchTarget = () => {
     try {
-      const stats = fs.statSync(input);
-      if (stats.isDirectory() || stats.isFile() && isCatalogFile(path.basename(input))) {
+      const stats2 = fs.statSync(input);
+      if (stats2.isDirectory() || stats2.isFile() && isCatalogFile(path.basename(input))) {
         targetUnavailable = false;
         return true;
       }
@@ -215,9 +219,9 @@ function watchCatalogs(input, output, handlers = {}) {
     if (poller) clearInterval(poller);
     watcher?.close();
   };
-  const startPolling = (initialSignature) => {
+  const startPolling = (initialSignature2) => {
     if (poller || stopped) return;
-    let signature = initialSignature;
+    let signature = initialSignature2;
     if (signature === null) reportUnavailable();
     poller = setInterval(() => {
       if (stopped) return;

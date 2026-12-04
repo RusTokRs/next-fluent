@@ -272,7 +272,7 @@ function validateLocalePrefix(locales, localePrefix) {
   if (typeof localePrefix === "string") {
     if (!isLocalePrefixMode(localePrefix)) {
       throw new Error(
-        '[next-fluent] "localePrefix" must be one of ' + LOCALE_PREFIX_MODES.map((mode) => '"' + mode + '"').join(", ") + ' (received "' + localePrefix + '").'
+        '[next-fluent] "localePrefix" must be one of ' + LOCALE_PREFIX_MODES.map((mode2) => '"' + mode2 + '"').join(", ") + ' (received "' + localePrefix + '").'
       );
     }
     return;
@@ -299,22 +299,14 @@ function validateLocalePrefix(locales, localePrefix) {
         '[next-fluent] "localePrefix.prefixes" contains an unsupported locale: "' + locale + '".'
       );
     }
-    if (
-      typeof prefix !== "string" || !prefix.startsWith("/") || prefix.startsWith("//") ||
-      prefix.endsWith("/") || /[?#\\\u0000-\u001f\u007f]/.test(prefix) ||
-      prefix.split("/").slice(1).some((segment) => segment === "")
-    ) {
+    if (typeof prefix !== "string" || !prefix.startsWith("/") || prefix.startsWith("//") || prefix.endsWith("/") || /[?#\\\u0000-\u001f\u007f]/.test(prefix) || prefix.split("/").slice(1).some((segment) => segment === "")) {
       throw new Error(
-        '[next-fluent] "localePrefix.prefixes.' + locale +
-          '" must be an absolute path without a trailing slash or repeated separators (received ' +
-          JSON.stringify(prefix) + ').'
+        '[next-fluent] "localePrefix.prefixes.' + locale + '" must be an absolute path without a trailing slash or repeated separators (received ' + JSON.stringify(prefix) + ")."
       );
     }
     if (hasUnsafePathSegment(prefix)) {
       throw new Error(
-        '[next-fluent] "localePrefix.prefixes.' + locale +
-          '" must not contain traversal or encoded separator segments (received ' +
-          JSON.stringify(prefix) + ').'
+        '[next-fluent] "localePrefix.prefixes.' + locale + '" must not contain traversal or encoded separator segments (received ' + JSON.stringify(prefix) + ")."
       );
     }
     if (!effective.has(supported)) effective.set(supported, prefix);
@@ -392,16 +384,12 @@ function validateI18nConfig(options) {
     );
   }
   validateLocalePrefix(options.locales, options.localePrefix);
-  if (options.cookieName !== void 0 && (
-    typeof options.cookieName !== "string" || !VALID_COOKIE_NAME.test(options.cookieName)
-  )) {
+  if (options.cookieName !== void 0 && (typeof options.cookieName !== "string" || !VALID_COOKIE_NAME.test(options.cookieName))) {
     throw new Error(
       `[next-fluent] "cookieName" must be a valid HTTP cookie name (received ${JSON.stringify(options.cookieName)}).`
     );
   }
-  if (options.headerName !== void 0 && (
-    typeof options.headerName !== "string" || !VALID_HEADER_NAME.test(options.headerName)
-  )) {
+  if (options.headerName !== void 0 && (typeof options.headerName !== "string" || !VALID_HEADER_NAME.test(options.headerName))) {
     throw new Error(
       `[next-fluent] "headerName" must be a valid HTTP header name (received ${JSON.stringify(options.headerName)}).`
     );
@@ -409,8 +397,7 @@ function validateI18nConfig(options) {
 }
 function invalidTrustedHost() {
   throw new Error(
-    '[next-fluent] Invalid "trustedHosts" entry. Use a hostname, an optional numeric port, ' +
-      'or a *.example.com subdomain wildcard without a scheme or path.'
+    '[next-fluent] Invalid "trustedHosts" entry. Use a hostname, an optional numeric port, or a *.example.com subdomain wildcard without a scheme or path.'
   );
 }
 function explicitHostPort(authority) {
@@ -434,10 +421,7 @@ function explicitHostPort(authority) {
   return port;
 }
 function parseHostAuthority(authority, protocol) {
-  if (
-    typeof authority !== "string" || authority.length === 0 || authority.length > 320 ||
-    authority.trim() !== authority || /[\s/?#@\\,]/.test(authority)
-  ) return invalidTrustedHost();
+  if (typeof authority !== "string" || authority.length === 0 || authority.length > 320 || authority.trim() !== authority || /[\s/?#@\\,]/.test(authority)) return invalidTrustedHost();
   const port = explicitHostPort(authority);
   let parsed;
   try {
@@ -452,15 +436,11 @@ function parseHostAuthority(authority, protocol) {
   if (!hostname) return invalidTrustedHost();
   if (!(hostname.startsWith("[") && hostname.endsWith("]"))) {
     const labels = hostname.split(".");
-    if (
-      hostname.length > 253 ||
-      labels.some((label) =>
-        label.length === 0 || label.length > 63 ||
-        !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label)
-      )
-    ) return invalidTrustedHost();
+    if (hostname.length > 253 || labels.some(
+      (label) => label.length === 0 || label.length > 63 || !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label)
+    )) return invalidTrustedHost();
   }
-  return { hostname, ...(port === void 0 ? {} : { port }) };
+  return { hostname, ...port === void 0 ? {} : { port } };
 }
 function compileTrustedHosts(value) {
   if (value === void 0) return void 0;
@@ -503,8 +483,7 @@ function hostMatchesTrustedList(requestHost, protocol, patterns, portlessMatches
     if (pattern.port !== void 0 && pattern.port !== effectivePort) return false;
     if (pattern.port === void 0 && !portlessMatchesAny && candidate.port !== void 0) return false;
     if (!pattern.wildcard) return pattern.hostname === candidate.hostname;
-    return candidate.hostname !== pattern.hostname &&
-      candidate.hostname.endsWith("." + pattern.hostname);
+    return candidate.hostname !== pattern.hostname && candidate.hostname.endsWith("." + pattern.hostname);
   });
 }
 function withKebabKey(key) {
@@ -539,8 +518,8 @@ export {
   MAX_ACCEPT_LANGUAGE_RANGES,
   acceptedLanguageRanges,
   buildKeyCandidates,
-  compileTrustedHosts,
   canonicalizeLocale,
+  compileTrustedHosts,
   getLocaleDirection,
   hasLocale,
   hostMatchesTrustedList,

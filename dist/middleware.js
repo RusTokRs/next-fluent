@@ -1,4 +1,10 @@
-import { compileTrustedHosts, hostMatchesTrustedList, matchSupportedLocale, resolveAcceptLanguage, validateI18nConfig } from "./utils.js";
+import {
+  compileTrustedHosts,
+  hostMatchesTrustedList,
+  matchSupportedLocale,
+  resolveAcceptLanguage,
+  validateI18nConfig
+} from "./utils.js";
 import {
   localeNeedsPrefix,
   matchLocalePrefix,
@@ -91,9 +97,7 @@ function createI18nMiddleware(options) {
   const trustedHostPatterns = compileTrustedHosts(trustedHostEntries);
   if (isProduction && !trustedHostPatterns) {
     throw new Error(
-      '[next-fluent] "trustedHosts" is required in production unless "domains" provides the host allow-list. ' +
-        'Configure trustedHosts: ["example.com"] or add domain entries. If a reverse proxy rewrites Host, ' +
-        'include both the proxy-facing Host and the public forwarded host.'
+      '[next-fluent] "trustedHosts" is required in production unless "domains" provides the host allow-list. Configure trustedHosts: ["example.com"] or add domain entries. If a reverse proxy rewrites Host, include both the proxy-facing Host and the public forwarded host.'
     );
   }
   const cookieConfig = resolveCookieConfig(
@@ -113,8 +117,8 @@ function createI18nMiddleware(options) {
     const requestOrigin = new URL(request.url);
     const directHost = request.headers.get("host");
     const forwardedHost = request.headers.get("x-forwarded-host");
-    const trustedForwardedHost = forwardedHost && (normalizeHostForMatching(forwardedHost.toLowerCase()) === (directHost === null ? void 0 : normalizeHostForMatching(directHost.toLowerCase())) || domainHostPatterns?.some((patterns) =>
-      hostMatchesTrustedList(forwardedHost, requestOrigin.protocol, patterns, false)
+    const trustedForwardedHost = forwardedHost && (normalizeHostForMatching(forwardedHost.toLowerCase()) === (directHost === null ? void 0 : normalizeHostForMatching(directHost.toLowerCase())) || domainHostPatterns?.some(
+      (patterns) => hostMatchesTrustedList(forwardedHost, requestOrigin.protocol, patterns, false)
     ) === true && // A domain-matching forwarded host is how a proxy that does not rewrite
     // `Host` still names the public origin — but `x-forwarded-host` is a
     // request header, so a client can send it too. Letting it choose the
