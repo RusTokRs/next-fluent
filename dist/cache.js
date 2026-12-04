@@ -33,6 +33,22 @@ function computeSourceHash(source) {
 const resourceCache = new LRUCache(MAX_RESOURCE_CACHE);
 const bundleCache = new LRUCache(MAX_BUNDLE_CACHE);
 const functionBundleCaches = /* @__PURE__ */ new WeakMap();
+const functionIdentities = /* @__PURE__ */ new WeakMap();
+let nextFunctionIdentity = 0;
+function getFunctionSignature(functions) {
+  const entries = [];
+  for (const name of Object.keys(functions).sort()) {
+    const fn = functions[name];
+    if (typeof fn !== "function") return void 0;
+    let identity = functionIdentities.get(fn);
+    if (identity === void 0) {
+      identity = ++nextFunctionIdentity;
+      functionIdentities.set(fn, identity);
+    }
+    entries.push([name, identity]);
+  }
+  return JSON.stringify(entries);
+}
 let cacheGeneration = 0;
 function getFunctionBundleCache(functions) {
   let cache = functionBundleCaches.get(functions);
@@ -58,10 +74,12 @@ function getOrCreateResource(source) {
 function getCachedFluentBundle(locale, rawSource, options = {}) {
   const ftlSource = typeof rawSource === "string" ? stripCatalogBom(rawSource) : rawSource.map(stripCatalogBom);
   const useIsolating = options.useIsolating ?? true;
-  const hasCustomFunctions = options.functions && Object.keys(options.functions).length > 0;
+  const customFunctions = options.functions ? { ...options.functions } : void 0;
+  const hasCustomFunctions = customFunctions && Object.keys(customFunctions).length > 0;
+  const functionSignature = hasCustomFunctions ? getFunctionSignature(customFunctions) : "";
   const sourceHash = computeSourceHash(ftlSource);
-  const cacheKey = `${locale}:iso=${useIsolating}:gen=${cacheGeneration}:${sourceHash}`;
-  const cache = options.disableCache ? void 0 : hasCustomFunctions ? getFunctionBundleCache(options.functions) : bundleCache;
+  const cacheKey = `${locale}:iso=${useIsolating}:gen=${cacheGeneration}:fn=${functionSignature ?? "uncacheable"}:${sourceHash}`;
+  const cache = options.disableCache || hasCustomFunctions && functionSignature === void 0 ? void 0 : hasCustomFunctions ? getFunctionBundleCache(options.functions) : bundleCache;
   if (cache) {
     const cached = cache.get(cacheKey);
     if (cached && sameSource(cached.source, ftlSource)) {
@@ -73,7 +91,7 @@ function getCachedFluentBundle(locale, rawSource, options = {}) {
     useIsolating,
     functions: {
       ...defaultFunctions,
-      ...options.functions
+      ...customFunctions
     }
   });
   const sources = Array.isArray(ftlSource) ? ftlSource : [ftlSource];

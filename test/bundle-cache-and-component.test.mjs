@@ -27,6 +27,20 @@ welcome = Welcome, {$name}!
   assert.equal(stats.resourceCount, 1);
 });
 
+test('custom function cache invalidates when an entry changes on the same functions object', () => {
+  clearBundleCache();
+
+  const functions = { MARKER: () => 'first' };
+  const source = 'message = Hello';
+  const first = getCachedFluentBundle('en', source, { functions });
+  assert.equal(getCachedFluentBundle('en', source, { functions }), first);
+
+  functions.MARKER = () => 'second';
+  const updated = getCachedFluentBundle('en', source, { functions });
+  assert.notEqual(updated, first);
+  assert.equal(getCachedFluentBundle('en', source, { functions }), updated);
+});
+
 test('bundle cache isolates different locales and different sources without collision', () => {
   clearBundleCache();
 

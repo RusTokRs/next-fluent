@@ -74,6 +74,25 @@ interface CachedBundle {
  * A `WeakMap` keyed by that object keeps the isolation without leaking it.
  */
 const functionBundleCaches = new WeakMap<object, LRUCache<CachedBundle>>();
+const functionIdentities = new WeakMap<Function, number>();
+let nextFunctionIdentity = 0;
+
+function getFunctionSignature(
+  functions: Record<string, FluentFunction>
+): string | undefined {
+  const entries: [string, number][] = [];
+  for (const name of Object.keys(functions).sort()) {
+    const fn = functions[name];
+    if (typeof fn !== 'function') return undefined;
+    let identity = functionIdentities.get(fn);
+    if (identity === undefined) {
+      identity = ++nextFunctionIdentity;
+      functionIdentities.set(fn, identity);
+    }
+    entries.push([name, identity]);
+  }
+  return JSON.stringify(entries);
+}
 
 /**
  * Bumped by `clearBundleCache()`. Per-functions caches cannot be enumerated
@@ -117,11 +136,15 @@ export function getCachedFluentBundle(
     ? stripCatalogBom(rawSource)
     : rawSource.map(stripCatalogBom);
   const useIsolating = options.useIsolating ?? true;
-  const hasCustomFunctions = options.functions && Object.keys(options.functions).length > 0;
+  // Snapshot the function table once: its object identity can stay stable while
+  // callers replace entries, so cache identity must include each current value.
+  const customFunctions = options.functions ? { ...options.functions } : undefined;
+  const hasCustomFunctions = customFunctions && Object.keys(customFunctions).length > 0;
+  const functionSignature = hasCustomFunctions ? getFunctionSignature(customFunctions) : '';
 
   const sourceHash = computeSourceHash(ftlSource);
-  const cacheKey = `${locale}:iso=${useIsolating}:gen=${cacheGeneration}:${sourceHash}`;
-  const cache = options.disableCache
+  const cacheKey = `${locale}:iso=${useIsolating}:gen=${cacheGeneration}:fn=${functionSignature ?? 'uncacheable'}:${sourceHash}`;
+  const cache = options.disableCache || (hasCustomFunctions && functionSignature === undefined)
     ? undefined
     : hasCustomFunctions
       ? getFunctionBundleCache(options.functions as object)
@@ -139,7 +162,7 @@ export function getCachedFluentBundle(
     useIsolating,
     functions: {
       ...defaultFunctions,
-      ...options.functions,
+      ...customFunctions,
     },
   });
 
