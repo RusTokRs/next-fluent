@@ -6,7 +6,6 @@ import { createFluentBundle, createTranslator } from "./bundle.js";
 import { warnAboutDroppedEntries } from "./catalog-integrity.js";
 import { isFluentSourceArray, isJsonCatalog, jsonToFluent } from "./catalog.js";
 import { createFormatter } from "./formatter.js";
-import { computeSourceHash } from "./cache.js";
 import { resolveLocalizedPathname, switchLocaleHref } from "./nav-url.js";
 const FluentContext = createContext({
   locale: "en",
@@ -14,7 +13,6 @@ const FluentContext = createContext({
   fallbackBundle: null,
   debug: false
 });
-const STATIC_NOW = /* @__PURE__ */ new Date(0);
 function useStableFunctions(functions) {
   const ref = useRef(null);
   if (!functions) {
@@ -76,16 +74,6 @@ function FluentProvider({
     [fallbackMessages]
   );
   const stableFunctions = useStableFunctions(functions);
-  const messagesKey = useMemo(
-    () => isCatalogText(normalizedMessages) ? computeSourceHash(normalizedMessages) : null,
-    [normalizedMessages]
-  );
-  const fallbackMessagesKey = useMemo(
-    () => isCatalogText(normalizedFallbackMessages) ? computeSourceHash(normalizedFallbackMessages) : null,
-    [normalizedFallbackMessages]
-  );
-  const bundleIdentity = messagesKey ?? normalizedMessages;
-  const fallbackBundleIdentity = fallbackMessagesKey ?? normalizedFallbackMessages;
   const bundle = useMemo(() => {
     if (!normalizedMessages) return null;
     if (isCatalogText(normalizedMessages)) {
@@ -96,7 +84,7 @@ function FluentProvider({
       });
     }
     return normalizedMessages;
-  }, [locale, bundleIdentity, stableFunctions, useIsolating]);
+  }, [locale, normalizedMessages, stableFunctions, useIsolating]);
   const fallbackBundle = useMemo(() => {
     if (!normalizedFallbackMessages) return null;
     const fLocale = fallbackLocale || "en";
@@ -108,7 +96,7 @@ function FluentProvider({
       });
     }
     return normalizedFallbackMessages;
-  }, [fallbackLocale, fallbackBundleIdentity, stableFunctions, useIsolating]);
+  }, [fallbackLocale, normalizedFallbackMessages, stableFunctions, useIsolating]);
   const resolvedFallbackBundles = useMemo(() => {
     if (fallbackBundles) {
       return isFluentBundleArray(fallbackBundles) ? fallbackBundles : [fallbackBundles];
@@ -188,11 +176,11 @@ function useFormatter() {
 function useNow(options) {
   const context = useContext(FluentContext);
   const contextNow = context.now;
-  const [now, setNow] = useState(() => contextNow ?? STATIC_NOW);
+  const [now, setNow] = useState(() => new Date(contextNow?.getTime() ?? 0));
   const interval = options?.updateInterval;
   useEffect(() => {
     if (contextNow) {
-      setNow(contextNow);
+      setNow(new Date(contextNow.getTime()));
     } else {
       setNow(/* @__PURE__ */ new Date());
     }
@@ -202,7 +190,7 @@ function useNow(options) {
     const timer = setInterval(() => setNow(/* @__PURE__ */ new Date()), interval);
     return () => clearInterval(timer);
   }, [interval]);
-  return now;
+  return new Date(now.getTime());
 }
 function useTranslations(namespace) {
   const context = useContext(FluentContext);

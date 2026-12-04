@@ -17,6 +17,20 @@ function browserNormalizedHref(href) {
   const withoutDiscarded = href.replace(/[\u0009\u000a\u000d]/g, "");
   return withoutDiscarded.replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, "");
 }
+function isSafeInternalPathname(pathname) {
+  if (pathname.startsWith("//") || pathname.includes("\\") || /[?#\u0000-\u001f\u007f]/.test(pathname)) {
+    return false;
+  }
+  return pathname.split("/").every((segment) => {
+    try {
+      const decoded = decodeURIComponent(segment);
+      return decoded !== "." && decoded !== ".." && !decoded.includes("/") && !decoded.includes("\\") && // eslint-disable-next-line no-control-regex -- reject control bytes after decoding a path segment
+      !/[\u0000-\u001f\u007f]/.test(decoded);
+    } catch {
+      return false;
+    }
+  });
+}
 function assertSafeHref(href) {
   const trimmed = browserNormalizedHref(href);
   if (UNSAFE_HREF_SCHEME.test(trimmed) || WINDOWS_UNC_PREFIX.test(trimmed)) {
@@ -55,17 +69,7 @@ function absoluteUrlFromObject(urlObj) {
   }
   const rawPath = typeof urlObj.pathname === "string" && urlObj.pathname ? urlObj.pathname : "/";
   const pathname = rawPath.startsWith("/") ? rawPath : "/" + rawPath;
-  const hasUnsafeSegment = pathname.split("/").some((segment) => {
-    try {
-      const decoded = decodeURIComponent(segment);
-      return decoded === "." || decoded === ".." || decoded.includes("/") || decoded.includes("\\") || // eslint-disable-next-line no-control-regex -- reject control bytes after decoding a URL path segment
-      /[\u0000-\u001f\u007f]/.test(decoded);
-    } catch {
-      return true;
-    }
-  });
-  if (pathname.startsWith("//") || pathname.includes("\\") || // eslint-disable-next-line no-control-regex -- reject control bytes and URL delimiters in pathnames
-  /[?#\u0000-\u001f\u007f]/.test(pathname) || hasUnsafeSegment) {
+  if (!isSafeInternalPathname(pathname)) {
     throw new Error("[next-fluent] URL object pathname must be an internal path without query, hash, traversal or encoded separators.");
   }
   const rawSearch = typeof urlObj.search === "string" ? urlObj.search : "";
@@ -115,8 +119,8 @@ function formatUrlObject(urlObj) {
   if (!pathname.startsWith("/")) {
     pathname = `/${pathname}`;
   }
-  if (pathname.startsWith("//") || pathname.includes("\\") || /[\u0000-\u001f]/.test(pathname)) {
-    throw new Error("[next-fluent] URL object pathname must be an internal path.");
+  if (!isSafeInternalPathname(pathname)) {
+    throw new Error("[next-fluent] URL object pathname must be an internal path without traversal or encoded separators.");
   }
   const params = new URLSearchParams();
   if (embeddedSearch) {
@@ -199,6 +203,9 @@ function resolveLocalizedPathname(options, config) {
   rawPathname = rawPathname.replace(/\\+/g, "/");
   if (!rawPathname.startsWith("/")) {
     rawPathname = `/${rawPathname}`;
+  }
+  if (!isSafeInternalPathname(rawPathname)) {
+    throw new Error("[next-fluent] URL pathname must be an internal path without traversal or encoded separators.");
   }
   if (basePath && (rawPathname === basePath || rawPathname.startsWith(`${basePath}/`))) {
     rawPathname = rawPathname.slice(basePath.length) || "/";

@@ -193,8 +193,8 @@ function createI18nMiddleware(input) {
       return externalPath;
     };
     const canonicalPath = (locale, externalPath) => pathnames ? localizePath(externalPath, locale, locale, pathnames, void 0, allLocales).pathname : externalPath;
-    const cookieLocale = localeDetection ? matchSupportedLocale(
-      request.cookies.get(cookieConfig?.name ?? cookieName)?.value || (cookieName !== "NEXT_LOCALE" ? request.cookies.get("NEXT_LOCALE")?.value : void 0),
+    const cookieLocale = localeDetection && cookieConfig ? matchSupportedLocale(
+      request.cookies.get(cookieConfig.name)?.value || (cookieName !== "NEXT_LOCALE" ? request.cookies.get("NEXT_LOCALE")?.value : void 0),
       locales
     ) : void 0;
     const headerLocale = localeDetection ? resolveAcceptLanguage(request.headers.get("accept-language"), locales, defaultLocale) : void 0;
@@ -267,7 +267,7 @@ function createI18nMiddleware(input) {
       return response;
     };
     const markDetected = (response) => {
-      if (localeDetection) response.headers.append("Vary", "Accept-Language, Cookie");
+      if (localeDetection) response.headers.append("Vary", cookieConfig ? "Accept-Language, Cookie" : "Accept-Language");
       return response;
     };
     const createRedirect = (targetUrl, targetLocale) => {

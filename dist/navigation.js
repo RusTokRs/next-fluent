@@ -118,12 +118,20 @@ function createNavigation(input) {
   }
   function redirect(url, options) {
     const [href, opts] = redirectArgs(url, options);
-    const target = getPathname({ href, locale: redirectLocale(opts.locale), forcePrefix: opts.forcePrefix });
+    const target = switchLocaleHref(
+      getPathname({ href, locale: redirectLocale(opts.locale), forcePrefix: opts.forcePrefix }),
+      opts.locale,
+      config
+    );
     return nextRedirect(target, opts.type ? RedirectType[opts.type] : void 0);
   }
   function permanentRedirect(url, options) {
     const [href, opts] = redirectArgs(url, options);
-    const target = getPathname({ href, locale: redirectLocale(opts.locale), forcePrefix: opts.forcePrefix });
+    const target = switchLocaleHref(
+      getPathname({ href, locale: redirectLocale(opts.locale), forcePrefix: opts.forcePrefix }),
+      opts.locale,
+      config
+    );
     return nextPermanentRedirect(target, opts.type ? RedirectType[opts.type] : void 0);
   }
   return {
