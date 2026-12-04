@@ -91,6 +91,33 @@ test('route templates reject duplicate parameters, misplaced catch-alls and prot
   }
 });
 
+
+test('route templates reject parameter-kind changes but allow parameter reordering', () => {
+  const invalidPathnames = [
+    [{ '/docs/[id]': { en: '/docs/[...id]' } }, /Route parameters differ/],
+    [{ '/docs/[...slug]': { en: '/docs/[slug]' } }, /Route parameters differ/],
+    [{ '/docs/[[...slug]]': { en: '/docs/[...slug]' } }, /Route parameters differ/],
+    [{ '/docs/[id]': { en: '/docs/[[...id]]' } }, /Route parameters differ/],
+  ];
+  for (const factory of [defineRouting, createNavigation, createI18nMiddleware, createI18n]) {
+    for (const [pathnames, expected] of invalidPathnames) {
+      assert.throws(() => factory({ ...base, pathnames }), expected);
+    }
+  }
+
+  const pathnames = {
+    '/users/[userId]/posts/[postId]': {
+      en: '/users/[userId]/posts/[postId]',
+      ru: '/posts/[postId]/users/[userId]',
+    },
+  };
+  const nav = createNavigation({ ...base, pathnames });
+  assert.equal(
+    nav.getPathname({ href: '/users/42/posts/7', locale: 'ru' }),
+    '/ru/posts/7/users/42'
+  );
+});
+
 test('domain names differing only by a terminal DNS dot are duplicates', () => {
   const routing = { ...base, domains: [
     { domain: 'example.com', defaultLocale: 'en' },

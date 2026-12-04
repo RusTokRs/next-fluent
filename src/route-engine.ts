@@ -230,7 +230,7 @@ export function rewriteLocalizedPath(
     : result;
 }
 
-function routeParameterNames(template: string): string[] {
+function routeParameterSignature(template: string): string[] {
   const parts = segments(template);
   const names = new Set<string>();
   const result: string[] = [];
@@ -244,7 +244,7 @@ function routeParameterNames(template: string): string[] {
       throw new Error(`[next-fluent] Catch-all route parameter "${variable.name}" must be the final segment in pathname template: ${template}.`);
     }
     names.add(variable.name);
-    result.push(variable.name);
+    result.push(`${variable.name}:${variable.kind}`);
   }
   return result.sort();
 }
@@ -275,10 +275,10 @@ export function validatePathnames(locales: readonly string[], pathnames?: Pathna
       const key = external.toLowerCase();
       if (seen.has(key)) throw new Error('[next-fluent] Duplicate pathname for ' + locale + ': ' + external);
       seen.add(key);
-      const internalParams = routeParameterNames(internal);
-      const externalParams = routeParameterNames(external);
+      const internalParams = routeParameterSignature(internal);
+      const externalParams = routeParameterSignature(external);
       if (internalParams.join() !== externalParams.join()) {
-        throw new Error('[next-fluent] Route parameters differ for ' + internal + ' (' + locale + ').');
+        throw new Error('[next-fluent] Route parameters differ (names or kinds) for ' + internal + ' (' + locale + ').');
       }
     }
   }
