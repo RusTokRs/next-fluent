@@ -18,9 +18,13 @@ test('typegen atomically replaces a destination swapped to a catalog hard link',
   let injected = false;
   let catalogAfter = '';
   let outputAfter = '';
+  const canonicalPath = (value) => {
+    const absolute = path.resolve(value);
+    return path.join(fs.realpathSync.native(path.dirname(absolute)), path.basename(absolute));
+  };
   const samePath = (left, right) => {
-    const a = path.resolve(left);
-    const b = path.resolve(right);
+    const a = canonicalPath(left);
+    const b = canonicalPath(right);
     return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
   };
 

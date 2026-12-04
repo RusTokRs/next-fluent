@@ -41,9 +41,13 @@ import path from 'node:path';
 const target = ${JSON.stringify(secondOutput)};
 const marker = ${JSON.stringify(marker)};
 const originalRename = fs.renameSync;
+const canonicalPath = (value) => {
+  const absolute = path.resolve(value);
+  return path.join(fs.realpathSync.native(path.dirname(absolute)), path.basename(absolute));
+};
 const samePath = (left, right) => {
-  const a = path.resolve(left);
-  const b = path.resolve(right);
+  const a = canonicalPath(left);
+  const b = canonicalPath(right);
   return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
 };
 let injected = false;
@@ -114,9 +118,13 @@ const target = ${JSON.stringify(secondOutput)};
 const commitMarker = ${JSON.stringify(commitMarker)};
 const rollbackMarker = ${JSON.stringify(rollbackMarker)};
 const originalRename = fs.renameSync;
+const canonicalPath = (value) => {
+  const absolute = path.resolve(value);
+  return path.join(fs.realpathSync.native(path.dirname(absolute)), path.basename(absolute));
+};
 const samePath = (left, right) => {
-  const a = path.resolve(left);
-  const b = path.resolve(right);
+  const a = canonicalPath(left);
+  const b = canonicalPath(right);
   return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
 };
 let commitInjected = false;
