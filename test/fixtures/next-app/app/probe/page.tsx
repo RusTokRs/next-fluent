@@ -1,8 +1,8 @@
 import { headers } from 'next/headers';
+import { clearBundleCache } from 'next-fluent';
 import {
   getFormatter,
   getFormats,
-  clearBundleCache,
   getLocale,
   getMessages,
   getNow,
