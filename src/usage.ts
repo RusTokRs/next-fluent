@@ -412,6 +412,7 @@ function readObjectNamespace(text: string): {
     if (unreadable) break;
 
     if (colon === -1) {
+      if (raw === 'locales' || /^locales\\s*\\(/.test(raw) || /^(?:get|set)\\s+locales\\b/.test(raw)) hasLocales = true;
       if (
         raw === 'namespace' ||
         /^namespace\s*\(/.test(raw) ||
