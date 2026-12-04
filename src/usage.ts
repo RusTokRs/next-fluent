@@ -200,15 +200,21 @@ function scanStringLiteral(text: string, start: number): number {
  * were false; an expression is now unverifiable (a dynamic site), which is what
  * it is.
  */
+const SIMPLE_TYPE_REFERENCE = String.raw`[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*`;
+const TYPE_ONLY_SUFFIX = new RegExp(
+  `^(?:as\\s+(?:const(?:\\s+satisfies\\s+${SIMPLE_TYPE_REFERENCE})?|${SIMPLE_TYPE_REFERENCE})|satisfies\\s+${SIMPLE_TYPE_REFERENCE})$`
+);
+
 function staticString(argument: string): string | undefined {
   const text = argument.trim();
   const end = scanStringLiteral(text, 0);
   if (end === -1) return undefined;
   const rest = text.slice(end).trim();
-  if (rest !== '' && rest !== '!' && !/^(?:as|satisfies)\s+[\s\S]+$/.test(rest)) return undefined;
+  // Only accept complete type-only suffixes. A broad "as/satisfies ..." match
+  // also swallowed runtime expressions such as `('key' as string) + suffix`.
+  if (rest !== '' && rest !== '!' && !TYPE_ONLY_SUFFIX.test(rest)) return undefined;
   return text.slice(1, end - 1);
 }
-
 /** `namespace: 'x'` inside an options object. */
 const NAMESPACE_PROPERTY = /namespace\s*:\s*(['"`])([^'"`]*)\1/;
 
