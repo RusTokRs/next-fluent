@@ -18,5 +18,5 @@ Focused follow-up to the CLI output preflight in V44 and the atomic typegen writ
 ## Verification
 
 - Regression added in `test/audit-v53.test.mjs`; it has not been executed at the owner's request.
-- Build and generated `dist/` synchronization are pending the CI-generated artifact. No test, build, or lint result is claimed by this audit.
-- The audit remains open until the owner runs the regression and the generated artifacts are synchronized and verified.
+- Generated `dist/` artifacts were synchronized from the CI build artifact in commit `6ba3d59739cf0249a0bba8a2f805f8266be6d5ef`. The subsequent CI run passed build, `check-dist`, ESLint, TypeScript, generated consumer types, and consumer contract before entering the test suite. This agent did not run tests locally, per the owner's instruction.
+- The finding is implemented; the audit remains open pending completion of the CI test and integration matrix.

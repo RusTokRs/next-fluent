@@ -211,33 +211,163 @@ function validateOutputs(files, destinations, inputDirectory, label) {
 }
 
 /**
- * Atomically replace one pseudo-localized catalog after a final path check.
- *
- * Resolve the destination before validating it: if it became a symlink to an
- * input after the initial preflight, the resolved input path is rejected.
- * After that point rename targets the resolved directory entry, so a later
- * symlink/hard-link substitution is replaced rather than followed.
+ * Check whether a path currently names a filesystem entry, including a broken
+ * symlink. lstat avoids following an output link during rollback.
  */
-function writePseudoOutput(files, inputDirectory, allDestinations, output, content) {
-  const destination = physicalPath(output);
-  const checkedDestinations = allDestinations.map((candidate) =>
-    candidate === output ? destination : candidate
-  );
-  validateOutputs(files, checkedDestinations, inputDirectory, 'pseudo');
+function pseudoPathExists(value) {
+  return Boolean(value && fs.lstatSync(value, { throwIfNoEntry: false }));
+}
 
-  const directory = path.dirname(destination);
-  const temporaryDirectory = fs.mkdtempSync(path.join(directory, '.next-fluent-pseudo-'));
-  const temporaryFile = path.join(temporaryDirectory, 'catalog.tmp');
-  try {
-    fs.writeFileSync(temporaryFile, content, { encoding: 'utf8', flag: 'wx' });
-    const previousStats = fs.lstatSync(destination, { throwIfNoEntry: false });
-    if (previousStats?.isFile()) {
-      fs.chmodSync(temporaryFile, previousStats.mode & 0o777);
+/** Remove transaction staging directories without masking the original error. */
+function cleanupPseudoTransaction(entries) {
+  for (const entry of entries) {
+    if (!entry.temporaryDirectory) continue;
+    try {
+      fs.rmSync(entry.temporaryDirectory, { recursive: true, force: true });
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      console.warn(
+        `[next-fluent] Could not clean up pseudo transaction files at ${entry.temporaryDirectory}: ${detail}`
+      );
     }
-    fs.renameSync(temporaryFile, destination);
-  } finally {
-    fs.rmSync(temporaryDirectory, { recursive: true, force: true });
   }
+}
+
+/**
+ * Stage every pseudo catalog before committing any of them. Existing outputs
+ * are retained as same-filesystem backups until all replacements succeed.
+ * If a later rename fails, earlier replacements are reversed in reverse order.
+ *
+ * This provides rollback for reported filesystem errors; it is not a crash-
+ * atomic multi-file transaction. A process or machine crash during commit can
+ * still leave a partially installed set and its recovery files.
+ */
+function writePseudoOutputsTransactionally(files, inputDirectory, generated) {
+  const entries = [];
+
+  try {
+    for (const { dest, content } of generated) {
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      entries.push({
+        requestedDestination: dest,
+        destination: physicalPath(dest),
+        content,
+        temporaryDirectory: null,
+        stageFile: null,
+        backupFile: null,
+        hadPrevious: false,
+        previousIdentity: null,
+        installAttempted: false,
+        installed: false,
+      });
+    }
+
+    const destinations = entries.map((entry) => entry.destination);
+    validateOutputs(files, destinations, inputDirectory, 'pseudo');
+
+    // Stage all files first. A parse, permission, or disk error here leaves
+    // every existing output untouched.
+    for (const entry of entries) {
+      if (physicalPath(entry.requestedDestination) !== entry.destination) {
+        throw new Error(
+          `Pseudo output path changed while generating catalogs: ${entry.requestedDestination}`
+        );
+      }
+
+      const previousStats = fs.lstatSync(entry.destination, { throwIfNoEntry: false });
+      entry.hadPrevious = Boolean(previousStats);
+      entry.previousIdentity = entry.hadPrevious ? fileIdentity(entry.destination) : null;
+      entry.temporaryDirectory = fs.mkdtempSync(
+        path.join(path.dirname(entry.destination), '.next-fluent-pseudo-')
+      );
+      entry.stageFile = path.join(entry.temporaryDirectory, 'catalog.tmp');
+      entry.backupFile = path.join(entry.temporaryDirectory, 'catalog.backup');
+
+      fs.writeFileSync(entry.stageFile, entry.content, { encoding: 'utf8', flag: 'wx' });
+      if (previousStats?.isFile()) {
+        fs.chmodSync(entry.stageFile, previousStats.mode & 0o777);
+      }
+    }
+
+    // Recheck the complete set after staging, then check each destination
+    // again immediately before moving its original entry out of the way.
+    validateOutputs(files, destinations, inputDirectory, 'pseudo');
+
+    for (const entry of entries) {
+      if (physicalPath(entry.requestedDestination) !== entry.destination) {
+        throw new Error(
+          `Pseudo output path changed before commit: ${entry.requestedDestination}`
+        );
+      }
+
+      const currentStats = fs.lstatSync(entry.destination, { throwIfNoEntry: false });
+      if (Boolean(currentStats) !== entry.hadPrevious) {
+        throw new Error(`Pseudo output changed before commit: ${entry.destination}`);
+      }
+      if (
+        entry.hadPrevious &&
+        entry.previousIdentity !== null &&
+        fileIdentity(entry.destination) !== entry.previousIdentity
+      ) {
+        throw new Error(`Pseudo output was replaced before commit: ${entry.destination}`);
+      }
+
+      if (entry.hadPrevious) {
+        fs.renameSync(entry.destination, entry.backupFile);
+      }
+
+      entry.installAttempted = true;
+      fs.renameSync(entry.stageFile, entry.destination);
+      entry.installed = true;
+    }
+  } catch (error) {
+    const rollbackErrors = [];
+
+    for (let index = entries.length - 1; index >= 0; index -= 1) {
+      const entry = entries[index];
+      try {
+        const stageExists = pseudoPathExists(entry.stageFile);
+        const destinationExists = pseudoPathExists(entry.destination);
+        const backupExists = pseudoPathExists(entry.backupFile);
+        const installed =
+          entry.installed ||
+          (entry.installAttempted && !stageExists && destinationExists);
+
+        if (installed && destinationExists) {
+          fs.unlinkSync(entry.destination);
+        }
+
+        if (backupExists) {
+          if (pseudoPathExists(entry.destination)) {
+            throw new Error(
+              `Cannot restore previous pseudo catalog because the destination is occupied: ${entry.destination}`
+            );
+          }
+          fs.renameSync(entry.backupFile, entry.destination);
+        }
+      } catch (rollbackError) {
+        rollbackErrors.push(
+          rollbackError instanceof Error ? rollbackError.message : String(rollbackError)
+        );
+      }
+    }
+
+    if (rollbackErrors.length > 0) {
+      const recoveryDirectories = entries
+        .filter((entry) => entry.temporaryDirectory && pseudoPathExists(entry.temporaryDirectory))
+        .map((entry) => entry.temporaryDirectory);
+      const original = error instanceof Error ? error.message : String(error);
+      throw new Error(
+        `Pseudo-localization failed: ${original}. Rollback was incomplete: ${rollbackErrors.join('; ')}. Recovery data was retained in: ${recoveryDirectories.join(', ')}`,
+        { cause: error }
+      );
+    }
+
+    cleanupPseudoTransaction(entries);
+    throw error;
+  }
+
+  cleanupPseudoTransaction(entries);
 }
 
 // ---------------------------------------------------------------------------
@@ -396,12 +526,9 @@ if (command === 'pseudo') {
     process.exit(1);
   }
 
-  // Everything is generated in memory first. Writing file by file meant that a
-  // catalog that fails to parse half-way through left the files before it
-  // already replaced — with the source directory as the output (see below) that
-  // is silent, irreversible data loss reported as an error about a different
-  // file. Generating first makes the command all-or-nothing for anything but the
-  // write syscalls themselves.
+  // Generate every catalog before touching outputs, then stage the full set.
+  // The commit phase keeps backups and rolls back earlier replacements if a
+  // later filesystem operation fails.
   const isDirectoryInput = fs.statSync(inputPath).isDirectory();
   if (isDirectoryInput && resolvedOutput.endsWith('.ftl')) {
     console.error('Error: --output must be a directory when --input is a directory.');
@@ -427,18 +554,13 @@ if (command === 'pseudo') {
     content: runGuarded(() => pseudoLocalizeFtl(readCatalog(source))),
   }));
 
-  runGuarded(() => {
-    for (const { dest, content } of generated) {
-      fs.mkdirSync(path.dirname(dest), { recursive: true });
-      writePseudoOutput(
-        files,
-        isDirectoryInput ? inputPath : null,
-        destinations.map(({ dest: candidate }) => candidate),
-        dest,
-        content
-      );
-    }
-  });
+  runGuarded(() =>
+    writePseudoOutputsTransactionally(
+      files,
+      isDirectoryInput ? inputPath : null,
+      generated
+    )
+  );
 
   console.log(
     isDirectoryInput

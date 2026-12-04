@@ -14,5 +14,5 @@
 ## Verification
 
 - Regression test added in `test/audit-v52.test.mjs`; it has not yet been executed.
-- Build output in `dist/` remains pending synchronization through the generated-dist CI artifact.
-- CI remains intentionally ignored while queued; this finding is not marked closed until build and tests are observed passing.
+- Generated `dist/` artifacts were synchronized in commit `6ba3d59739cf0249a0bba8a2f805f8266be6d5ef`.
+- The current CI run passed build, `check-dist`, ESLint, TypeScript, generated consumer types, and consumer contract before entering the test suite; the finding remains open pending completion of the test and integration matrix. No tests were run locally by this agent.
