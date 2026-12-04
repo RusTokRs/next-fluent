@@ -1,4 +1,4 @@
-import { parseFtl } from './ftl-parse';
+import { effectiveMessages, parseFtlSources } from './ftl-parse';
 import { buildKeyCandidates } from './utils';
 import { toFluentSource, type MessageSource } from './catalog';
 
@@ -768,16 +768,13 @@ interface CatalogIndex {
 }
 
 function indexCatalog(source: MessageSource): CatalogIndex {
-  const combined = toFluentSource(source);
-  const text = typeof combined === 'string' ? combined : combined.join('\n');
-  const resource = parseFtl(text, 'The catalog');
+  const resource = parseFtlSources(toFluentSource(source), 'The catalog');
   const keys = new Set<string>();
   const withAttributes = new Set<string>();
   const withValue = new Set<string>();
   const attributeOnly = new Set<string>();
 
-  for (const entry of resource.body) {
-    if (entry.type !== 'Message') continue;
+  for (const entry of effectiveMessages(resource).values()) {
     if (entry.value) {
       keys.add(entry.id.name);
       withValue.add(entry.id.name);

@@ -30,6 +30,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Reject JSON message-ID collisions even when literal dotted keys and nested paths have the same diagnostic spelling.
+- Parse FTL resource arrays independently in catalog checks, typegen, usage analysis and namespace pruning, preserving per-resource BOM handling and runtime resource boundaries.
+- Compare and prune effective last-wins message definitions, not attributes or dependencies removed by overrides; use a map for linear-time duplicate-ID merging in typegen.
 - Separate exact routing locale identity from language negotiation; regional locales keep their own prefixes and domain membership, and invalid domain/prefix locale declarations are rejected.
 - Snapshot direct middleware, navigation and runtime factory inputs so later caller mutations cannot desynchronize routing or trusted-host settings.
 - Reject malformed or foreign incoming Host authorities before backend URL fallback; normalize dotted domain names with ports in navigation.

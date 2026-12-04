@@ -1,4 +1,4 @@
-import { parseFtl } from './ftl-parse';
+import { effectiveMessages, parseFtlSources } from './ftl-parse';
 import { toFluentSource, type MessageSource } from './catalog';
 
 /**
@@ -39,15 +39,16 @@ interface CatalogKeys {
 }
 
 function collectKeys(source: string | readonly string[]): CatalogKeys {
-  const combined = typeof source === 'string' ? source : source.join('\n');
-  const resource = parseFtl(combined, 'The catalog');
+  const resource = parseFtlSources(source, 'The catalog');
   const keys = new Set<string>();
-  const duplicates: string[] = [];
+  const duplicates = new Set<string>();
+  const declaredIds = new Set<string>();
+  const declaredKeys = new Set<string>();
   const parseErrors: string[] = [];
 
   const add = (key: string) => {
-    if (keys.has(key)) duplicates.push(key);
-    keys.add(key);
+    if (declaredKeys.has(key)) duplicates.add(key);
+    declaredKeys.add(key);
   };
 
   for (const entry of resource.body) {
@@ -56,11 +57,20 @@ function collectKeys(source: string | readonly string[]): CatalogKeys {
       continue;
     }
     if (entry.type !== 'Message') continue;
+    if (declaredIds.has(entry.id.name)) duplicates.add(entry.id.name);
+    declaredIds.add(entry.id.name);
     if (entry.value) add(entry.id.name);
     for (const attr of entry.attributes) add(`${entry.id.name}.${attr.id.name}`);
   }
 
-  return { keys, duplicates, parseErrors };
+  // An override replaces the entire message, not just its value. Do not
+  // report removed attributes as available in locale comparisons.
+  for (const entry of effectiveMessages(resource).values()) {
+    if (entry.value) keys.add(entry.id.name);
+    for (const attr of entry.attributes) keys.add(`${entry.id.name}.${attr.id.name}`);
+  }
+
+  return { keys, duplicates: [...duplicates], parseErrors };
 }
 
 /**

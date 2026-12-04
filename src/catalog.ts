@@ -162,10 +162,11 @@ type EmittedIds = Map<string, string>;
 
 function declareId(seen: EmittedIds, id: string, path: string): void {
   const existing = seen.get(id);
-  if (existing !== undefined && existing !== path) {
+  if (existing !== undefined) {
     throw invalid(
       `JSON catalog keys "${existing}" and "${path}" both map to the Fluent message id ` +
-        `"${id}". Rename one of them: a catalog cannot define the same message twice.`,
+        `"${id}". Rename one of them: a catalog cannot define the same message twice.` +
+        (existing === path ? ' A literal dotted key and a nested key can have the same displayed path.' : ''),
       path
     );
   }

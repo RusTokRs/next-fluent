@@ -1,5 +1,5 @@
 import { Visitor, type VariableReference } from '@fluent/syntax';
-import { junkEntries, parseFtl, unparsableCatalogError } from './ftl-parse';
+import { junkEntries, parseFtlSources, unparsableCatalogError } from './ftl-parse';
 import { isFluentSourceArray, isJsonCatalog, toFluentSource, type MessageSource } from './catalog';
 import { withKebabKey } from './utils';
 
@@ -30,7 +30,7 @@ class VariableExtractor extends Visitor {
 
 export function extractMessagesFromFtl(ftlContent: MessageSource): ExtractedMessage[] {
   const source = toFluentSource(ftlContent);
-  const resource = parseFtl(typeof source === 'string' ? source : source.join('\n'), 'The catalog');
+  const resource = parseFtlSources(source, 'The catalog');
   // Skipping the parser's `Junk` entries would emit declarations that are
   // silently missing the unreadable message, and the call sites would then fail
   // with "not a known key" instead of pointing at the broken catalog.
@@ -93,25 +93,15 @@ export function generateTypeDeclarations(
   ftlContents: MessageSource | readonly MessageSource[]
 ): string {
   const contents = isMessageSourceArray(ftlContents) ? ftlContents : [ftlContents];
-  const allMessages: ExtractedMessage[] = [];
-  const seenIds = new Set<string>();
-
+  const messagesById = new Map<string, ExtractedMessage>();
   for (const content of contents) {
-    const extracted = extractMessagesFromFtl(content);
-    for (const msg of extracted) {
-      if (seenIds.has(msg.id)) {
-        // Last definition wins, matching runtime allowOverrides semantics
-        const idx = allMessages.findIndex((m) => m.id === msg.id);
-        if (idx !== -1) {
-          allMessages[idx] = msg;
-        }
-      } else {
-        seenIds.add(msg.id);
-        allMessages.push(msg);
-      }
+    for (const msg of extractMessagesFromFtl(content)) {
+      // Last definition wins, matching runtime allowOverrides semantics.
+      messagesById.set(msg.id, msg);
     }
   }
 
+  const allMessages = [...messagesById.values()];
   allMessages.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
   /** Message ids that `t(id)` can format, mapped to their value's variables. */

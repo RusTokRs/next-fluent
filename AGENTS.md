@@ -53,7 +53,7 @@ Before making a change, read the relevant sections of `README.md`, `package.json
 
 ## Fluent catalogs and generated declarations
 
-- Use the shared catalog/FTL parsing utilities rather than introducing a separate parser path for a public API.
+- Use the shared catalog/FTL parsing utilities rather than introducing a separate parser path for a public API. Parse FTL resource arrays independently, as the runtime does; catalog comparisons and pruning must use the final complete message definition when IDs are overridden.
 - Preserve Fluent syntax, terms, attributes, selectors, plural rules, and variable extraction semantics.
 - Invalid or partially unparsable catalog input must produce actionable diagnostics. Do not silently skip malformed entries if doing so would generate incomplete types or hide broken translations.
 - When changing type generation, cover message keys, namespaces, required variables, attributes, duplicate IDs, and malformed catalog input as applicable.

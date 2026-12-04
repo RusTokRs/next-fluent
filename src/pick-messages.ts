@@ -1,6 +1,6 @@
 import { FluentSerializer, Resource, Visitor, type Message, type MessageReference, type Term, type TermReference } from '@fluent/syntax';
-import { junkEntries, parseFtl, unparsableCatalogError } from './ftl-parse';
-import { toFluentSource, type MessageSource } from './catalog';
+import { effectiveMessages, junkEntries, parseFtlSources, unparsableCatalogError } from './ftl-parse';
+import { stripCatalogBom, toFluentSource, type MessageSource } from './catalog';
 
 /**
  * Catalog pruning for client payloads.
@@ -69,10 +69,9 @@ export function pickMessages(
   options: PickMessagesOptions = {}
 ): string {
   const source = toFluentSource(messages);
-  const combined = typeof source === 'string' ? source : source.join('\n');
-  if (!namespace) return combined;
+  if (!namespace) return typeof source === 'string' ? source : source.map(stripCatalogBom).join('\n');
 
-  const resource = parseFtl(combined, 'The catalog');
+  const resource = parseFtlSources(source, 'The catalog');
 
   // An unreadable entry inside the namespace would disappear from the pruned
   // payload without a trace. Entries of *other* namespaces are pruned by
@@ -94,8 +93,8 @@ export function pickMessages(
   const keptMessageIds = new Set<string>();
   const keptTermIds = new Set<string>();
   const queue: (Message | Term)[] = [];
-  for (const entry of resource.body) {
-    if (entry.type === 'Message' && matchesNamespace(entry.id.name, namespace)) {
+  for (const entry of messagesById.values()) {
+    if (matchesNamespace(entry.id.name, namespace)) {
       keptMessageIds.add(entry.id.name);
       queue.push(entry);
     }
@@ -130,8 +129,10 @@ export function pickMessages(
   // against the catalog it was pruned from.
   const output: (Message | Term)[] = [];
   for (const entry of resource.body) {
-    if (entry.type === 'Message' && keptMessageIds.has(entry.id.name)) output.push(entry);
-    else if (entry.type === 'Term' && keptTermIds.has(entry.id.name)) output.push(entry);
+    if (entry.type === 'Message' && keptMessageIds.has(entry.id.name) &&
+        messagesById.get(entry.id.name) === entry) output.push(entry);
+    else if (entry.type === 'Term' && keptTermIds.has(entry.id.name) &&
+        termsById.get(entry.id.name) === entry) output.push(entry);
   }
 
   return new FluentSerializer().serialize(new Resource(output));
@@ -140,11 +141,9 @@ export function pickMessages(
 /** Message ids present in a catalog — useful for tests and the `check` CLI. */
 export function listMessageKeys(messages: MessageSource): string[] {
   const source = toFluentSource(messages);
-  const combined = typeof source === 'string' ? source : source.join('\n');
-  const resource = parseFtl(combined, 'The catalog');
+  const resource = parseFtlSources(source, 'The catalog');
   const keys: string[] = [];
-  for (const entry of resource.body) {
-    if (entry.type !== 'Message') continue;
+  for (const entry of effectiveMessages(resource).values()) {
     if (entry.value) keys.push(entry.id.name);
     for (const attr of entry.attributes) keys.push(`${entry.id.name}.${attr.id.name}`);
   }

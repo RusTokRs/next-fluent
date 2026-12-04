@@ -1,4 +1,4 @@
-import { parse, type Resource } from '@fluent/syntax';
+import { parse, Resource, type Message } from '@fluent/syntax';
 import { FluentError, FluentErrorCode } from './errors';
 import { stripCatalogBom } from './catalog';
 
@@ -29,6 +29,25 @@ export function parseFtl(source: string, context: string): Resource {
     }
     throw error;
   }
+}
+
+/**
+ * Each runtime FluentResource is parsed independently. Concatenating source
+ * strings first would let a continuation line cross resource boundaries and
+ * would leave BOMs on subsequent resources.
+ */
+export function parseFtlSources(source: string | readonly string[], context: string): Resource {
+  if (typeof source === 'string') return parseFtl(source, context);
+  return new Resource(source.flatMap((part) => parseFtl(part, context).body));
+}
+
+/** Runtime addResource({allowOverrides:true}) replaces the entire message. */
+export function effectiveMessages(resource: Resource): Map<string, Message> {
+  const messages = new Map<string, Message>();
+  for (const entry of resource.body) {
+    if (entry.type === 'Message') messages.set(entry.id.name, entry);
+  }
+  return messages;
 }
 
 /** A `Junk` entry: text the parser could not read as a message or term. */

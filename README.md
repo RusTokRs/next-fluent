@@ -459,7 +459,10 @@ hatch for prose that is not a placeholder:
 Without the escape `{braces}` would become a reference to a variable nobody
 passes, and the message would render as its own key. A catalog that declares the
 same message id twice (say `"nav-home"` and `{ "nav": { "home": … } }`) is
-rejected instead of quietly letting one definition win.
+rejected instead of quietly letting one definition win. This also applies to a
+literal dotted key such as `"nav.home"` alongside the nested `nav.home` path.
+For arrays of FTL resources, catalog analysis parses each resource independently
+and compares the effective (last) message definition, including its attributes.
 
 ### Sending a client component only what it renders
 
