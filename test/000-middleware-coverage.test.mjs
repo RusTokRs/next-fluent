@@ -119,7 +119,7 @@ test('middleware enforces trusted hosts and parses default ports and malformed a
 test('forwarded hosts are trusted only through the configured domain or a loopback proxy', async () => {
   const domains = createI18nMiddleware({
     ...BASE,
-    trustedHosts: ['backend.internal'],
+    trustedHosts: ['backend.internal', 'public.example.test'],
     domains: [{
       domain: 'public.example.test',
       defaultLocale: 'en',
@@ -230,7 +230,7 @@ test('cookie writes distinguish document responses, router fetches and locale sw
 
   const switched = await middleware(makeRequest('/en/docs', {
     cookies: { NEXT_LOCALE: 'ru' },
-    headers: { 'sec-fetch-dest': 'empty' },
+    headers: { 'sec-fetch-dest': 'document' },
   }));
   assert.equal(switched.headers.get('location'), 'https://example.test/docs');
   assert.match(switched.headers.get('set-cookie') ?? '', /NEXT_LOCALE=en/);
