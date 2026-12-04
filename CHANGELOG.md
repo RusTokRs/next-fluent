@@ -34,6 +34,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- The shared typegen writer rejects catalog output extensions and symlink/hard-link aliases of input catalogs, including direct API calls, Next plugin startup and watcher regenerations; it revalidates the destination immediately before writing.
+- `watchCatalogs()` rejects invalid polling intervals instead of letting Node clamp them to a 1ms busy loop.
+- Pseudo-localization preserves HTML overlay tags when quoted attributes contain `>`, and `pseudoLocalizeFtl()` rejects custom delimiters that would alter Fluent structure.
 - Reject JSON message-ID collisions even when literal dotted keys and nested paths have the same diagnostic spelling.
 - Parse FTL resource arrays independently in catalog checks, typegen, usage analysis and namespace pruning, preserving per-resource BOM handling and runtime resource boundaries.
 - Compare and prune effective last-wins message definitions, not attributes or dependencies removed by overrides; use a map for linear-time duplicate-ID merging in typegen.

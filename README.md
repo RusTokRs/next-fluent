@@ -651,7 +651,7 @@ Generate full TypeScript definitions from your `.ftl` catalogs using AST-based t
 npx next-fluent typegen --output src/types/i18n.d.ts --watch
 ```
 
-The CLI rejects `.ftl`/`.json` declaration output paths and existing aliases of input catalogs. Keep declaration outputs separate from source catalogs. `pseudo` also rejects output paths inside the input directory, including directory aliases, and overlapping input/output files.
+The CLI and shared typegen writer reject `.ftl`/`.json` declaration output paths and physical aliases (symlinks and hard links) of input catalogs. The shared check also protects direct API calls, Next plugin startup and every watcher regeneration. Keep declaration outputs separate from source catalogs. `pseudo` also rejects output paths inside the input directory, including directory aliases, and overlapping input/output files.
 
 Or let the Next.js plugin regenerate during `next dev`:
 
@@ -669,7 +669,14 @@ export default withNextFluent({});
 The watcher supports either a catalog directory or a single .ftl/.json file.
 If the messages directory does not exist when next dev starts, it keeps watching
 and regenerates declarations as soon as the directory is created. Single-file
-inputs are monitored too, including atomic file replacements by editors.
+inputs are monitored too, including atomic file replacements by editors. Polling
+uses a 300ms interval when needed; a custom `intervalMs` must be an integer from
+1 through 2,147,483,647.
+
+`pseudoLocalizeFtl()` preserves Fluent placeables and HTML overlay tags, including
+`>` inside quoted attributes. Custom `prefix`/`suffix` values for FTL output
+must be strings without braces or line breaks; `pseudoLocalizeText()` returns
+plain text and does not have that FTL restriction.
 
 The generator produces a declaration merging interface:
 
