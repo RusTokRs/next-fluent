@@ -1,6 +1,6 @@
 # Индекс аудитов
 
-Пятьдесят два прохода независимого инженерного аудита. Документы лежат в корне
+Пятьдесят три прохода независимого инженерного аудита. Документы лежат в корне
 репозитория; этот файл — только навигация и статус, чтобы не перечитывать
 историю целиком.
 
@@ -32,6 +32,7 @@
 | V24-01–V24-03 | [`ENGINEERING_AUDIT_V24.md`](../ENGINEERING_AUDIT_V24.md) | 12.10.2026 | 1 пункт (1 P2): вотчер каталогов молча не смотрел ничего при `unref`; два модуля с неполным покрытием функций | **закрыт** — проверка каталога перенесена выше ветки `unref`, 12 тестов; 1 падает на коде до правки. `cache.js` → 100/100/100, `plugin.js` 60.00 → 100.00 функций |
 | V25-01–V25-14 | [`ENGINEERING_AUDIT_V25.md`](../ENGINEERING_AUDIT_V25.md) | 12.10.2026 | 0 дефектов: 24 непокрытых ветки в `factory.js` (72.22 %) и `navigation.js` (72.92 %) при 100 % строк; цели взяты из сырых данных V8, а не по исходникам | **закрыт** — 14 тестов, код библиотеки не менялся. Ветки: `factory.js` 72.22 → 96.55, `navigation.js` 72.92 → 95.16; функции `factory.js` 88.89 → 100; `dist/` в целом 94.13 → 94.84 веток |
 
+| V53-01 | [`ENGINEERING_AUDIT_V53.md`](../ENGINEERING_AUDIT_V53.md) | 04.12.2026 | TOCTOU в CLI `pseudo`: подмена output после preflight могла усечь исходный каталог через symlink/hard link | финальная проверка всех выходов + атомарная замена каждого файла; race regression добавлена; сборка и тесты ожидают CI |
 | V52-01 | [`ENGINEERING_AUDIT_V52.md`](../ENGINEERING_AUDIT_V52.md) | 04.12.2026 | TOCTOU между проверкой typegen output и `writeFileSync` мог повредить hard-linked catalog | добавлена атомарная замена через temp file + rename; race regression добавлена; сборка и тесты ожидают CI |
 | V51-01 | [`ENGINEERING_AUDIT_V51.md`](../ENGINEERING_AUDIT_V51.md) | 04.12.2026 | Usage scanner ошибочно принимал nested namespace и игнорировал влияние object spread | читаются только top-level properties; неопределённые формы становятся dynamic; регрессии добавлены; сборка и тесты ожидают CI |
 | V50-01 | [`ENGINEERING_AUDIT_V50.md`](../ENGINEERING_AUDIT_V50.md) | 04.12.2026 | Usage scanner сравнивал raw source slice, а не runtime value escaped JS string literals | добавлено декодирование escape sequences; неподдержанные формы остаются dynamic; регрессии добавлены; сборка и тесты ожидают CI |

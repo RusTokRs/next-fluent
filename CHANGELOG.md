@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed (CLI)
 
 - Pseudo-localization preflights physical paths and file identities for all inputs and outputs, rejecting symlink/hard-link aliases that would overwrite catalogs or collapse multiple outputs. Typegen rejects catalog output extensions and input aliases at CLI startup. Empty option values and usage-specific flags without `check --usage` now fail explicitly.
+- Pseudo-localization now revalidates the complete output set at each write boundary and atomically replaces each catalog through a same-directory temporary file, so a late symlink/hard-link swap cannot truncate an input catalog.
 
 ### Added
 

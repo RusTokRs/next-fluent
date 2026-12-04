@@ -210,6 +210,36 @@ function validateOutputs(files, destinations, inputDirectory, label) {
   }
 }
 
+/**
+ * Atomically replace one pseudo-localized catalog after a final path check.
+ *
+ * Resolve the destination before validating it: if it became a symlink to an
+ * input after the initial preflight, the resolved input path is rejected.
+ * After that point rename targets the resolved directory entry, so a later
+ * symlink/hard-link substitution is replaced rather than followed.
+ */
+function writePseudoOutput(files, inputDirectory, allDestinations, output, content) {
+  const destination = physicalPath(output);
+  const checkedDestinations = allDestinations.map((candidate) =>
+    candidate === output ? destination : candidate
+  );
+  validateOutputs(files, checkedDestinations, inputDirectory, 'pseudo');
+
+  const directory = path.dirname(destination);
+  const temporaryDirectory = fs.mkdtempSync(path.join(directory, '.next-fluent-pseudo-'));
+  const temporaryFile = path.join(temporaryDirectory, 'catalog.tmp');
+  try {
+    fs.writeFileSync(temporaryFile, content, { encoding: 'utf8', flag: 'wx' });
+    const previousStats = fs.lstatSync(destination, { throwIfNoEntry: false });
+    if (previousStats?.isFile()) {
+      fs.chmodSync(temporaryFile, previousStats.mode & 0o777);
+    }
+    fs.renameSync(temporaryFile, destination);
+  } finally {
+    fs.rmSync(temporaryDirectory, { recursive: true, force: true });
+  }
+}
+
 // ---------------------------------------------------------------------------
 // typegen
 // ---------------------------------------------------------------------------
@@ -400,7 +430,13 @@ if (command === 'pseudo') {
   runGuarded(() => {
     for (const { dest, content } of generated) {
       fs.mkdirSync(path.dirname(dest), { recursive: true });
-      fs.writeFileSync(dest, content, 'utf8');
+      writePseudoOutput(
+        files,
+        isDirectoryInput ? inputPath : null,
+        destinations.map(({ dest: candidate }) => candidate),
+        dest,
+        content
+      );
     }
   });
 
