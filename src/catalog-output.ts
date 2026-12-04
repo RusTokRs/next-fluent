@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import type { Stats } from 'node:fs';
 import path from 'node:path';
 
 type CatalogOutputKind = 'pseudo' | 'typegen';
@@ -8,7 +9,7 @@ interface StagedCatalogOutput {
   temporaryDirectory: string;
   stageFile: string;
   backupFile: string;
-  previousStats: fs.Stats | undefined;
+  previousStats: Stats | undefined;
 }
 
 interface PseudoOutputEntry {
@@ -123,12 +124,13 @@ export function validateCatalogOutputs(
 }
 
 export function validateTypegenCatalogOutput(inputFiles: string[], output: string): void {
-  if (/\.(?:ftl|json)$/i.test(output)) {
+  const destination = physicalPath(output);
+  if (/\.(?:ftl|json)$/i.test(destination)) {
     throw new Error(
       '[next-fluent] Type generation output must not be a catalog (.ftl or .json): ' + output
     );
   }
-  validateCatalogOutputs(inputFiles, [output], null, 'typegen');
+  validateCatalogOutputs(inputFiles, [destination], null, 'typegen');
 }
 
 /**
@@ -337,14 +339,15 @@ export function writePseudoOutputsTransactionally(
         }
 
         if (backupExists && stage) {
-          if (pseudoPathExists(entry.destination)) {
-            if (installed) {
-              throw new Error(
-                'Cannot restore previous pseudo catalog because the destination is occupied: ' +
-                  entry.destination
-              );
-            }
-          } else {
+          const currentDestinationExists = pseudoPathExists(entry.destination);
+          const originalStillPresent =
+            entry.hadPrevious &&
+            entry.previousIdentity !== null &&
+            currentDestinationExists &&
+            fileIdentity(entry.destination, 'Pseudo output') === entry.previousIdentity;
+
+          if (!originalStillPresent) {
+            if (currentDestinationExists) fs.unlinkSync(entry.destination);
             fs.renameSync(stage.backupFile, entry.destination);
           }
         }
