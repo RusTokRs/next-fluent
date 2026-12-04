@@ -17,14 +17,14 @@ function browserNormalizedHref(href) {
   const withoutDiscarded = href.replace(/[\u0009\u000a\u000d]/g, "");
   return withoutDiscarded.replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, "");
 }
-function isSafeInternalPathname(pathname) {
+function isSafeInternalPathname(pathname, allowEncodedSlash = false) {
   if (pathname.startsWith("//") || pathname.includes("\\") || /[?#\u0000-\u001f\u007f]/.test(pathname)) {
     return false;
   }
   return pathname.split("/").every((segment) => {
     try {
       const decoded = decodeURIComponent(segment);
-      return decoded !== "." && decoded !== ".." && !decoded.includes("/") && !decoded.includes("\\") && // eslint-disable-next-line no-control-regex -- reject control bytes after decoding a path segment
+      return decoded !== "." && decoded !== ".." && (allowEncodedSlash || !decoded.includes("/")) && !decoded.includes("\\") && // eslint-disable-next-line no-control-regex -- reject control bytes after decoding a path segment
       !/[\u0000-\u001f\u007f]/.test(decoded);
     } catch {
       return false;
@@ -204,7 +204,7 @@ function resolveLocalizedPathname(options, config) {
   if (!rawPathname.startsWith("/")) {
     rawPathname = `/${rawPathname}`;
   }
-  if (!isSafeInternalPathname(rawPathname)) {
+  if (!isSafeInternalPathname(rawPathname, true)) {
     throw new Error("[next-fluent] URL pathname must be an internal path without traversal or encoded separators.");
   }
   if (basePath && (rawPathname === basePath || rawPathname.startsWith(`${basePath}/`))) {
@@ -250,7 +250,9 @@ function resolveLocalizedPathname(options, config) {
 function switchLocaleHref(target, explicitLocale, config) {
   const { locales, basePath = "" } = config;
   const safeTarget = isExternalUrl(target) ? target : normalizeLeadingSlashes(target);
-  if (!explicitLocale || safeTarget.startsWith("#")) return safeTarget;
+  const cookieOptions = config;
+  const canPersistLocale = cookieOptions.localeCookie !== false && (cookieOptions.localeDetection !== false || cookieOptions.localeCookie !== void 0);
+  if (!explicitLocale || safeTarget.startsWith("#") || !canPersistLocale) return safeTarget;
   const locale = matchSupportedLocale(explicitLocale, locales);
   if (!locale) return safeTarget;
   const absolute = isExternalUrl(target);
