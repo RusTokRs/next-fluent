@@ -8,7 +8,7 @@
 
 - Parse only top-level object properties while balancing nested objects, arrays and calls; comments are stripped safely and string contents are masked before splitting.
 - Decode literal property names and values through the same static string decoder.
-- Treat spreads, shorthand/getter/method namespace properties, computed unknown keys, and dynamic namespace values as unverifiable. Respect `createTranslator()` overload precedence: a literal second argument or explicit options namespace wins over `maybeNamespace`; an unreadable second argument remains dynamic.
+- Treat spreads, shorthand/getter/method namespace properties, computed unknown keys, and dynamic namespace values as unverifiable. Respect `createTranslator()` overload precedence: a literal second argument or explicit options namespace wins over `maybeNamespace`, while an object with a top-level `locales` property is treated as a fallback bundle and uses `maybeNamespace`; an unreadable second argument remains dynamic.
 - Add regressions for nested namespace properties, overriding spreads, escaped top-level namespace strings, comments around options, and `createTranslator()` argument precedence.
 
 ## Verification

@@ -356,9 +356,10 @@ function readObjectNamespace(text: string): {
   namespace?: string;
   found: boolean;
   unreadable: boolean;
+  hasLocales: boolean;
 } {
   const uncommented = stripComments(text);
-  if (containsTemplateLiteral(uncommented)) return { found: false, unreadable: true };
+  if (containsTemplateLiteral(uncommented)) return { found: false, unreadable: true, hasLocales: false };
 
   const masked = maskNonCode(uncommented);
   const properties: Array<[number, number]> = [];
@@ -370,7 +371,7 @@ function readObjectNamespace(text: string): {
     else if (ch === '[') stack.push(']');
     else if (ch === '(') stack.push(')');
     else if (ch === '}' || ch === ']' || ch === ')') {
-      if (stack.pop() !== ch) return { found: false, unreadable: true };
+      if (stack.pop() !== ch) return { found: false, unreadable: true, hasLocales };
     } else if (ch === ',' && stack.length === 0) {
       properties.push([start, index]);
       start = index + 1;
@@ -382,6 +383,7 @@ function readObjectNamespace(text: string): {
   let namespace: string | undefined;
   let found = false;
   let unreadable = false;
+  let hasLocales = false;
   for (const [from, to] of properties) {
     const raw = uncommented.slice(from, to).trim();
     if (!raw) continue;
@@ -431,6 +433,7 @@ function readObjectNamespace(text: string): {
       }
     } else key = staticString(keyText);
 
+    if (key === 'locales') hasLocales = true;
     if (key === 'namespace') {
       const value = staticString(valueText);
       if (value === undefined) unreadable = true;
@@ -441,7 +444,9 @@ function readObjectNamespace(text: string): {
     }
   }
 
-  return unreadable ? { found: false, unreadable: true } : { namespace, found, unreadable: false };
+  return unreadable
+    ? { found: false, unreadable: true, hasLocales }
+    : { namespace, found, unreadable: false, hasLocales };
 }
 
 /**
@@ -496,6 +501,7 @@ function factoryNamespace(name: string, args: readonly string[]): { namespace?: 
 
     if (OBJECT_LITERAL.test(second)) {
       const parsed = readObjectNamespace(second);
+      if (parsed.hasLocales) return readNamespaceArgument(maybeNamespace);
       if (parsed.unreadable) return { known: false };
       if (parsed.found) return { namespace: parsed.namespace, known: true };
       return readNamespaceArgument(maybeNamespace);

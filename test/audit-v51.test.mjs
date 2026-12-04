@@ -63,6 +63,8 @@ test('createTranslator follows runtime namespace argument precedence', () => {
         "a('title');",
         "const b = createTranslator(bundle, 'checkout', 'nav');",
         "b('title');",
+        "const d = createTranslator(bundle, { locales: ['en'], namespace: 'checkout' }, 'nav');",
+        "d('title');",
         "const c = createTranslator(bundle, options, 'nav');",
         "c('not-in-catalog');",
       ].join('\n'),
@@ -70,7 +72,7 @@ test('createTranslator follows runtime namespace argument precedence', () => {
     { referenceLocale: 'en' }
   );
 
-  assert.deepEqual(report.usedKeys, ['checkout-title']);
+  assert.deepEqual(report.usedKeys, ['checkout-title', 'nav-title']);
   assert.equal(report.dynamicSites, 1);
   assert.deepEqual(report.issues.filter((issue) => issue.kind === 'missing'), []);
 });
