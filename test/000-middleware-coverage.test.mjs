@@ -201,7 +201,7 @@ test('domain routing redirects a locale prefix to the domain that serves it', as
 
   const perDomainPrefix = createI18nMiddleware({
     ...BASE,
-    localePrefix: 'never',
+    localePrefix: { mode: 'always', prefixes: { en: '/english', ru: '/russian' } },
     domains: [
       {
         domain: 'en.example.test',
