@@ -349,7 +349,7 @@ function readObjectNamespace(text: string): {
   const properties: Array<[number, number]> = [];
   const stack: string[] = [];
   let start = 1;
-  for (let index = 1; index < text.length - 1; index++) {
+  for (let index = 1; index < uncommented.length - 1; index++) {
     const ch = masked[index];
     if (ch === '{') stack.push('}');
     else if (ch === '[') stack.push(']');
@@ -362,7 +362,7 @@ function readObjectNamespace(text: string): {
     }
   }
   if (stack.length !== 0) return { found: false, unreadable: true };
-  properties.push([start, text.length - 1]);
+  properties.push([start, uncommented.length - 1]);
 
   let namespace: string | undefined;
   let found = false;
