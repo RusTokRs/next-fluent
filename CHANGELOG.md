@@ -30,6 +30,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Separate exact routing locale identity from language negotiation; regional locales keep their own prefixes and domain membership, and invalid domain/prefix locale declarations are rejected.
+- Snapshot direct middleware, navigation and runtime factory inputs so later caller mutations cannot desynchronize routing or trusted-host settings.
+- Reject malformed or foreign incoming Host authorities before backend URL fallback; normalize dotted domain names with ports in navigation.
+- Preserve identity route matches when resolving internal paths in navigation.
 - Resolve middleware route identity and hreflang links in the active locale before probing other locales; canonicalize prefixed aliases directly in never mode.
 - Reject duplicate localized route shapes that differ only by percent encoding or dynamic parameter names.
 - Resolve the request locale before the first getFormats() lookup; keep alternate-locale and instance translation defaults separate from the active request store.

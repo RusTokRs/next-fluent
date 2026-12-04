@@ -14,6 +14,7 @@ import type {
   UrlObject,
 } from './types';
 import { validateI18nConfig } from './utils';
+import { snapshotRoutingConfig } from './routing';
 import { matchLocalePrefix, normalizeLocalePrefix } from './locale-prefix';
 import { validatePathnames, validateRouteEnvironment } from './route-engine';
 import {
@@ -36,8 +37,9 @@ export function createNavigation<Locales extends readonly string[] = readonly st
   config: NavigationConfig<Locales>
 ): Navigation<Locales>;
 export function createNavigation<Locales extends readonly string[] = readonly string[]>(
-  config: NavigationConfig<Locales>
+  input: NavigationConfig<Locales>
 ): Navigation<Locales> {
+  const config = snapshotRoutingConfig(input);
   validateI18nConfig({
     locales: config.locales,
     defaultLocale: config.defaultLocale,

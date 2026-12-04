@@ -2,6 +2,7 @@ import type { I18nMiddlewareOptions, LocaleCookieConfig } from './types';
 import {
   compileTrustedHosts,
   hostMatchesTrustedList,
+  matchConfiguredLocale,
   matchSupportedLocale,
   resolveAcceptLanguage,
   validateI18nConfig,
@@ -21,6 +22,7 @@ import {
   validateRouteEnvironment,
 } from './route-engine';
 import { buildAlternateLinksHeader } from './alternate-links';
+import { snapshotRoutingConfig } from './routing';
 import { domainLocalePrefix, findLocaleDomain, replaceUrlHost } from './domain-routing';
 
 /**
@@ -154,7 +156,8 @@ function resolveCookieConfig(
   };
 }
 
-export function createI18nMiddleware(options: I18nMiddlewareOptions) {
+export function createI18nMiddleware(input: I18nMiddlewareOptions) {
+  const options = snapshotRoutingConfig(input);
   validateI18nConfig(options);
   validateLocaleCookieConfig(options.localeCookie);
   validatePathnames(options.locales, options.pathnames);
@@ -210,7 +213,7 @@ export function createI18nMiddleware(options: I18nMiddlewareOptions) {
   // comparisons (e.g. `matchedPrefix === defaultLocale` in as-needed mode)
   // work correctly even when defaultLocale was configured with a different
   // alias (e.g. `en_US` vs `en-US`). validateI18nConfig guarantees a match.
-  const configuredDefaultLocale = matchSupportedLocale(rawDefaultLocale, allLocales) ?? rawDefaultLocale;
+  const configuredDefaultLocale = matchConfiguredLocale(rawDefaultLocale, allLocales) ?? rawDefaultLocale;
 
   return async function middleware(request: NextMiddlewareRequestLike) {
     const { NextResponse } = await import('next/server.js').catch(() => import('next/server'));
@@ -219,6 +222,13 @@ export function createI18nMiddleware(options: I18nMiddlewareOptions) {
     const requestOrigin = new URL(request.url);
     const directHost = request.headers.get('host');
     const forwardedHost = request.headers.get('x-forwarded-host');
+    // Validate the supplied authority itself before falling back to Next's URL.
+    // A malformed or foreign Host must not become trusted merely because the
+    // backend URL happens to contain an allow-listed hostname.
+    if (trustedHostPatterns && directHost !== null &&
+        !hostMatchesTrustedList(directHost, requestOrigin.protocol, trustedHostPatterns)) {
+      return new NextResponse(null, { status: 421 });
+    }
     const trustedForwardedHost = forwardedHost && (
       normalizeHostForMatching(forwardedHost.toLowerCase()) ===
         (directHost === null ? undefined : normalizeHostForMatching(directHost.toLowerCase())) ||
@@ -291,11 +301,11 @@ export function createI18nMiddleware(options: I18nMiddlewareOptions) {
         : false;
     });
     const locales = domain
-      ? allLocales.filter((locale) => matchSupportedLocale(locale, domain.locales ?? [domain.defaultLocale]))
+      ? allLocales.filter((locale) => matchConfiguredLocale(locale, domain.locales ?? [domain.defaultLocale]))
       : allLocales;
     const prefixConfig = (domain && domainPrefixes.get(domain)) || globalPrefixConfig;
     const localePrefix = prefixConfig.mode;
-    const defaultLocale = matchSupportedLocale(
+    const defaultLocale = matchConfiguredLocale(
       domain?.defaultLocale ?? configuredDefaultLocale,
       locales
     ) ?? configuredDefaultLocale;
@@ -500,13 +510,13 @@ export function createI18nMiddleware(options: I18nMiddlewareOptions) {
     if (domain && !matchedPrefix && !foreignPrefix) {
       for (const [candidate, prefixes] of domainPrefixes) {
         const match = matchLocalePrefix(pathname, allLocales, prefixes);
-        if (candidate !== domain && match && !matchSupportedLocale(match.locale, locales)) {
+        if (candidate !== domain && match && !matchConfiguredLocale(match.locale, locales)) {
           foreignPrefix = match;
           break;
         }
       }
     }
-    if (domain && !matchedPrefix && foreignPrefix && !matchSupportedLocale(foreignPrefix.locale, locales)) {
+    if (domain && !matchedPrefix && foreignPrefix && !matchConfiguredLocale(foreignPrefix.locale, locales)) {
       const targetLocale = foreignPrefix.locale;
       const targetDomain = findLocaleDomain(domains, targetLocale);
       if (targetDomain) {

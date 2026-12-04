@@ -209,3 +209,28 @@ test('extension metadata is not corrupted and caller-owned opaque values are not
   assert.equal(Object.isFrozen(callback), false);
   assert.equal(Object.isFrozen(metadata), false);
 });
+
+test('direct factory calls snapshot routing inputs without requiring defineRouting', async () => {
+  const source = sourceConfig();
+  const nav = createNavigation(source);
+  const mw = createI18nMiddleware(source);
+  const runtime = createI18n(source);
+  source.locales.push('de');
+  source.pathnames['/about'].ru = '/changed';
+  source.domains[0].domain = 'evil.test';
+  source.domains[0].locales.pop();
+  source.domains[0].localePrefix.prefixes.ru = '/changed';
+  source.trustedHosts.push('evil.test');
+  source.localeCookie.name = 'CHANGED';
+  for (const navigation of [nav, runtime.navigation]) {
+    assert.equal(navigation.getPathname({ href: '/about', locale: 'ru' }), 'https://example.test/app/russian/o-nas');
+  }
+  for (const middleware of [mw, runtime.middleware]) {
+    const response = await middleware(request('/app/russian/o-nas'));
+    assert.equal(response.headers.get('x-middleware-rewrite'), 'https://backend.internal:3000/app/ru/about');
+    assert.match(response.headers.get('set-cookie'), /LANG=ru/);
+    assert.equal((await middleware(request('/app/russian/o-nas', 'evil.test'))).status, 421);
+  }
+  assert.deepEqual(runtime.config.locales, ['en', 'ru']);
+  assert.equal(Object.isFrozen(source), false);
+});

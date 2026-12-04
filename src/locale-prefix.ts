@@ -1,5 +1,5 @@
 import type { LocalePrefixConfig, LocalePrefixMode } from './types';
-import { matchSupportedLocale, validateLocalePrefix } from './utils';
+import { matchConfiguredLocale, validateLocalePrefix } from './utils';
 
 export { validateLocalePrefix };
 
@@ -67,7 +67,7 @@ export function normalizeLocalePrefix(
   // first match when several aliases resolve to the same supported locale.
   const custom = new Map<string, string | undefined>();
   for (const [key, prefix] of Object.entries(raw ?? {})) {
-    const locale = matchSupportedLocale(key, locales);
+    const locale = matchConfiguredLocale(key, locales);
     if (locale && !custom.has(locale)) custom.set(locale, prefix);
   }
   const prefixes: Record<string, string> = {};
@@ -89,7 +89,7 @@ export function localeNeedsPrefix(
   mode: LocalePrefixMode
 ): boolean {
   if (mode === 'never') return false;
-  if (mode === 'as-needed') return !matchSupportedLocale(locale, [defaultLocale]);
+  if (mode === 'as-needed') return !matchConfiguredLocale(locale, [defaultLocale]);
   return true;
 }
 

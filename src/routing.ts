@@ -47,6 +47,11 @@ function copyAndFreeze<T>(value: T, copies = new WeakMap<object, unknown>()): Im
   return Object.freeze(copy) as Immutable<T>;
 }
 
+/** Internal snapshot for factories accepting a plain configuration directly. */
+export function snapshotRoutingConfig<T>(value: T): T {
+  return copyAndFreeze(value) as T;
+}
+
 /**
  * Defines the central routing configuration for next-fluent.
  * Returns an independent, deeply frozen snapshot of the supported settings,

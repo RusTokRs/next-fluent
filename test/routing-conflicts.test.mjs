@@ -144,3 +144,23 @@ test('equivalent decoded static slugs and parameter shapes are rejected', () => 
     } }));
   }
 });
+
+test('domain membership and prefix configuration require exact configured locale identities', () => {
+  const config = { locales: ['en', 'en-GB'], defaultLocale: 'en' };
+  for (const factory of factories) {
+    assert.throws(() => factory({ ...config, domains: [
+      { domain: 'example.test', defaultLocale: 'en-US' },
+    ] }), /Unsupported domain locale/);
+    assert.throws(() => factory({ ...config, domains: [
+      { domain: 'example.test', defaultLocale: 'en-GB', locales: ['en'] },
+    ] }), /Domain defaultLocale must be in its locales/);
+    assert.throws(() => factory({ ...config, domains: [
+      { domain: 'example.test', defaultLocale: 'en-GB', locales: ['en-GB', 'en_GB'] },
+    ] }), /Duplicate domain locale identity/);
+    assert.throws(() => factory({ ...config, localePrefix: { prefixes: { 'en-US': '/usa' } } }),
+      /unsupported locale/);
+    assert.doesNotThrow(() => factory({ ...config, domains: [
+      { domain: 'example.test', defaultLocale: 'en_GB', locales: ['en-GB'] },
+    ], localePrefix: { prefixes: { en_GB: '/britain' } } }));
+  }
+});

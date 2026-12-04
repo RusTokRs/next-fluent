@@ -9,7 +9,7 @@ import { defineRouting } from '../dist/routing.js';
 import { createNavigation } from '../dist/navigation.js';
 import { createI18nMiddleware } from '../dist/middleware.js';
 import { buildAlternateLinksHeader } from '../dist/alternate-links.js';
-import { switchLocaleHref } from '../dist/nav-url.js';
+import { rewriteToInternalPath, switchLocaleHref } from '../dist/nav-url.js';
 
 const config = {
   locales: ['en', 'ru', 'de'],
@@ -398,4 +398,57 @@ test('never mode redirects a prefixed internal path straight to the localized ca
   });
   const response = await mw(request('/ru/about?q=1', 'example.com', {}, 'https://example.com'));
   assert.equal(response.headers.get('location'), 'https://example.com/o-nas?q=1');
+});
+
+test('as-needed and domain routing distinguish a configured language from its regional locale', async () => {
+  const base = { locales: ['en', 'en-GB'], defaultLocale: 'en', localePrefix: 'as-needed', localeDetection: false };
+  const nav = createNavigation(base);
+  assert.equal(nav.getPathname({ href: '/docs', locale: 'en-GB' }), '/en-GB/docs');
+  const sameHost = await createI18nMiddleware(base)(request('/en-GB/docs', 'example.com'));
+  assert.equal(sameHost.headers.get('location'), null);
+  assert.equal(sameHost.headers.get('x-next-locale'), 'en-GB');
+  const routing = { ...base, domains: [
+    { domain: 'example.com', defaultLocale: 'en' },
+    { domain: 'example.co.uk', defaultLocale: 'en-GB' },
+  ] };
+  assert.equal(createNavigation(routing).getPathname({ href: '/docs', locale: 'en-GB', domain: 'example.com' }),
+    'https://example.co.uk/docs');
+  const mw = createI18nMiddleware(routing);
+  const moved = await mw(request('/en-GB/docs?q=1', 'example.com', {}, 'https://example.com'));
+  assert.equal(moved.headers.get('location'), 'https://example.co.uk/docs?q=1');
+  const british = await mw(request('/docs', 'example.co.uk', {}, 'https://example.co.uk'));
+  assert.equal(british.headers.get('x-next-locale'), 'en-GB');
+  assert.deepEqual(alternates(british.headers.get('link')), {
+    en: 'https://example.com/docs', 'en-GB': 'https://example.co.uk/docs',
+  });
+});
+
+test('a malformed or untrusted incoming Host cannot inherit the trusted backend URL', async () => {
+  const mw = createI18nMiddleware({
+    locales: ['en', 'ru'], defaultLocale: 'en', trustedHosts: ['example.com'],
+  });
+  for (const host of ['example.com/path', 'example.com, evil.test', 'evil.test', 'example.com:invalid']) {
+    const response = await mw(request('/docs', host, { 'x-forwarded-host': 'example.com' }, 'https://example.com'));
+    assert.equal(response.status, 421, host);
+    assert.equal(response.headers.get('location'), null);
+    assert.equal(response.headers.get('link'), null);
+  }
+  assert.equal((await mw(request('/docs', 'example.com:443', {}, 'https://example.com'))).status, 307);
+});
+
+test('navigation preserves an identity route before trying a different locale slug', () => {
+  const pathnames = {
+    '/first': { en: '/shared', ru: '/first-ru' },
+    '/shared': { en: '/second-en', ru: '/shared' },
+  };
+  assert.equal(rewriteToInternalPath('/shared', 'ru', ['en', 'ru'], pathnames), '/shared');
+  assert.equal(rewriteToInternalPath('/shared', 'en', ['en', 'ru'], pathnames), '/first');
+});
+
+test('dotted DNS hosts with explicit non-default ports match navigation domains', () => {
+  const nav = createNavigation({
+    locales: ['en', 'ru'], defaultLocale: 'en', localePrefix: 'never',
+    domains: [{ domain: 'example.test:8443', defaultLocale: 'ru' }],
+  });
+  assert.equal(nav.getPathname({ href: '/docs', domain: 'example.test.:8443' }), '/docs');
 });

@@ -217,6 +217,16 @@ export function localeLookupCandidates(canonical: string): string[] {
   return candidates;
 }
 
+/** Exact configured locale identity, without language negotiation or parent fallback. */
+export function matchConfiguredLocale(
+  value: string | null | undefined,
+  locales: readonly string[]
+): string | undefined {
+  const canonical = canonicalizeLocale(value);
+  if (!canonical) return undefined;
+  return locales.find((locale) => canonicalizeLocale(locale) === canonical);
+}
+
 export function matchSupportedLocale(
   value: string | null | undefined,
   locales: readonly string[]
@@ -438,7 +448,7 @@ export function validateLocalePrefix(
 
   const effective = new Map<string, string>();
   for (const [locale, prefix] of Object.entries(prefixes)) {
-    const supported = matchSupportedLocale(locale, locales);
+    const supported = matchConfiguredLocale(locale, locales);
     if (!supported) {
       throw new Error(
         '[next-fluent] "localePrefix.prefixes" contains an unsupported locale: "' + locale + '".'

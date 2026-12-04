@@ -1,6 +1,6 @@
 import type { LocalizedLinkConfig, Pathnames, UrlObject } from './types';
 import { matchSupportedLocale } from './utils';
-import { localizePath, rewriteLocalizedPath } from './route-engine';
+import { findInternalPath, localizePath, rewriteLocalizedPath } from './route-engine';
 import { domainLocalePrefix, domainSupportsLocale, findDomain, findLocaleDomain } from './domain-routing';
 import {
   localeNeedsPrefix,
@@ -437,12 +437,14 @@ export function rewriteToInternalPath(
   pathnames?: Pathnames
 ): string {
   if (!pathnames) return pathname;
-  const internal = rewriteLocalizedPath(pathname, locale, pathnames);
-  if (internal !== pathname) return internal;
+  if (findInternalPath(pathname, locale, pathnames)) {
+    return rewriteLocalizedPath(pathname, locale, pathnames);
+  }
   for (const candidate of locales) {
-    if (matchSupportedLocale(candidate, [locale])) continue;
-    const alt = rewriteLocalizedPath(pathname, candidate, pathnames);
-    if (alt !== pathname) return alt;
+    if (candidate === locale) continue;
+    if (findInternalPath(pathname, candidate, pathnames)) {
+      return rewriteLocalizedPath(pathname, candidate, pathnames);
+    }
   }
   return pathname;
 }

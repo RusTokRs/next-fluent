@@ -1,5 +1,5 @@
 import type { DomainConfig, Pathnames } from './types';
-import { compileTrustedHosts, matchSupportedLocale, validateLocalePrefix } from './utils';
+import { compileTrustedHosts, matchConfiguredLocale, validateLocalePrefix } from './utils';
 import type { TrustedHostPattern } from './utils';
 
 type Params = Record<string, string | string[]>;
@@ -331,14 +331,17 @@ export function validateRouteEnvironment(
     for (const port of ports) existing.add(port);
     seen.set(hostPattern.hostname, existing);
     const domainLocales = entry.locales ?? [entry.defaultLocale];
-    if (!matchSupportedLocale(entry.defaultLocale, domainLocales)) {
+    if (!matchConfiguredLocale(entry.defaultLocale, domainLocales)) {
       throw new Error(`[next-fluent] Domain defaultLocale must be in its locales: ${entry.domain}`);
     }
     const canonicalLocales = domainLocales.map((locale) => {
-      const supported = matchSupportedLocale(locale, locales);
+      const supported = matchConfiguredLocale(locale, locales);
       if (!supported) throw new Error(`[next-fluent] Unsupported domain locale: ${locale}`);
       return supported;
     });
+    if (new Set(canonicalLocales).size !== canonicalLocales.length) {
+      throw new Error(`[next-fluent] Duplicate domain locale identity: ${entry.domain}`);
+    }
     validateLocalePrefix(canonicalLocales, entry.localePrefix);
   }
 }

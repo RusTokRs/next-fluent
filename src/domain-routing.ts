@@ -1,5 +1,5 @@
 import type { DomainConfig, LocalePrefixConfig } from './types';
-import { matchSupportedLocale } from './utils';
+import { matchConfiguredLocale } from './utils';
 import { normalizeLocalePrefix } from './locale-prefix';
 
 /**
@@ -14,7 +14,7 @@ function normalizeHost(host: string): string {
     if (url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
       return host.toLowerCase().replace(/\.$/, '');
     }
-    return url.host.toLowerCase().replace(/\.$/, '');
+    return url.hostname.toLowerCase().replace(/\.$/, '') + (url.port ? `:${url.port}` : '');
   } catch {
     return host.toLowerCase().replace(/\.$/, '');
   }
@@ -30,7 +30,7 @@ export function findDomain(
 }
 
 export function domainSupportsLocale(domain: DomainConfig, locale: string): boolean {
-  return Boolean(matchSupportedLocale(locale, domain.locales ?? [domain.defaultLocale]));
+  return Boolean(matchConfiguredLocale(locale, domain.locales ?? [domain.defaultLocale]));
 }
 
 /** Stay on the current domain when it supports the locale; otherwise use the first match. */

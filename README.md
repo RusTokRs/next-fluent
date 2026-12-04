@@ -194,6 +194,7 @@ An omitted domain setting inherits the global `localePrefix`. An explicit
 setting replaces it **in full** (prefix maps are not merged); an object without
 `mode` defaults to `always`. Prefix-map keys must belong to that domain's
 locales. Omitted `locales` means only the domain's `defaultLocale` is served.
+Domain membership and prefix-map keys use exact canonical locale identities (aliases such as `en_GB` and `en-GB` are equivalent). A configured `en` does not implicitly include `en-GB`; language fallback remains available for request locale negotiation.
 `as-needed` uses the **target domain's** default locale, and `forcePrefix` is a
 no-op on a domain using `never`. Domain prefix conflicts are checked within that
 domain's locales, using their spelling from the global `locales` array. Separate

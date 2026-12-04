@@ -15,6 +15,7 @@ import {
   type ForLocaleOptions,
 } from './server';
 import { validateI18nConfig } from './utils';
+import { snapshotRoutingConfig } from './routing';
 import type { MessageSource } from './catalog';
 
 /**
@@ -38,7 +39,8 @@ export interface I18nRuntime {
   readonly navigation: Navigation;
 }
 
-export function createI18n(config: I18nConfig): I18nRuntime {
+export function createI18n(input: I18nConfig): I18nRuntime {
+  const config = snapshotRoutingConfig(input);
   validateI18nConfig(config);
 
   const middlewareFn = createI18nMiddleware(config);
