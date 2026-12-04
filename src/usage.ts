@@ -342,9 +342,10 @@ function readObjectNamespace(text: string): {
   found: boolean;
   unreadable: boolean;
 } {
-  if (text.includes(String.fromCharCode(96))) return { found: false, unreadable: true };
+  const uncommented = stripComments(text);
+  if (uncommented.includes(String.fromCharCode(96))) return { found: false, unreadable: true };
 
-  const masked = maskNonCode(text);
+  const masked = maskNonCode(uncommented);
   const properties: Array<[number, number]> = [];
   const stack: string[] = [];
   let start = 1;
@@ -367,7 +368,7 @@ function readObjectNamespace(text: string): {
   let found = false;
   let unreadable = false;
   for (const [from, to] of properties) {
-    const raw = stripComments(text.slice(from, to)).trim();
+    const raw = uncommented.slice(from, to).trim();
     if (!raw) continue;
     if (/^\s*\.\.\./.test(masked.slice(from, to))) {
       unreadable = true;
@@ -403,8 +404,8 @@ function readObjectNamespace(text: string): {
       continue;
     }
 
-    const keyText = stripComments(text.slice(from, colon)).trim();
-    const valueText = stripComments(text.slice(colon + 1, to)).trim();
+    const keyText = uncommented.slice(from, colon).trim();
+    const valueText = uncommented.slice(colon + 1, to).trim();
     let key: string | undefined;
     if (keyText === 'namespace') key = 'namespace';
     else if (keyText.startsWith('[') && keyText.endsWith(']')) {

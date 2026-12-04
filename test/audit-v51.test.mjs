@@ -78,7 +78,7 @@ test('createTranslator follows runtime namespace argument precedence', () => {
 test('comments around a top-level namespace property do not hide the literal', () => {
   const source = [
     'const t = await getTranslations({',
-    '  /* comment before the property */',
+    '  /* `namespace` is documented here */',
     "  namespace /* comment after key */: /* comment before value */ 'checkout',",
     '});',
     "t('title');",
