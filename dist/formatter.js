@@ -207,8 +207,18 @@ function createFormatter(optionsOrLocale) {
       }
     },
     list(value, lfOptionsOrName) {
-      if (!value || typeof value[Symbol.iterator] !== "function") {
-        return "";
+      const fallback = () => {
+        try {
+          return value == null ? "" : String(value);
+        } catch {
+          return "";
+        }
+      };
+      if (value == null) return "";
+      try {
+        if (typeof value[Symbol.iterator] !== "function") return fallback();
+      } catch {
+        return fallback();
       }
       const items = typeof value === "string" ? [value] : value;
       const lfOptions = resolveFormat(formats?.list, lfOptionsOrName, "list");
@@ -225,7 +235,11 @@ function createFormatter(optionsOrLocale) {
       try {
         return formatter.format(items);
       } catch {
-        return Array.from(items).join(", ");
+        try {
+          return Array.from(items).join(", ");
+        } catch {
+          return fallback();
+        }
       }
     }
   };

@@ -229,7 +229,7 @@ function validatePathnames(locales, pathnames) {
       const internalParams = routeParameterSignature(internal);
       const externalParams = routeParameterSignature(external);
       if (internalParams.join() !== externalParams.join()) {
-        throw new Error("[next-fluent] Route parameters differ (names or kinds) for " + internal + " (" + locale + ").");
+        throw new Error("[next-fluent] Route parameters differ for " + internal + " (" + locale + ") (names or kinds).");
       }
     }
   }
