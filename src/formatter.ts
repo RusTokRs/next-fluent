@@ -306,7 +306,10 @@ export function createFormatter(optionsOrLocale: string | FormatterOptions): For
       }
     },
 
-    list(value: Iterable<string>, lfOptionsOrName?: Intl.ListFormatOptions | string): string {
+    list(
+      value: Iterable<string> | number | bigint | boolean | symbol | null | undefined,
+      lfOptionsOrName?: Intl.ListFormatOptions | string
+    ): string {
       const fallback = (): string => {
         if (
           typeof value === 'string' ||
@@ -320,14 +323,21 @@ export function createFormatter(optionsOrLocale: string | FormatterOptions): For
         return '';
       };
 
-      if (value == null) return '';
-      try {
-        if (typeof value[Symbol.iterator] !== 'function') return fallback();
-      } catch {
+      if (value === null || value === undefined) return '';
+      let items: Iterable<string>;
+      if (typeof value === 'string') {
+        items = [value];
+      } else if (typeof value === 'object') {
+        try {
+          const iterator = value[Symbol.iterator];
+          if (typeof iterator !== 'function') return fallback();
+        } catch {
+          return fallback();
+        }
+        items = value;
+      } else {
         return fallback();
       }
-
-      const items = typeof value === 'string' ? [value] : value;
       const lfOptions = resolveFormat(formats?.list, lfOptionsOrName, 'list');
       const cacheKey = formatterCacheKey(locale, lfOptions);
       let formatter = cacheKey === undefined ? undefined : lfCache.get(cacheKey);

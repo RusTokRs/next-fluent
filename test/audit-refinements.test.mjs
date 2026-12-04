@@ -86,10 +86,18 @@ test('formatUrlObject handles search with and without leading ? and array querie
 test('createFormatter list handles non-iterable gracefully without throw', () => {
   const formatter = createFormatter('en');
 
-  // Should return string fallback without throwing TypeError
+  // Nullish values stay empty; primitive values retain a useful string fallback.
   assert.equal(formatter.list(null), '');
   assert.equal(formatter.list(undefined), '');
   assert.equal(formatter.list(123), '123');
+
+  const hostile = Object.defineProperty({}, Symbol.iterator, {
+    get() {
+      throw new Error('iterator access denied');
+    },
+  });
+  assert.doesNotThrow(() => formatter.list(hostile));
+  assert.equal(formatter.list(hostile), '');
 });
 
 test('formatter bounded cache maintains max 200 items under flood', () => {
