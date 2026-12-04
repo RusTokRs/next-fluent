@@ -59,6 +59,19 @@ const run = spawnSync(
 const report = fs.existsSync(reportPath) ? fs.readFileSync(reportPath, 'utf8') : '';
 fs.rmSync(reportPath, { force: true });
 
+const reportLines = report.split(/\\r?\\n/);
+const testTotals = reportLines.filter((line) => /^# (?:tests|pass|fail) \\d+/.test(line));
+const middlewareProbes = [
+  'localeCookie validates plain objects',
+  'request headers support entries-only adapters',
+  'forwarded public domains and loopback proxies',
+  'development warning is emitted once',
+].filter((name) => report.includes(name));
+console.log(
+  `[next-fluent] Coverage worker: ${testTotals.join(' / ') || 'no TAP totals'}; ` +
+    `middleware probes: ${middlewareProbes.length}/4.`
+);
+
 if (run.stdout) process.stdout.write(run.stdout);
 if (run.stderr) process.stderr.write(run.stderr);
 
