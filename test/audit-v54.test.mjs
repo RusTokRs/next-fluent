@@ -79,3 +79,81 @@ fs.renameSync = (from, to) => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test('pseudo preserves recovery backups when rollback itself fails', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'next-fluent-v54-recovery-'));
+  try {
+    const input = path.join(root, 'messages');
+    const output = path.join(root, 'pseudo');
+    const firstSource = path.join(input, 'a.ftl');
+    const secondSource = path.join(input, 'z.ftl');
+    const firstOutput = path.join(output, 'a.ftl');
+    const secondOutput = path.join(output, 'z.ftl');
+    const commitMarker = path.join(root, 'commit-failed');
+    const rollbackMarker = path.join(root, 'rollback-failed');
+    const preload = path.join(root, 'inject-rollback-failure.mjs');
+    const firstOriginal = 'hello = Hello\\n';
+    const secondOriginal = 'hello = Привет\\n';
+    const previousOutput = 'previous generated output\\n';
+
+    mkdirSync(input);
+    mkdirSync(output);
+    writeFileSync(firstSource, firstOriginal);
+    writeFileSync(secondSource, secondOriginal);
+    writeFileSync(secondOutput, previousOutput);
+    writeFileSync(preload, `import fs from 'node:fs';
+import path from 'node:path';
+const target = ${JSON.stringify(secondOutput)};
+const commitMarker = ${JSON.stringify(commitMarker)};
+const rollbackMarker = ${JSON.stringify(rollbackMarker)};
+const originalRename = fs.renameSync;
+let commitInjected = false;
+let rollbackInjected = false;
+fs.renameSync = (from, to) => {
+  if (!commitInjected && to === target && path.basename(from) === 'catalog.tmp') {
+    commitInjected = true;
+    fs.writeFileSync(commitMarker, 'injected');
+    const error = new Error('injected commit failure');
+    error.code = 'EIO';
+    throw error;
+  }
+  if (!rollbackInjected && to === target && path.basename(from) === 'catalog.backup') {
+    rollbackInjected = true;
+    fs.writeFileSync(rollbackMarker, 'injected');
+    const error = new Error('injected rollback failure');
+    error.code = 'EIO';
+    throw error;
+  }
+  return originalRename(from, to);
+};
+`);
+
+    const result = spawnSync(
+      process.execPath,
+      ['--import', preload, cli, 'pseudo', '--input', input, '--output', output],
+      { cwd: root, encoding: 'utf8' }
+    );
+
+    assert.notEqual(result.status, 0);
+    assert.equal(existsSync(commitMarker), true);
+    assert.equal(existsSync(rollbackMarker), true);
+    assert.match(result.stderr, /Rollback was incomplete/);
+    assert.equal(existsSync(firstOutput), false);
+    assert.equal(existsSync(secondOutput), false);
+
+    const recoveryDirectories = readdirSync(output).filter((name) =>
+      name.startsWith('.next-fluent-pseudo-')
+    );
+    assert.ok(recoveryDirectories.length > 0, 'failed rollback must retain recovery directories');
+    const backupFiles = recoveryDirectories
+      .map((directory) => path.join(output, directory, 'catalog.backup'))
+      .filter(existsSync);
+    assert.equal(backupFiles.length, 1, 'the previous output must remain recoverable');
+    assert.equal(readFileSync(backupFiles[0], 'utf8'), previousOutput);
+    assert.equal(readFileSync(firstSource, 'utf8'), firstOriginal);
+    assert.equal(readFileSync(secondSource, 'utf8'), secondOriginal);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

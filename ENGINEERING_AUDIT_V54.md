@@ -14,7 +14,7 @@ Follow-up to the pseudo output hardening in V53. This pass covers failures durin
 - Keep each pre-existing destination as a backup until every replacement succeeds; preserve its permission bits on the staged replacement.
 - If a commit operation fails, walk the attempted replacements in reverse order, remove newly installed outputs, and restore previous files.
 - If rollback itself fails, preserve the transaction directories and include their locations in the CLI error so recovery data is not silently deleted.
-- Add a child-process failure-injection regression proving that a later rename failure removes an earlier newly created output and restores a previous destination.
+- Add child-process failure-injection regressions proving that a later rename failure removes an earlier newly created output and restores a previous destination, and that a failed rollback retains the original backup for manual recovery.
 
 ## Limitations
 
@@ -22,6 +22,6 @@ Follow-up to the pseudo output hardening in V53. This pass covers failures durin
 
 ## Verification
 
-- Regression added in `test/audit-v54.test.mjs`; it has not been run locally by this agent, per the owner's instruction.
+- Regressions added in `test/audit-v54.test.mjs` for both successful rollback and failed-rollback recovery preservation; they have not been run locally by this agent, per the owner's instruction.
 - The current CI run is already executing against the preceding commit and does not include this change. A fresh CI run will be triggered by this commit; no test result is claimed here.
 - `dist/` does not need a manual edit for this CLI-only change. The source-of-truth CLI file is `bin/next-fluent.mjs`.
