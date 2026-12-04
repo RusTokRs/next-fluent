@@ -139,15 +139,15 @@ test('pseudo commit refuses to overwrite an output removed after staging', () =>
 test('pseudo commit refuses to replace an output whose inode changed after staging', (t) => {
   const root = temporaryDirectory('next-fluent-output-replaced-');
   const destination = path.join(root, 'messages.ftl');
-  const physicalDestination = path.resolve(fs.realpathSync.native(destination));
-  const destinationKey = process.platform === 'win32'
-    ? physicalDestination.toLowerCase()
-    : physicalDestination;
   const originalStat = fs.statSync;
   let destinationStats = 0;
   let replaced = false;
   try {
     fs.writeFileSync(destination, 'previous output\n');
+    const physicalDestination = path.resolve(fs.realpathSync.native(destination));
+    const destinationKey = process.platform === 'win32'
+      ? physicalDestination.toLowerCase()
+      : physicalDestination;
     if (fs.statSync(destination, { bigint: true }).ino === 0n) {
       t.skip('this filesystem does not expose stable file identities');
       return;
