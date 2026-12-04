@@ -1,5 +1,6 @@
 import { headers } from 'next/headers';
 import {
+  getFormatter,
   getLocale,
   getNow,
   getRequestConfigSnapshot,
@@ -29,6 +30,12 @@ export default async function Live() {
   const scopeLocaleAfterSnapshot = await getLocale();
   const timeZoneAfterSnapshot = getTimeZone();
   const nowAfterSnapshot = getNow();
+  // This locale deliberately has no request-specific time zone, instant or
+  // format presets. A side lookup must not inherit the active locale's values.
+  const sideLocale = 'en-x-side';
+  const sideSnapshot = await getRequestConfigSnapshot(sideLocale);
+  const sideFormatter = await getFormatter({ locale: sideLocale });
+  const sideFormatterPrice = sideFormatter.number(1234.5, 'price');
 
   return (
     <main
@@ -41,6 +48,10 @@ export default async function Live() {
       data-scope-now-after-mutation={nowAfterMutation.toISOString()}
       data-scope-timezone-after-snapshot={timeZoneAfterSnapshot}
       data-scope-now-after-snapshot={nowAfterSnapshot.toISOString()}
+      data-side-snapshot-timezone={sideSnapshot.timeZone}
+      data-side-snapshot-now={sideSnapshot.now.toISOString()}
+      data-side-formatter-timezone={sideFormatter.timeZone ?? ''}
+      data-side-formatter-price={sideFormatterPrice}
     >
       live
     </main>

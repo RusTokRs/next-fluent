@@ -42,6 +42,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Request-store defaults, formats, time zone and `now` are now populated only from the active request locale; alternate-locale translation/config snapshots no longer mutate the current render's ambient settings.
 - Custom-function bundle cache keys now include the current function-name/function-identity table, so replacing a function on a reused mutable object cannot return a bundle with stale behavior.
 - Request-scoped instants are validated and defensively copied; mutating a Date returned by getNow() or a config snapshot can no longer change the time observed by sibling Server Components.
+- Server bundle reuse now goes through the shared bounded cache, preserving exact catalog source and custom-function identity checks and honoring `clearBundleCache()` during a request. Fallback catalogs load concurrently without changing their declared priority.
+- Alternate-locale snapshots and formatters no longer inherit the active request's time zone, instant, or named format presets when the alternate config omits them.
 - Cleared the TypeScript 7.1 ESLint failures in middleware, URL validation, route validation, and locale-prefix validation without weakening the lint rules.
 - Tightened typed translation arguments and correlated `FormattedMessage` IDs with their exact argument requirements, rejecting missing, unknown, and cross-message variables.
 - Kept the `FormattedMessage` runtime lookup compatible with the stricter distributive public props under TypeScript 7.1 and exposed the component with a concrete React-compatible props signature.

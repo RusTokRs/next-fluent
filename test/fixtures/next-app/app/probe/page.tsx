@@ -2,9 +2,11 @@ import { headers } from 'next/headers';
 import {
   getFormatter,
   getFormats,
+  clearBundleCache,
   getLocale,
   getMessages,
   getNow,
+  getRequestConfigSnapshot,
   getRequestStore,
   getTimeZone,
   getTranslations,
@@ -22,6 +24,33 @@ export const dynamic = 'force-dynamic';
 export default async function Probe() {
   const requestHeaders = await headers();
   const formatsFirst = requestHeaders.get('x-probe-formats-first') === '1' ? await getFormats() : undefined;
+  let cacheBefore = '';
+  let cacheAfterMutation = '';
+  let cacheAfterClear = '';
+  if (requestHeaders.get('x-probe-cache-mutation') === '1') {
+    const snapshot = await getRequestConfigSnapshot(await getLocale());
+    const before = await getTranslations();
+    cacheBefore = before('hello');
+    if (Array.isArray(snapshot.messages)) {
+      snapshot.messages[0] = snapshot.messages[0].replace('hello =', 'hello = Updated');
+    }
+    cacheAfterMutation = (await getTranslations())('hello');
+    clearBundleCache();
+    if (Array.isArray(snapshot.messages)) {
+      snapshot.messages[0] = snapshot.messages[0].replace('Updated', 'Cleared');
+    }
+    cacheAfterClear = (await getTranslations())('hello');
+  }
+  let fallbackFunctionBefore = '';
+  let fallbackFunctionAfter = '';
+  if (requestHeaders.get('x-probe-fallback-function') === '1') {
+    fallbackFunctionBefore = (await getTranslations({ locale: 'ru-x-cache' }))('computed');
+    const fallbackConfig = await getRequestConfigSnapshot('en-x-cache');
+    if (fallbackConfig.functions) {
+      fallbackConfig.functions.MARKER = () => 'second';
+    }
+    fallbackFunctionAfter = (await getTranslations({ locale: 'ru-x-cache' }))('computed');
+  }
   const locale = await getLocale();
   const otherLocale = locale === 'ru' ? 'en' : 'ru';
   await getTranslations({ locale: otherLocale });
@@ -45,9 +74,14 @@ export default async function Probe() {
       data-probe-formatted-date={formatter.dateTime(now)}
       data-probe-formats={formats?.number ? Object.keys(formats.number).sort().join(',') : ''}
       data-probe-formats-first={formatsFirst?.number ? Object.keys(formatsFirst.number).sort().join(',') : ''}
+      data-probe-cache-before={cacheBefore}
+      data-probe-cache-after-mutation={cacheAfterMutation}
+      data-probe-cache-after-clear={cacheAfterClear}
+      data-probe-fallback-function-before={fallbackFunctionBefore}
+      data-probe-fallback-function-after={fallbackFunctionAfter}
       data-probe-config-marker={String(store.defaultTranslationValues?.configMarker ?? '')}
       data-probe-price={formatter.number(1234.5, 'price')}
-      data-probe-messages={typeof messages === 'string' ? String(messages.length) : 'json'}
+      data-probe-messages={Array.isArray(messages) ? 'array' : typeof messages === 'string' ? String(messages.length) : 'json'}
       data-probe-hello={t('hello')}
     >
       probe

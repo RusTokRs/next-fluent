@@ -163,6 +163,35 @@ test('explicit empty fallback messages do not trigger a fallback catalog load', 
   }
 });
 
+test('fallback catalogs load concurrently and preserve declared priority', async () => {
+  const started = [];
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  let pending;
+  server.setRequestConfig(async ({ locale }) => {
+    if (locale === 'ru') return { locale, messages: 'base = Base' };
+    started.push(locale);
+    await gate;
+    return {
+      locale,
+      messages: locale === 'en' ? 'choice = English' : 'choice = French',
+    };
+  });
+  try {
+    pending = server.forLocale('ru', { fallbackLocales: ['en', 'fr'] });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual([...started].sort(), ['en', 'fr']);
+    release();
+    const t = await pending;
+    assert.equal(t('choice'), 'English', 'the declared fallback priority must be preserved');
+    assert.equal(t('base'), 'Base');
+  } finally {
+    release();
+    if (pending) await pending.catch(() => {});
+    server.setRequestConfig(() => ({ locale: 'en', messages: '' }));
+  }
+});
+
 // ---------------------------------------------------------------------------
 // server.ts — request-scope fallbacks and option plumbing
 // ---------------------------------------------------------------------------

@@ -28,6 +28,7 @@ export interface RequestStore {
   onError?: OnErrorFn;
   getMessageFallback?: GetMessageFallbackFn;
   strictNamespace?: boolean;
+  /** @deprecated Bundle reuse is handled by the shared bounded, source-aware cache. */
   bundles: Map<string, FluentBundle>;
 }
 

@@ -190,6 +190,31 @@ async function checkLocaleDetection(base, output) {
     }
   }
 
+  const cacheProbe = await fetch(`${base}/probe`, {
+    redirect: 'manual',
+    headers: { 'accept-language': 'ru', 'x-probe-cache-mutation': '1' },
+  });
+  const cacheHtml = (await cacheProbe.text()).replace(/[\u2068\u2069]/g, '');
+  const cacheMarkers = [
+    'data-probe-cache-before="Привет Next Fluent"',
+    'data-probe-cache-after-mutation="Updated Привет Next Fluent"',
+    'data-probe-cache-after-clear="Cleared Привет Next Fluent"',
+  ];
+  if (cacheProbe.status !== 200 || cacheMarkers.some((marker) => !cacheHtml.includes(marker))) {
+    throw new Error(`Request bundle cache returned stale catalog content.\n${cacheHtml.slice(0, 1200)}\n${output}`);
+  }
+
+  const fallbackFunctionProbe = await fetch(`${base}/probe`, {
+    redirect: 'manual',
+    headers: { 'accept-language': 'ru', 'x-probe-fallback-function': '1' },
+  });
+  const fallbackFunctionHtml = (await fallbackFunctionProbe.text()).replace(/[\\u2068\\u2069]/g, '');
+  if (fallbackFunctionProbe.status !== 200 ||
+      !fallbackFunctionHtml.includes('data-probe-fallback-function-before="first"') ||
+      !fallbackFunctionHtml.includes('data-probe-fallback-function-after="second"')) {
+    throw new Error(`Fallback bundle did not observe a replaced custom function.\n${fallbackFunctionHtml.slice(0, 1000)}\n${output}`);
+  }
+
   // A format-only consumer must negotiate the request locale before loading
   // its catalog, even if no translation or provider was requested yet.
   const formatsFirst = await fetch(`${base}/probe`, {
@@ -272,7 +297,11 @@ async function checkRuntime(nextCli) {
         !liveHtml.includes('data-own-snapshot-now="2024-02-01T00:00:00.000Z"') ||
         !liveHtml.includes('data-scope-now-after-mutation="2024-02-01T00:00:00.000Z"') ||
         !liveHtml.includes('data-scope-timezone-after-snapshot="Europe/Moscow"') ||
-        !liveHtml.includes('data-scope-now-after-snapshot="2024-02-01T00:00:00.000Z"')) {
+        !liveHtml.includes('data-scope-now-after-snapshot="2024-02-01T00:00:00.000Z"') ||
+        liveHtml.includes('data-side-snapshot-timezone="Europe/Moscow"') ||
+        liveHtml.includes('data-side-snapshot-now="2024-02-01T00:00:00.000Z"') ||
+        liveHtml.includes('data-side-formatter-timezone="Europe/Moscow"') ||
+        !liveHtml.includes('data-side-formatter-price="1,234.5"')) {
       throw new Error(`A snapshot for another locale changed the active request state (${live.status}).\n${liveHtml.slice(0, 700)}\n${output}`);
     }
     // Concurrent requests for different locales: React's request scope is

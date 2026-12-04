@@ -115,6 +115,15 @@ export function getRequestConfig(): RequestConfigFn | null {
   return globalConfigFn;
 }
 
+function mergeFluentFunctions(
+  base?: Record<string, FluentFunction>,
+  overrides?: Record<string, FluentFunction>
+): Record<string, FluentFunction> | undefined {
+  if (!base || Object.keys(base).length === 0) return overrides;
+  if (!overrides || Object.keys(overrides).length === 0 || base === overrides) return base;
+  return { ...base, ...overrides };
+}
+
 /**
  * Builds a request bundle, reporting entries the FTL parser silently dropped.
  *
@@ -398,8 +407,12 @@ export async function getRequestConfigSnapshot(localeArg?: string): Promise<Requ
   const store = getRequestStore();
   const locale = (result.locale && canonicalizeLocale(result.locale)) || requestedLocale;
   const belongsToRequest = isCurrentRequestLocale(requestedLocale);
-  const timeZone = result.timeZone ?? store.timeZone ?? getTimeZone();
-  const configuredNow = result.now ?? store.now ?? getNow();
+  const timeZone = result.timeZone ?? (
+    belongsToRequest ? store.timeZone ?? getTimeZone() : getSystemTimeZone()
+  );
+  const configuredNow = result.now ?? (
+    belongsToRequest ? store.now ?? getNow() : new Date()
+  );
   const now = new Date(configuredNow.getTime());
   // A snapshot for another locale is a read-only side query. It may report its
   // own zone and instant to the caller, but must not replace the active request
@@ -411,14 +424,18 @@ export async function getRequestConfigSnapshot(localeArg?: string): Promise<Requ
   return { ...result, locale, timeZone, now };
 }
 
-export function getTimeZone(): string {
-  const store = getRequestStore();
-  if (store.timeZone) return store.timeZone;
+function getSystemTimeZone(): string {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone;
   } catch {
     return 'UTC';
   }
+}
+
+export function getTimeZone(): string {
+  const store = getRequestStore();
+  if (store.timeZone) return store.timeZone;
+  return getSystemTimeZone();
 }
 
 export function getNow(): Date {
@@ -434,8 +451,14 @@ export async function getFormatter(options?: {
   const locale = options?.locale ?? (await getLocale());
   const config = await loadConfig(locale);
   const store = getRequestStore();
-  const timeZone = options?.timeZone ?? config.timeZone ?? store.timeZone ?? getTimeZone();
-  return createFormatter({ locale, timeZone, formats: config.formats ?? store.formats });
+  const requestDefaults = isCurrentRequestLocale(locale) ? store : undefined;
+  const timeZone = options?.timeZone ?? config.timeZone ??
+    requestDefaults?.timeZone ?? getSystemTimeZone();
+  return createFormatter({
+    locale,
+    timeZone,
+    formats: config.formats ?? requestDefaults?.formats,
+  });
 }
 
 export function getStaticParams(locales?: readonly string[]): { locale: string }[] {
@@ -533,33 +556,14 @@ export async function forLocale(
   useIsolating ??= config?.useIsolating ?? requestDefaults?.useIsolating;
   onError ??= config?.onError ?? requestDefaults?.onError;
   getMessageFallback ??= config?.getMessageFallback ?? requestDefaults?.getMessageFallback;
-  const mergedFunctions = {
-    ...config?.functions,
-    ...customFunctions,
-  };
-  // Request-scoped bundles are only reusable when they were built with the
-  // same isolating mode, so keep it part of the cache identity. The messages
-  // come from the *requested* locale, so it belongs in the key too: a config may
-  // normalize several requested locales onto one effective locale, and keying by
-  // the effective locale alone would serve the first one's messages to the rest.
-  // (The fallback slot below is already keyed by the requested locale.)
-  const bundleSlot = `${locale}>${effectiveLocale}|iso=${useIsolating ?? true}`;
+  const mergedFunctions = mergeFluentFunctions(config?.functions, customFunctions);
   const bundleOptions = { functions: mergedFunctions, useIsolating };
-
-  let bundle: FluentBundle;
-  if (explicitMessages !== undefined) {
-    bundle = createServerBundle(effectiveLocale, explicitMessages, bundleOptions);
-  } else {
-    const hasCustomFuncs = Boolean(requestConfig || Object.keys(mergedFunctions).length > 0);
-    let cached = hasCustomFuncs ? undefined : store.bundles.get(bundleSlot);
-    if (!cached) {
-      cached = createServerBundle(effectiveLocale, config?.messages ?? '', bundleOptions);
-      if (!hasCustomFuncs) {
-        store.bundles.set(bundleSlot, cached);
-      }
-    }
-    bundle = cached;
-  }
+  const messageSource = explicitMessages !== undefined ? explicitMessages : config?.messages ?? '';
+  // Bundle identity, exact source equality, function identities, LRU bounds and
+  // clearBundleCache() invalidation all belong to the shared bundle cache.
+  // A second request-store Map bypassed those guarantees and could serve stale
+  // messages after a mutable source changed within the same React render.
+  const bundle = createServerBundle(effectiveLocale, messageSource, bundleOptions);
 
   const fallbackBundleList: FluentBundle[] = [];
 
@@ -581,23 +585,21 @@ export async function forLocale(
   }
 
   if (fallbacksToLoad.size > 0) {
-    for (const fbLocale of fallbacksToLoad) {
-      const hasCustomFuncs = Boolean(requestConfig || Object.keys(mergedFunctions).length > 0);
-      const fbSlot = `${fbLocale}|iso=${useIsolating ?? true}`;
-      let fbBundle = hasCustomFuncs ? undefined : store.bundles.get(fbSlot);
-      if (!fbBundle) {
+    // Config loaders are request-memoized by (function, locale). Resolve every
+    // fallback concurrently while Promise.all preserves the declared priority
+    // order used by createTranslator.
+    const fallbackBundles = await Promise.all(
+      [...fallbacksToLoad].map(async (fbLocale) => {
         const fbConfig = await loadConfig(fbLocale, requestConfig);
         const resolvedFallbackLocale = fbConfig.locale ?? fbLocale;
-        fbBundle = createServerBundle(resolvedFallbackLocale, fbConfig.messages, {
-          functions: { ...fbConfig.functions, ...mergedFunctions },
+        const fallbackFunctions = mergeFluentFunctions(fbConfig.functions, mergedFunctions);
+        return createServerBundle(resolvedFallbackLocale, fbConfig.messages, {
+          functions: fallbackFunctions,
           useIsolating,
         });
-        if (!hasCustomFuncs) {
-          store.bundles.set(fbSlot, fbBundle);
-        }
-      }
-      fallbackBundleList.push(fbBundle);
-    }
+      })
+    );
+    fallbackBundleList.push(...fallbackBundles);
   }
 
   return createTranslator(bundle, {
