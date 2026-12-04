@@ -26,5 +26,5 @@ export interface NextMiddlewareRequestLike {
         entries?(): IterableIterator<[string, string]>;
     };
 }
-export declare function createI18nMiddleware(input: I18nMiddlewareOptions): (request: NextMiddlewareRequestLike) => Promise<import("next/server.js").NextResponse<unknown>>;
+export declare function createI18nMiddleware(input: I18nMiddlewareOptions): (request: NextMiddlewareRequestLike) => Promise<import("next/server").NextResponse<unknown>>;
 export declare const createMiddleware: typeof createI18nMiddleware;
