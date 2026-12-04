@@ -182,12 +182,6 @@ async function resolveConfigFn() {
 const runConfigFn = cache(
   (fn, locale) => Promise.resolve().then(() => fn({ locale }))
 );
-/**
- * Shared request-store defaults belong to the locale the current render is
- * actually serving. A component may load another locale for a language switcher
- * or shared widget; that config must remain a return value, not become ambient
- * state for the rest of the request.
- */
 function isCurrentRequestLocale(locale) {
   if (!isRequestScopeActive()) return false;
   const requestLocale = getRequestStore().locale;
