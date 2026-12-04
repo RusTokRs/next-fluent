@@ -98,8 +98,9 @@ function createI18nMiddleware(input) {
     localeDetection = true,
     alternateLinks = true
   } = options;
+  const domainHostEntries = domains?.map((domain) => domain.domain);
   const domainHostPatterns = domains?.map((domain) => compileTrustedHosts([domain.domain]));
-  const trustedHostEntries = trustedHosts ?? (isProduction && domains && domains.length > 0 ? domains.map((domain) => domain.domain) : void 0);
+  const trustedHostEntries = trustedHosts ?? (isProduction && domainHostEntries && domainHostEntries.length > 0 ? domainHostEntries : void 0);
   const trustedHostPatterns = compileTrustedHosts(trustedHostEntries);
   if (isProduction && !trustedHostPatterns) {
     throw new Error(
@@ -118,7 +119,7 @@ function createI18nMiddleware(input) {
   ]));
   const configuredDefaultLocale = matchConfiguredLocale(rawDefaultLocale, allLocales) ?? rawDefaultLocale;
   return async function middleware(request) {
-    const { NextResponse } = await import("next/server.js").catch(() => import("next/server"));
+    const { NextResponse } = await import("next/server");
     const { pathname: rawPathname, search } = request.nextUrl;
     const requestOrigin = new URL(request.url);
     const directHost = request.headers.get("host");
