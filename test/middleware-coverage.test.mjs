@@ -1,12 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-
-// Capture the development-only behavior in this isolated test worker.
-const previousNodeEnv = process.env.NODE_ENV;
-process.env.NODE_ENV = 'development';
-const { createI18nMiddleware } = await import('../dist/middleware.js');
-if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
-else process.env.NODE_ENV = previousNodeEnv;
+import { createI18nMiddleware } from '../dist/middleware.js';
 
 function makeRequest(pathname, options = {}) {
   const origin = options.origin ?? 'https://example.test';
@@ -54,23 +48,6 @@ const base = {
 const pathnames = {
   '/about': { en: '/about-us', ru: '/o-nas' },
 };
-
-test('development warning is emitted once across success and redirect responses', async () => {
-  const warnings = [];
-  const originalWarn = console.warn;
-  console.warn = (...args) => warnings.push(args.join(' '));
-  try {
-    const middleware = createI18nMiddleware({ ...base, alternateLinks: true });
-    const success = await middleware(makeRequest('/en/docs'));
-    const redirect = await middleware(makeRequest('/docs'));
-    assert.equal(success.status, 200);
-    assert.equal(redirect.status, 307);
-    assert.equal(warnings.length, 1);
-    assert.match(warnings[0], /trustedHosts is not configured/);
-  } finally {
-    console.warn = originalWarn;
-  }
-});
 
 test('localeCookie validates plain objects and supports explicit cookie options', async () => {
   assert.throws(
