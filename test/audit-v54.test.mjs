@@ -45,8 +45,9 @@ let injected = false;
 fs.renameSync = (from, to) => {
   if (!injected && to === target && path.basename(from) === 'catalog.tmp') {
     injected = true;
+    originalRename(from, to);
     fs.writeFileSync(marker, 'injected');
-    const error = new Error('injected commit failure');
+    const error = new Error('injected commit failure after replacement');
     error.code = 'EIO';
     throw error;
   }
@@ -113,8 +114,9 @@ let rollbackInjected = false;
 fs.renameSync = (from, to) => {
   if (!commitInjected && to === target && path.basename(from) === 'catalog.tmp') {
     commitInjected = true;
+    originalRename(from, to);
     fs.writeFileSync(commitMarker, 'injected');
-    const error = new Error('injected commit failure');
+    const error = new Error('injected commit failure after replacement');
     error.code = 'EIO';
     throw error;
   }

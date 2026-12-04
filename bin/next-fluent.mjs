@@ -318,7 +318,24 @@ function writePseudoOutputsTransactionally(files, inputDirectory, generated) {
       }
 
       if (entry.hadPrevious) {
-        fs.renameSync(entry.destination, entry.backupFile);
+        try {
+          // A hard link keeps the exact original inode and metadata available
+          // while rename atomically replaces the destination entry.
+          fs.linkSync(entry.destination, entry.backupFile);
+        } catch (error) {
+          const unsupported = new Set([
+            'EACCES',
+            'EMLINK',
+            'ENOSYS',
+            'ENOTSUP',
+            'EOPNOTSUPP',
+            'EPERM',
+            'EXDEV',
+          ]);
+          if (!unsupported.has(error.code)) throw error;
+          fs.copyFileSync(entry.destination, entry.backupFile, fs.constants.COPYFILE_EXCL);
+          fs.chmodSync(entry.backupFile, currentStats.mode & 0o777);
+        }
       }
 
       entry.installAttempted = true;
@@ -344,11 +361,16 @@ function writePseudoOutputsTransactionally(files, inputDirectory, generated) {
 
         if (backupExists) {
           if (pseudoPathExists(entry.destination)) {
-            throw new Error(
-              `Cannot restore previous pseudo catalog because the destination is occupied: ${entry.destination}`
-            );
+            if (installed) {
+              throw new Error(
+                `Cannot restore previous pseudo catalog because the destination is occupied: ${entry.destination}`
+              );
+            }
+            // The staged rename did not happen, so the original destination
+            // is still in place; the backup is redundant and will be cleaned.
+          } else {
+            fs.renameSync(entry.backupFile, entry.destination);
           }
-          fs.renameSync(entry.backupFile, entry.destination);
         }
       } catch (rollbackError) {
         rollbackErrors.push(

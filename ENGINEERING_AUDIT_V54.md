@@ -11,8 +11,8 @@ Follow-up to the pseudo output hardening in V53. This pass covers failures durin
 ## Changes
 
 - Create missing output parent directories, resolve and validate every destination, and stage every generated catalog in a private same-filesystem temporary directory before committing any output.
-- Keep each pre-existing destination as a backup until every replacement succeeds; preserve its permission bits on the staged replacement.
-- If a commit operation fails, walk the attempted replacements in reverse order, remove newly installed outputs, and restore previous files.
+- Keep each pre-existing destination as a same-filesystem hard-link backup (with a copy fallback when hard links are unavailable) until every replacement succeeds; preserve its permission bits on the staged replacement.
+- Replace each destination directly with a same-filesystem rename so readers do not observe a missing-file gap. If a commit operation fails, walk attempted replacements in reverse order, remove newly installed outputs, and restore previous files.
 - If rollback itself fails, preserve the transaction directories and include their locations in the CLI error so recovery data is not silently deleted.
 - Add child-process failure-injection regressions proving that a later rename failure removes an earlier newly created output and restores a previous destination, and that a failed rollback retains the original backup for manual recovery.
 
