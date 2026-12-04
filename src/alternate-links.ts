@@ -14,6 +14,8 @@ export interface AlternateLinksOptions {
   localePrefix?: LocalePrefixConfig;
   /** Pathname without locale prefix and without basePath (internal form). */
   pathname: string;
+  /** Locale serving this request; its route match takes precedence over other locales. */
+  currentLocale?: string;
   /** Internal route template matched for the current request, when known. */
   internalTemplate?: string;
   pathnames?: Pathnames;
@@ -60,7 +62,10 @@ export function buildAlternateLinksHeader(options: AlternateLinksOptions): strin
   // every locale so a slug from another language still resolves.
   let match: { template: string; params: Record<string, string | string[]> } | null = null;
   if (pathnames) {
-    for (const locale of locales) {
+    const candidates = options.currentLocale === undefined
+      ? locales
+      : [options.currentLocale, ...locales.filter((locale) => locale !== options.currentLocale)];
+    for (const locale of candidates) {
       const candidate = findInternalPath(pathname, locale, pathnames);
       if (candidate) {
         match = candidate;

@@ -364,3 +364,38 @@ test('absolute configured multi-locale links signal a switch, but unrelated exte
   }
   assert.equal(switchLocaleHref('https://example.com/app/shared', 'en', config), 'https://example.com/app/shared', 'single-locale domain needs no signal');
 });
+
+test('middleware and hreflang preserve the active locale route when another locale shares its slug', async () => {
+  const mw = createI18nMiddleware({
+    locales: ['en', 'ru'], defaultLocale: 'en', localePrefix: 'always',
+    localeDetection: false,
+    pathnames: {
+      '/first': { en: '/shared', ru: '/first-ru' },
+      '/shared': { en: '/second-en', ru: '/shared' },
+    },
+  });
+  const russian = await mw(request('/ru/shared', 'example.com', {}, 'https://example.com'));
+  assert.equal(russian.headers.get('location'), null);
+  assert.equal(russian.headers.get('x-middleware-rewrite'), null);
+  assert.deepEqual(alternates(russian.headers.get('link')), {
+    en: 'https://example.com/en/second-en',
+    ru: 'https://example.com/ru/shared',
+    'x-default': 'https://example.com/en/second-en',
+  });
+  const english = await mw(request('/en/shared', 'example.com', {}, 'https://example.com'));
+  assert.equal(english.headers.get('x-middleware-rewrite'), 'https://example.com/en/first');
+  assert.deepEqual(alternates(english.headers.get('link')), {
+    en: 'https://example.com/en/shared',
+    ru: 'https://example.com/ru/first-ru',
+    'x-default': 'https://example.com/en/shared',
+  });
+});
+
+test('never mode redirects a prefixed internal path straight to the localized canonical slug', async () => {
+  const mw = createI18nMiddleware({
+    locales: ['en', 'ru'], defaultLocale: 'en', localePrefix: 'never',
+    pathnames: { '/about': { en: '/about-us', ru: '/o-nas' } },
+  });
+  const response = await mw(request('/ru/about?q=1', 'example.com', {}, 'https://example.com'));
+  assert.equal(response.headers.get('location'), 'https://example.com/o-nas?q=1');
+});

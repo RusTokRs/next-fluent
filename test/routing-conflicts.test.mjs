@@ -127,3 +127,20 @@ test('domain names differing only by a terminal DNS dot are duplicates', () => {
     assert.throws(() => factory(routing), /Duplicate domain/);
   }
 });
+
+test('equivalent decoded static slugs and parameter shapes are rejected', () => {
+  const invalid = [
+    { '/one': '/caf%C3%A9', '/two': '/café' },
+    { '/one': '/%61', '/two': '/a' },
+    { '/first/[id]': '/items/[id]', '/second/[key]': '/items/[key]' },
+    { '/first/[...id]': '/items/[...id]', '/second/[...key]': '/items/[...key]' },
+  ];
+  for (const factory of factories) {
+    for (const pathnames of invalid) {
+      assert.throws(() => factory({ ...base, pathnames }), /Duplicate pathname/);
+    }
+    assert.doesNotThrow(() => factory({ ...base, pathnames: {
+      '/first/[id]': '/items/[id]', '/second/[...key]': '/items/[...key]',
+    } }));
+  }
+});

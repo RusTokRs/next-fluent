@@ -1,6 +1,6 @@
 # Индекс аудитов
 
-Сорок проходов независимого инженерного аудита. Документы лежат в корне
+Сорок один проход независимого инженерного аудита. Документы лежат в корне
 репозитория; этот файл — только навигация и статус, чтобы не перечитывать
 историю целиком.
 
@@ -32,6 +32,7 @@
 | V24-01–V24-03 | [`ENGINEERING_AUDIT_V24.md`](../ENGINEERING_AUDIT_V24.md) | 12.10.2026 | 1 пункт (1 P2): вотчер каталогов молча не смотрел ничего при `unref`; два модуля с неполным покрытием функций | **закрыт** — проверка каталога перенесена выше ветки `unref`, 12 тестов; 1 падает на коде до правки. `cache.js` → 100/100/100, `plugin.js` 60.00 → 100.00 функций |
 | V25-01–V25-14 | [`ENGINEERING_AUDIT_V25.md`](../ENGINEERING_AUDIT_V25.md) | 12.10.2026 | 0 дефектов: 24 непокрытых ветки в `factory.js` (72.22 %) и `navigation.js` (72.92 %) при 100 % строк; цели взяты из сырых данных V8, а не по исходникам | **закрыт** — 14 тестов, код библиотеки не менялся. Ветки: `factory.js` 72.22 → 96.55, `navigation.js` 72.92 → 95.16; функции `factory.js` 88.89 → 100; `dist/` в целом 94.13 → 94.84 веток |
 
+| V41-01–V41-03 | [`ENGINEERING_AUDIT_V41.md`](../ENGINEERING_AUDIT_V41.md) | 04.12.2026 | Коллизии slug между языками в middleware и hreflang, лишний redirect never, эквивалентные шаблоны | исправлено в исходниках; регрессии добавлены; сборка не подтверждена |
 | V40-01–V40-04 | [`ENGINEERING_AUDIT_V40.md`](../ENGINEERING_AUDIT_V40.md) | 04.12.2026 | Второй request bundle cache обходил общий LRU, source equality и clearBundleCache; side snapshots/formatters наследовали ambient defaults; fallback каталоги грузились последовательно | исправлено в исходниках; добавлены Next-регрессии на мутацию каталога, сброс кеша, fallback function identity и alternate locale |
 | V39-01–V39-04 | [`ENGINEERING_AUDIT_V39.md`](../ENGINEERING_AUDIT_V39.md) | 04.12.2026 | Первичный getFormats, locale-only fallback в RSC, пустой fallback, точная изоляция локалей и типов | исправления и регрессии подготовлены; официальная сборка и CI не подтверждены |
 | V38-01 | [`ENGINEERING_AUDIT_V38.md`](../ENGINEERING_AUDIT_V38.md) | 04.12.2026 | 1 P2: `getNow()` и `getRequestConfigSnapshot()` отдавали ссылку на изменяемый Date из request store; компонент мог менять время для sibling components | Date валидируется и копируется на входе, snapshot/getNow возвращают независимые экземпляры; integration-регрессия проверяет мутации |

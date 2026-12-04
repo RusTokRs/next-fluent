@@ -318,12 +318,16 @@ export function createI18nMiddleware(options: I18nMiddlewareOptions) {
      * reaches `app/[locale]/about` instead of 404-ing.
      */
     const internalPath = (locale: string, externalPath: string) => {
-      const direct = rewriteLocalizedPath(externalPath, locale, pathnames);
-      if (direct !== externalPath) return direct;
+      // An identity mapping is still a successful route match. Do not let a
+      // different locale's public slug reinterpret that route.
+      if (findInternalPath(externalPath, locale, pathnames)) {
+        return rewriteLocalizedPath(externalPath, locale, pathnames);
+      }
       for (const candidate of allLocales) {
-        if (matchSupportedLocale(candidate, [locale])) continue;
-        const alt = rewriteLocalizedPath(externalPath, candidate, pathnames);
-        if (alt !== externalPath) return alt;
+        if (candidate === locale) continue;
+        if (findInternalPath(externalPath, candidate, pathnames)) {
+          return rewriteLocalizedPath(externalPath, candidate, pathnames);
+        }
       }
       return externalPath;
     };
@@ -441,6 +445,7 @@ export function createI18nMiddleware(options: I18nMiddlewareOptions) {
             defaultLocale: configuredDefaultLocale,
             localePrefix: options.localePrefix,
             pathname: pathnameWithoutPrefix,
+            currentLocale: effectiveLocale,
             pathnames,
             domains,
             basePath: hasBasePath ? basePath : '',
@@ -563,8 +568,8 @@ export function createI18nMiddleware(options: I18nMiddlewareOptions) {
             return createSuccessResponse(matchedPrefix);
           }
         }
-        const remainingPath = `${pathnameWithoutPrefix === '/' ? '/' : pathnameWithoutPrefix}${search}`;
-        return createRedirect(requestUrl(withBasePath(remainingPath)), matchedPrefix);
+        const canonical = canonicalPath(matchedPrefix, pathnameWithoutPrefix);
+        return createRedirect(requestUrl(withBasePath(`${canonical}${search}`)), matchedPrefix);
       }
       if (!isRewriteSignal) {
         const canonical = canonicalPath(preferredLocale, pathname);

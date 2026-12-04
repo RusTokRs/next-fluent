@@ -283,7 +283,12 @@ export function validatePathnames(locales: readonly string[], pathnames?: Pathna
     const seen = new Set<string>();
     for (const internal of Object.keys(pathnames)) {
       const external = externalTemplate(internal, locale, pathnames);
-      const key = external.toLowerCase();
+      // Matching decodes static segments and ignores parameter names when
+      // comparing route shapes. Validate the same equivalence here.
+      const key = JSON.stringify(segments(external).map((part) => {
+        const variable = parameter(part);
+        return variable ? ['param', variable.kind] : ['static', decode(part).toLowerCase()];
+      }));
       if (seen.has(key)) throw new Error('[next-fluent] Duplicate pathname for ' + locale + ': ' + external);
       seen.add(key);
       const internalParams = routeParameterSignature(internal);

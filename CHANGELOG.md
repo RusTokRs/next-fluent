@@ -30,6 +30,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Resolve middleware route identity and hreflang links in the active locale before probing other locales; canonicalize prefixed aliases directly in never mode.
+- Reject duplicate localized route shapes that differ only by percent encoding or dynamic parameter names.
 - Resolve the request locale before the first getFormats() lookup; keep alternate-locale and instance translation defaults separate from the active request store.
 - FluentServerProvider now loads a locale-only fallback catalog and forwards its resolved locale and messages; an explicitly empty fallback is not replaced by a loader result.
 - Use FluentFunction rather than the broad Function type for custom-function cache identities.
