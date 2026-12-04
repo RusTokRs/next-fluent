@@ -407,3 +407,74 @@ test('middleware supports entries-only headers and builds alternate links on tru
   }));
   assert.equal(noHeaderIterator.request.headers.get('x-next-locale'), 'en');
 });
+
+
+test('middleware covers cross-locale route mapping and per-domain prefix fallbacks', async () => {
+  const pathnames = {
+    '/about': { en: '/about-us', ru: '/o-nas' },
+  };
+
+  const never = createI18nMiddleware({
+    ...BASE,
+    localePrefix: 'never',
+    localeDetection: true,
+    pathnames,
+  });
+  const canonical = await never(makeRequest('/about', {
+    headers: { 'accept-language': 'en' },
+  }));
+  assert.equal(canonical.headers.get('location'), 'https://example.test/about-us');
+
+  const crossLocaleSlug = await never(makeRequest('/about-us', {
+    headers: { 'accept-language': 'ru' },
+  }));
+  assert.equal(crossLocaleSlug.status, 200);
+  assert.equal(
+    crossLocaleSlug.headers.get('x-middleware-rewrite'),
+    'https://example.test/ru/about'
+  );
+
+  const neverRouterTarget = await never(makeRequest('/ru/about', {
+    headers: { 'sec-fetch-dest': 'empty' },
+  }));
+  assert.equal(neverRouterTarget.status, 200);
+  assert.equal(neverRouterTarget.headers.get('location'), null);
+
+  const asNeeded = createI18nMiddleware({
+    ...BASE,
+    localePrefix: 'as-needed',
+    pathnames,
+  });
+  const nonDefaultRouterTarget = await asNeeded(makeRequest('/ru/about', {
+    headers: { 'sec-fetch-dest': 'empty' },
+  }));
+  assert.equal(nonDefaultRouterTarget.status, 200);
+  assert.equal(nonDefaultRouterTarget.headers.get('location'), null);
+
+  const perDomainPrefix = createI18nMiddleware({
+    ...BASE,
+    localePrefix: 'never',
+    domains: [
+      {
+        domain: 'en.example.test',
+        defaultLocale: 'en',
+        locales: ['en'],
+        localePrefix: 'never',
+      },
+      {
+        domain: 'ru.example.test',
+        defaultLocale: 'ru',
+        locales: ['ru'],
+        localePrefix: 'always',
+      },
+    ],
+  });
+  const discoveredForeignPrefix = await perDomainPrefix(makeRequest('/ru/docs', {
+    origin: 'https://internal.test',
+    host: 'en.example.test',
+  }));
+  assert.equal(
+    discoveredForeignPrefix.headers.get('location'),
+    'https://ru.example.test/ru/docs'
+  );
+});

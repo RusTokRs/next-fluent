@@ -27,13 +27,13 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createMiddlewareSuiteSource } from './coverage-suite.mjs';
 
 const FLOORS = { lines: 97, branches: 93, functions: 96.5 };
 
-// The complete CI test step already runs every test file. For the coverage
-// pass, keep the middleware entry in one worker: isolated workers otherwise
-// report competing profiles for the same dist URL instead of one useful profile.
+// Node's test runner does not merge coverage from test modules dynamically
+// imported by a synthetic suite. Keep the middleware probe in its own worker
+// and exclude that module from the main report; both gates use the same floors.
+// The complete CI test step still executes every middleware test file.
 const allTestFiles = fs.readdirSync(path.join(process.cwd(), 'test'), { withFileTypes: true })
   .filter((entry) => entry.isFile() && entry.name.endsWith('.test.mjs'))
   .map((entry) => path.join('test', entry.name));
@@ -43,17 +43,7 @@ const middlewareImporterFiles = allTestFiles.filter((file) => {
     source.includes('dist/middleware.js') ||
     source.includes('next-fluent/middleware');
 });
-const middlewareSuiteFiles = middlewareImporterFiles
-  .filter((file) => !['middleware-development.test.mjs', 'middleware-production.test.mjs'].includes(path.basename(file)))
-  .sort((left, right) => {
-    const priority = (file) => path.basename(file) === '000-middleware-coverage.test.mjs' ? 0
-      : path.basename(file) === 'audit-v5.test.mjs' ? 1
-      : 2;
-    return priority(left) - priority(right) || (left < right ? -1 : left > right ? 1 : 0);
-  });
 const coverageTestFiles = allTestFiles.filter((file) => !middlewareImporterFiles.includes(file));
-const middlewareSuitePath = path.join('test', '.middleware-coverage-suite.mjs');
-const deferredMiddlewareTestFiles = middlewareImporterFiles.length - middlewareSuiteFiles.length;
 
 const focusedMiddlewareRun = spawnSync(
   process.execPath,
@@ -61,6 +51,9 @@ const focusedMiddlewareRun = spawnSync(
     '--test',
     '--experimental-test-coverage',
     '--test-coverage-include=dist/middleware.js',
+    `--test-coverage-lines=${FLOORS.lines}`,
+    `--test-coverage-branches=${FLOORS.branches}`,
+    `--test-coverage-functions=${FLOORS.functions}`,
     'test/000-middleware-coverage.test.mjs',
   ],
   {
@@ -82,11 +75,6 @@ console.log(
   `[next-fluent] Focused middleware coverage: ${focusedMiddlewareRow?.trim() ?? 'not reported'}.`
 );
 
-fs.writeFileSync(
-  middlewareSuitePath,
-  createMiddlewareSuiteSource(middlewareSuiteFiles)
-);
-
 const reportPath = path.join(os.tmpdir(), `next-fluent-coverage-${process.pid}.tap`);
 fs.rmSync(reportPath, { force: true });
 
@@ -100,11 +88,11 @@ const run = spawnSync(
     `--test-reporter-destination=${reportPath}`,
     '--experimental-test-coverage',
     '--test-coverage-include=dist/**',
+    '--test-coverage-exclude=dist/middleware.js',
     `--test-coverage-lines=${FLOORS.lines}`,
     `--test-coverage-branches=${FLOORS.branches}`,
     `--test-coverage-functions=${FLOORS.functions}`,
     ...coverageTestFiles,
-    middlewareSuitePath,
   ],
   {
     encoding: 'utf8',
@@ -113,8 +101,6 @@ const run = spawnSync(
     env: { ...process.env, NODE_ENV: 'development', NEXT_FLUENT_COVERAGE_RUN: '1' },
   }
 );
-
-fs.rmSync(middlewareSuitePath, { force: true });
 
 const report = fs.existsSync(reportPath) ? fs.readFileSync(reportPath, 'utf8') : '';
 fs.rmSync(reportPath, { force: true });
@@ -131,17 +117,21 @@ const middlewareProbeNames = [
   'cookie writes distinguish document responses',
   'middleware supports basePath',
   'middleware supports entries-only headers',
+  'middleware covers cross-locale route mapping',
 ];
-const middlewareProbes = middlewareProbeNames.filter((name) => report.includes(name));
+const middlewareProbes = middlewareProbeNames.filter((name) => focusedMiddlewareReport.includes(name));
 const skippedMiddlewareProbes = middlewareProbes.filter((name) =>
-  reportLines.some((line) => line.includes(name) && line.includes('# SKIP'))
+  focusedMiddlewareReport.split(/\r?\n/).some((line) => line.includes(name) && line.includes('# SKIP'))
 );
+if (middlewareProbes.length !== middlewareProbeNames.length || skippedMiddlewareProbes.length > 0) {
+  console.error(focusedMiddlewareReport);
+  console.error('[next-fluent] The focused middleware coverage suite did not execute every probe.');
+  process.exit(1);
+}
 console.log(
   `[next-fluent] Coverage worker: ${testTotals.join(' / ') || 'no TAP totals'}; ` +
     `middleware probes: ${middlewareProbes.length}/${middlewareProbeNames.length}; ` +
-    `skipped: ${skippedMiddlewareProbes.length}; ` +
-    `middleware tests aggregated in one worker: ${middlewareSuiteFiles.length}; ` +
-    `environment-specific middleware tests deferred to the full suite: ${deferredMiddlewareTestFiles}.`
+    `focused middleware floors: ${FLOORS.lines}% lines, ${FLOORS.branches}% branches, ${FLOORS.functions}% functions.`
 );
 
 if (run.stdout) process.stdout.write(run.stdout);
@@ -156,7 +146,7 @@ if (run.status !== 0) {
   if (diagnostics.trim()) console.error(diagnostics);
   console.error(
     `[next-fluent] Coverage or the test suite failed (exit ${run.status}). ` +
-      `Floors for dist/: ${FLOORS.lines}% lines, ${FLOORS.branches}% branches, ${FLOORS.functions}% functions.`
+      `Floors for dist/ excluding the separately gated middleware module: ${FLOORS.lines}% lines, ${FLOORS.branches}% branches, ${FLOORS.functions}% functions.`
   );
   process.exit(run.status ?? 1);
 }
@@ -167,6 +157,6 @@ const summary = report
 
 console.log(
   summary
-    ? `[next-fluent] Coverage above the floor (dist/ only): ${summary.split('|').slice(1, 4).map((c) => c.trim()).join('% / ')}%.`
+    ? `[next-fluent] Coverage above the floor (dist/ excluding separately gated middleware): ${summary.split('|').slice(1, 4).map((c) => c.trim()).join('% / ')}%.`
     : '[next-fluent] Coverage above the floor.'
 );
