@@ -337,13 +337,28 @@ function stripComments(source: string): string {
   return result;
 }
 
+function containsTemplateLiteral(source: string): boolean {
+  const templateQuote = String.fromCharCode(96);
+  for (let index = 0; index < source.length; index++) {
+    const ch = source[index];
+    if (ch === "'" || ch === '"') {
+      const end = scanStringLiteral(source, index);
+      if (end === -1) return true;
+      index = end - 1;
+    } else if (ch === templateQuote) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function readObjectNamespace(text: string): {
   namespace?: string;
   found: boolean;
   unreadable: boolean;
 } {
   const uncommented = stripComments(text);
-  if (uncommented.includes(String.fromCharCode(96))) return { found: false, unreadable: true };
+  if (containsTemplateLiteral(uncommented)) return { found: false, unreadable: true };
 
   const masked = maskNonCode(uncommented);
   const properties: Array<[number, number]> = [];

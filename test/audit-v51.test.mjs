@@ -79,6 +79,7 @@ test('comments around a top-level namespace property do not hide the literal', (
   const source = [
     'const t = await getTranslations({',
     '  /* `namespace` is documented here */',
+    '  note: "A `namespace` option",',
     "  namespace /* comment after key */: /* comment before value */ 'checkout',",
     '});',
     "t('title');",
