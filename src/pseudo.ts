@@ -62,6 +62,36 @@ export function pseudoLocalizeText(text: string, options: PseudoOptions = {}): s
 type PreservedToken = { kind: 'text' | 'expr' | 'tag'; value: string };
 
 /**
+ * Finds the end of an HTML-like Fluent overlay tag, respecting quoted
+ * attributes. A '>' inside a quoted attribute value is data, not the tag end.
+ */
+function htmlTagEnd(text: string, start: number): number {
+  let index = start + 1;
+  if (text[index] === '/') index++;
+  if (!/[a-zA-Z]/.test(text[index] ?? '')) return -1;
+
+  while (index < text.length && /[a-zA-Z0-9_-]/.test(text[index])) index++;
+  const boundary = text[index];
+  if (boundary !== '>' && boundary !== '/' && !/\s/.test(boundary ?? '')) return -1;
+
+  let quote: string | undefined;
+  for (; index < text.length; index++) {
+    const current = text[index];
+    if (quote) {
+      if (current === quote) quote = undefined;
+      continue;
+    }
+    if (current === '"' || current === "'") {
+      quote = current;
+      continue;
+    }
+    if (current === '<') return -1;
+    if (current === '>') return index + 1;
+  }
+  return -1;
+}
+
+/**
  * Splits text into translatable runs and the tokens that must survive
  * untouched: Fluent placeables and HTML tags.
  *
@@ -120,11 +150,11 @@ export function splitPreservedTokens(text: string): PreservedToken[] {
     }
 
     if (ch === '<') {
-      const tag = /^<\/?[a-zA-Z][a-zA-Z0-9_-]*(?:\s[^<>]*)?\/?>/.exec(text.slice(index));
-      if (tag) {
+      const end = htmlTagEnd(text, index);
+      if (end !== -1) {
         flush();
-        tokens.push({ kind: 'tag', value: tag[0] });
-        index += tag[0].length;
+        tokens.push({ kind: 'tag', value: text.slice(index, end) });
+        index = end;
         continue;
       }
     }
