@@ -1,15 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const runProductionTests = process.env.NEXT_FLUENT_COVERAGE_RUN !== '1';
-let createI18nMiddleware;
-if (runProductionTests) {
-  const previousNodeEnv = process.env.NODE_ENV;
-  process.env.NODE_ENV = 'production';
-  ({ createI18nMiddleware } = await import('../dist/middleware.js'));
-  if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
-  else process.env.NODE_ENV = previousNodeEnv;
-}
+const previousNodeEnv = process.env.NODE_ENV;
+process.env.NODE_ENV = 'production';
+const { createI18nMiddleware } = await import('../dist/middleware.js?production-test');
+if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+else process.env.NODE_ENV = previousNodeEnv;
 
 function makeRequest(pathname, { origin = 'https://backend.internal:3000', host, headers = {}, cookies = {} } = {}) {
   const url = new URL(pathname, origin);
@@ -37,14 +33,14 @@ const base = {
   alternateLinks: false,
 };
 
-test('production requires an explicit host allow-list unless domains provide it', { skip: !runProductionTests }, () => {
+test('production requires an explicit host allow-list unless domains provide it', () => {
   assert.throws(
     () => createI18nMiddleware(base),
     /trustedHosts.*required in production/
   );
 });
 
-test('configured domains are the production host allow-list and cookies are Secure by default', { skip: !runProductionTests }, async () => {
+test('configured domains are the production host allow-list and cookies are Secure by default', async () => {
   const middleware = createI18nMiddleware({
     ...base,
     domains: [{
@@ -63,7 +59,7 @@ test('configured domains are the production host allow-list and cookies are Secu
   assert.equal(foreign.status, 421);
 });
 
-test('explicit trustedHosts override domain-derived hosts and cookie security is configurable', { skip: !runProductionTests }, async () => {
+test('explicit trustedHosts override domain-derived hosts and cookie security is configurable', async () => {
   const rejected = createI18nMiddleware({
     ...base,
     domains: [{ domain: 'example.com', defaultLocale: 'en', locales: ['en', 'ru'] }],
@@ -83,7 +79,7 @@ test('explicit trustedHosts override domain-derived hosts and cookie security is
   assert.doesNotMatch(cookie, /; Secure(?:;|$)/i);
 });
 
-test('localeDetection false does not create a default cookie even in production', { skip: !runProductionTests }, async () => {
+test('localeDetection false does not create a default cookie even in production', async () => {
   const middleware = createI18nMiddleware({
     ...base,
     trustedHosts: ['example.com'],

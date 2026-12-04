@@ -49,14 +49,21 @@ function mockRequest(pathname, headers = {}, cookie) {
 // V4-06: detection and slug canonicalization happen in one redirect
 // ---------------------------------------------------------------------------
 
-test('development warning is emitted once across success and redirect responses', {
-  skip: process.env.NODE_ENV !== 'development',
-}, async () => {
+test('development warning is emitted once across success and redirect responses', async () => {
+  // This module captures NODE_ENV at import time. Use a separate ESM instance
+  // so the development branch is exercised even in the ordinary test run.
+  const previousNodeEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'development';
+  const { createI18nMiddleware: createDevelopmentMiddleware } =
+    await import('../dist/middleware.js?development-warning-test');
+  if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+  else process.env.NODE_ENV = previousNodeEnv;
+
   const warnings = [];
   const originalWarn = console.warn;
   console.warn = (...args) => warnings.push(args.join(' '));
   try {
-    const middleware = createI18nMiddleware({
+    const middleware = createDevelopmentMiddleware({
       locales: ['en', 'ru'],
       defaultLocale: 'en',
       localePrefix: 'always',

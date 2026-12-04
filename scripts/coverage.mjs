@@ -59,17 +59,26 @@ const run = spawnSync(
 const report = fs.existsSync(reportPath) ? fs.readFileSync(reportPath, 'utf8') : '';
 fs.rmSync(reportPath, { force: true });
 
-const reportLines = report.split(/\\r?\\n/);
-const testTotals = reportLines.filter((line) => /^# (?:tests|pass|fail) \\d+/.test(line));
-const middlewareProbes = [
+const reportLines = report.split(/\r?\n/);
+const testTotals = reportLines.filter((line) => /^# (?:tests|pass|fail) \d+/.test(line));
+const middlewareProbeNames = [
   'localeCookie validates plain objects',
   'request headers support entries-only adapters',
   'forwarded public domains and loopback proxies',
   'development warning is emitted once',
-].filter((name) => report.includes(name));
+  'production requires an explicit host allow-list',
+  'configured domains are the production host allow-list',
+  'explicit trustedHosts override domain-derived hosts',
+  'localeDetection false does not create a default cookie',
+];
+const middlewareProbes = middlewareProbeNames.filter((name) => report.includes(name));
+const skippedMiddlewareProbes = middlewareProbes.filter((name) =>
+  reportLines.some((line) => line.includes(name) && line.includes('# SKIP'))
+);
 console.log(
   `[next-fluent] Coverage worker: ${testTotals.join(' / ') || 'no TAP totals'}; ` +
-    `middleware probes: ${middlewareProbes.length}/4.`
+    `middleware probes: ${middlewareProbes.length}/${middlewareProbeNames.length}; ` +
+    `skipped: ${skippedMiddlewareProbes.length}.`
 );
 
 if (run.stdout) process.stdout.write(run.stdout);
