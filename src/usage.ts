@@ -422,6 +422,42 @@ function readObjectNamespace(text: string): {
  *   one is reported as unverifiable rather than missing.
  */
 function factoryNamespace(name: string, args: readonly string[]): { namespace?: string; known: boolean } {
+  const readNamespaceArgument = (argument: string | undefined) => {
+    const text = argument?.trim() ?? '';
+    if (text === '' || text === 'null' || text === 'undefined') return { known: true };
+    const value = staticString(text);
+    return value === undefined
+      ? { known: false }
+      : { namespace: value || undefined, known: true };
+  };
+
+  // createTranslator has an overload-sensitive precedence:
+  // - a string second argument wins over maybeNamespace;
+  // - an options object's namespace wins when present;
+  // - otherwise maybeNamespace is used;
+  // - an unreadable second argument may override either, so the result is dynamic.
+  if (name === 'createTranslator') {
+    const second = args[1]?.trim() ?? '';
+    const maybeNamespace = args[2];
+    if (second === '' || second === 'null' || second === 'undefined') {
+      return readNamespaceArgument(maybeNamespace);
+    }
+
+    const secondValue = staticString(second);
+    if (secondValue !== undefined) {
+      return { namespace: secondValue || undefined, known: true };
+    }
+
+    if (OBJECT_LITERAL.test(second)) {
+      const parsed = readObjectNamespace(second);
+      if (parsed.unreadable) return { known: false };
+      if (parsed.found) return { namespace: parsed.namespace, known: true };
+      return readNamespaceArgument(maybeNamespace);
+    }
+
+    return { known: false };
+  }
+
   let namespace: string | undefined;
   let literal = false;
   let unreadable = false;

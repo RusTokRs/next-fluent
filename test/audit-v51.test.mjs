@@ -52,3 +52,25 @@ t('title');`;
   assert.deepEqual(report.usedKeys, ['checkout-title']);
   assert.deepEqual(report.issues.filter((issue) => issue.kind === 'missing'), []);
 });
+
+test('createTranslator follows runtime namespace argument precedence', () => {
+  const report = analyzeUsage(
+    { en: 'checkout-title = Checkout\\nnav-title = Navigation\\n' },
+    [{
+      path: 'app/page.tsx',
+      content: [
+        "const a = createTranslator(bundle, { namespace: 'checkout' }, 'nav');",
+        "a('title');",
+        "const b = createTranslator(bundle, 'checkout', 'nav');",
+        "b('title');",
+        "const c = createTranslator(bundle, options, 'nav');",
+        "c('not-in-catalog');",
+      ].join('\\n'),
+    }],
+    { referenceLocale: 'en' }
+  );
+
+  assert.deepEqual(report.usedKeys, ['checkout-title']);
+  assert.equal(report.dynamicSites, 1);
+  assert.deepEqual(report.issues.filter((issue) => issue.kind === 'missing'), []);
+});
