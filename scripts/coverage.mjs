@@ -39,7 +39,7 @@ const allTestFiles = fs.readdirSync(path.join(process.cwd(), 'test'), { withFile
 const middlewareCoverageFile = path.join('test', '000-middleware-coverage.test.mjs');
 const coverageTestFiles = allTestFiles.filter((file) =>
   file === middlewareCoverageFile ||
-  !/createI18nMiddleware|dist\\/middleware\\.js|next-fluent\\/middleware/.test(
+  !/createI18nMiddleware|dist\/middleware\.js|next-fluent\/middleware/.test(
     fs.readFileSync(file, 'utf8')
   )
 );
