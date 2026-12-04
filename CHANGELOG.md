@@ -13,6 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `createFormatter().list()` now stringifies non-iterable primitive values instead of silently dropping them; nullish inputs remain empty and hostile iterator accessors degrade without throwing.
 - Pseudo self-overwrite diagnostics now recommend a different output directory or file path, as appropriate.
 - Typegen and pseudo now share internal physical-path validation, staged-file creation, permission preservation, same-filesystem replacement and cleanup helpers; the public API surface is unchanged.
+- Pseudo preflight now rejects ancestor/descendant output-path conflicts before creating any output directories.
 
 ### Added
 

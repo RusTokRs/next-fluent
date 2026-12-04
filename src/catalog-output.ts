@@ -111,6 +111,13 @@ export function validateCatalogOutputs(
     if (destinationPaths.has(key) || (identity !== null && destinationIds.has(identity))) {
       throw new Error('Multiple catalogs map to the same ' + label + ' output: ' + dest);
     }
+    for (const previous of destinationPaths) {
+      if (isInside(previous, key) || isInside(key, previous)) {
+        throw new Error(
+          'Output paths overlap and cannot be committed together: ' + previous + ' and ' + dest
+        );
+      }
+    }
     if (
       inputDirectory &&
       physicalInput &&
