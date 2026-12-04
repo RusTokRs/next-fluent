@@ -24,14 +24,23 @@
  * keeps it in sync with `src/`.
  */
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 const FLOORS = { lines: 97, branches: 93, functions: 96.5 };
+
+const reportPath = path.join(os.tmpdir(), `next-fluent-coverage-${process.pid}.tap`);
+fs.rmSync(reportPath, { force: true });
 
 const run = spawnSync(
   process.execPath,
   [
     '--test',
+    '--test-reporter=dot',
     '--test-reporter=tap',
+    '--test-reporter-destination=stdout',
+    `--test-reporter-destination=${reportPath}`,
     '--experimental-test-coverage',
     '--test-coverage-include=dist/**',
     `--test-coverage-lines=${FLOORS.lines}`,
@@ -47,10 +56,19 @@ const run = spawnSync(
   }
 );
 
+const report = fs.existsSync(reportPath) ? fs.readFileSync(reportPath, 'utf8') : '';
+fs.rmSync(reportPath, { force: true });
+
 if (run.stdout) process.stdout.write(run.stdout);
 if (run.stderr) process.stderr.write(run.stderr);
 
 if (run.status !== 0) {
+  const reportLines = report.split(/\r?\n/);
+  const coverageStart = reportLines.findIndex((line) => line.includes('start of coverage report'));
+  const diagnostics = coverageStart >= 0
+    ? reportLines.slice(coverageStart).join('\n')
+    : reportLines.slice(-60).join('\n');
+  if (diagnostics.trim()) console.error(diagnostics);
   console.error(
     `[next-fluent] Coverage or the test suite failed (exit ${run.status}). ` +
       `Floors for dist/: ${FLOORS.lines}% lines, ${FLOORS.branches}% branches, ${FLOORS.functions}% functions.`
@@ -58,8 +76,8 @@ if (run.status !== 0) {
   process.exit(run.status ?? 1);
 }
 
-const summary = (run.stdout ?? '')
-  .split('\n')
+const summary = report
+  .split(/\r?\n/)
   .find((line) => /^\s*#\s*all files\s*\|/.test(line));
 
 console.log(
