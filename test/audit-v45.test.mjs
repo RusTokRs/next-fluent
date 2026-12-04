@@ -20,7 +20,7 @@ function fixture() {
   const input = path.join(root, 'messages');
   const source = path.join(input, 'en.ftl');
   mkdirSync(input);
-  writeFileSync(source, 'hello = Hello\\n');
+  writeFileSync(source, 'hello = Hello\n');
   return { root, input, source };
 }
 
@@ -91,7 +91,7 @@ test('writeTypeDeclarations refuses a symlink to an input catalog', (t) => {
 test('watcher revalidates the output identity before every regeneration', async () => {
   const { root, input, source } = fixture();
   const output = path.join(root, 'generated.d.ts');
-  const changed = 'hello = Changed\\nworld = Added\\n';
+  const changed = 'hello = Changed\nworld = Added\n';
   const errors = [];
   try {
     linkSync(source, output);
@@ -139,5 +139,5 @@ test('Next plugin startup uses the same protected public writer', () => {
     else process.env.NODE_ENV = previousEnv;
     rmSync(root, { recursive: true, force: true });
   }
-  assert.ok(errors.some((message) => /would overwrite an input catalog/.test(message)), errors.join('\\n'));
+  assert.ok(errors.some((message) => /would overwrite an input catalog/.test(message)), errors.join('\n'));
 });

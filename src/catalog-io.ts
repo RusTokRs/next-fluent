@@ -293,7 +293,7 @@ function fileIdentity(value: string): string | null {
  * paths and compare both physical paths and file identities before each write.
  */
 function validateTypegenOutput(inputFiles: string[], output: string): void {
-  if (/\\.(?:ftl|json)$/i.test(output)) {
+  if (/\.(?:ftl|json)$/i.test(output)) {
     throw new Error(
       '[next-fluent] Type generation output must not be a catalog (.ftl or .json): ' + output
     );
