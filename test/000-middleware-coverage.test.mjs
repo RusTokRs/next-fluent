@@ -428,9 +428,15 @@ test('middleware covers cross-locale route mapping and per-domain prefix fallbac
   const crossLocaleSlug = await never(makeRequest('/about-us', {
     headers: { 'accept-language': 'ru' },
   }));
-  assert.equal(crossLocaleSlug.status, 200);
+  assert.equal(crossLocaleSlug.status, 307);
+  assert.equal(crossLocaleSlug.headers.get('location'), 'https://example.test/o-nas');
+
+  const localizedSlug = await never(makeRequest('/o-nas', {
+    headers: { 'accept-language': 'en' },
+  }));
+  assert.equal(localizedSlug.status, 200);
   assert.equal(
-    crossLocaleSlug.headers.get('x-middleware-rewrite'),
+    localizedSlug.headers.get('x-middleware-rewrite'),
     'https://example.test/ru/about'
   );
 
