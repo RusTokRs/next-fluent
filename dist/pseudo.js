@@ -79,6 +79,29 @@ function pseudoLocalizeText(text, options = {}) {
   });
   return `${prefix}${transformedParts.join("")}${suffix}`;
 }
+function htmlTagEnd(text, start) {
+  let index = start + 1;
+  if (text[index] === "/") index++;
+  if (!/[a-zA-Z]/.test(text[index] ?? "")) return -1;
+  while (index < text.length && /[a-zA-Z0-9_-]/.test(text[index])) index++;
+  const boundary = text[index];
+  if (boundary !== ">" && boundary !== "/" && !/\s/.test(boundary ?? "")) return -1;
+  let quote;
+  for (; index < text.length; index++) {
+    const current = text[index];
+    if (quote) {
+      if (current === quote) quote = void 0;
+      continue;
+    }
+    if (current === '"' || current === "'") {
+      quote = current;
+      continue;
+    }
+    if (current === "<") return -1;
+    if (current === ">") return index + 1;
+  }
+  return -1;
+}
 function splitPreservedTokens(text) {
   const tokens = [];
   let buffer = "";
@@ -124,11 +147,11 @@ function splitPreservedTokens(text) {
       continue;
     }
     if (ch === "<") {
-      const tag = /^<\/?[a-zA-Z][a-zA-Z0-9_-]*(?:\s[^<>]*)?\/?>/.exec(text.slice(index));
-      if (tag) {
+      const end = htmlTagEnd(text, index);
+      if (end !== -1) {
         flush();
-        tokens.push({ kind: "tag", value: tag[0] });
-        index += tag[0].length;
+        tokens.push({ kind: "tag", value: text.slice(index, end) });
+        index = end;
         continue;
       }
     }
@@ -158,7 +181,18 @@ function wrapPatternEdges(pattern, options) {
     pattern.elements.push(new TextElement(suffix));
   }
 }
+function assertSafePseudoDelimiters(options) {
+  for (const [name, value] of [["prefix", options.prefix], ["suffix", options.suffix]]) {
+    if (value === void 0) continue;
+    if (typeof value !== "string" || /[{}\r\n]/.test(value)) {
+      throw new TypeError(
+        `[next-fluent] pseudoLocalizeFtl ${name} must be a string without braces or line breaks.`
+      );
+    }
+  }
+}
 function pseudoLocalizeFtl(ftlContent, options = {}) {
+  assertSafePseudoDelimiters(options);
   const resource = parseFtl(ftlContent, "The catalog");
   const broken = junkEntries(resource);
   if (broken.length > 0) {

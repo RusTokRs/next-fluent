@@ -1,5 +1,5 @@
 import { matchSupportedLocale } from "./utils.js";
-import { localizePath, rewriteLocalizedPath } from "./route-engine.js";
+import { findInternalPath, localizePath, rewriteLocalizedPath } from "./route-engine.js";
 import { domainLocalePrefix, domainSupportsLocale, findDomain, findLocaleDomain } from "./domain-routing.js";
 import {
   localeNeedsPrefix,
@@ -264,12 +264,14 @@ function switchLocaleHref(target, explicitLocale, config) {
 }
 function rewriteToInternalPath(pathname, locale, locales, pathnames) {
   if (!pathnames) return pathname;
-  const internal = rewriteLocalizedPath(pathname, locale, pathnames);
-  if (internal !== pathname) return internal;
+  if (findInternalPath(pathname, locale, pathnames)) {
+    return rewriteLocalizedPath(pathname, locale, pathnames);
+  }
   for (const candidate of locales) {
-    if (matchSupportedLocale(candidate, [locale])) continue;
-    const alt = rewriteLocalizedPath(pathname, candidate, pathnames);
-    if (alt !== pathname) return alt;
+    if (candidate === locale) continue;
+    if (findInternalPath(pathname, candidate, pathnames)) {
+      return rewriteLocalizedPath(pathname, candidate, pathnames);
+    }
   }
   return pathname;
 }

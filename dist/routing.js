@@ -15,6 +15,9 @@ function copyAndFreeze(value, copies = /* @__PURE__ */ new WeakMap()) {
   }
   return Object.freeze(copy);
 }
+function snapshotRoutingConfig(value) {
+  return copyAndFreeze(value);
+}
 function defineRouting(config) {
   const normalized = { ...config };
   if (normalized.localePrefix === void 0) normalized.localePrefix = "always";
@@ -28,5 +31,6 @@ function defineRouting(config) {
   return snapshot;
 }
 export {
-  defineRouting
+  defineRouting,
+  snapshotRoutingConfig
 };

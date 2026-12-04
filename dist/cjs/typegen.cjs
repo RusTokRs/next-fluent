@@ -37,7 +37,7 @@ class VariableExtractor extends import_syntax.Visitor {
 }
 function extractMessagesFromFtl(ftlContent) {
   const source = (0, import_catalog.toFluentSource)(ftlContent);
-  const resource = (0, import_ftl_parse.parseFtl)(typeof source === "string" ? source : source.join("\n"), "The catalog");
+  const resource = (0, import_ftl_parse.parseFtlSources)(source, "The catalog");
   const broken = (0, import_ftl_parse.junkEntries)(resource);
   if (broken.length > 0) {
     throw (0, import_ftl_parse.unparsableCatalogError)(broken, "The catalog");
@@ -88,22 +88,13 @@ function isMessageSourceArray(value) {
 }
 function generateTypeDeclarations(ftlContents) {
   const contents = isMessageSourceArray(ftlContents) ? ftlContents : [ftlContents];
-  const allMessages = [];
-  const seenIds = /* @__PURE__ */ new Set();
+  const messagesById = /* @__PURE__ */ new Map();
   for (const content of contents) {
-    const extracted = extractMessagesFromFtl(content);
-    for (const msg of extracted) {
-      if (seenIds.has(msg.id)) {
-        const idx = allMessages.findIndex((m) => m.id === msg.id);
-        if (idx !== -1) {
-          allMessages[idx] = msg;
-        }
-      } else {
-        seenIds.add(msg.id);
-        allMessages.push(msg);
-      }
+    for (const msg of extractMessagesFromFtl(content)) {
+      messagesById.set(msg.id, msg);
     }
   }
+  const allMessages = [...messagesById.values()];
   allMessages.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   const valueById = /* @__PURE__ */ new Map();
   const attributesById = /* @__PURE__ */ new Map();

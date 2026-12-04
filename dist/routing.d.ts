@@ -20,6 +20,8 @@ export interface RoutingConfig<Locales extends readonly string[] = readonly stri
 type Immutable<T> = T extends object ? {
     readonly [Key in keyof T]: Immutable<T[Key]>;
 } : T;
+/** Internal snapshot for factories accepting a plain configuration directly. */
+export declare function snapshotRoutingConfig<T>(value: T): T;
 /**
  * Defines the central routing configuration for next-fluent.
  * Returns an independent, deeply frozen snapshot of the supported settings,

@@ -1,4 +1,4 @@
-import { parse } from "@fluent/syntax";
+import { parse, Resource } from "@fluent/syntax";
 import { FluentError, FluentErrorCode } from "./errors.js";
 import { stripCatalogBom } from "./catalog.js";
 function parseFtl(source, context) {
@@ -15,6 +15,17 @@ function parseFtl(source, context) {
     }
     throw error;
   }
+}
+function parseFtlSources(source, context) {
+  if (typeof source === "string") return parseFtl(source, context);
+  return new Resource(source.flatMap((part) => parseFtl(part, context).body));
+}
+function effectiveMessages(resource) {
+  const messages = /* @__PURE__ */ new Map();
+  for (const entry of resource.body) {
+    if (entry.type === "Message") messages.set(entry.id.name, entry);
+  }
+  return messages;
 }
 function junkEntries(resource) {
   const entries = [];
@@ -35,7 +46,9 @@ function unparsableCatalogError(entries, context) {
   });
 }
 export {
+  effectiveMessages,
   junkEntries,
   parseFtl,
+  parseFtlSources,
   unparsableCatalogError
 };

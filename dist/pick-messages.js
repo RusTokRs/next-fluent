@@ -1,6 +1,6 @@
 import { FluentSerializer, Resource, Visitor } from "@fluent/syntax";
-import { junkEntries, parseFtl, unparsableCatalogError } from "./ftl-parse.js";
-import { toFluentSource } from "./catalog.js";
+import { effectiveMessages, junkEntries, parseFtlSources, unparsableCatalogError } from "./ftl-parse.js";
+import { stripCatalogBom, toFluentSource } from "./catalog.js";
 class ReferenceCollector extends Visitor {
   terms = /* @__PURE__ */ new Set();
   messages = /* @__PURE__ */ new Set();
@@ -29,9 +29,8 @@ function matchesNamespace(id, namespace) {
 }
 function pickMessages(messages, namespace, options = {}) {
   const source = toFluentSource(messages);
-  const combined = typeof source === "string" ? source : source.join("\n");
-  if (!namespace) return combined;
-  const resource = parseFtl(combined, "The catalog");
+  if (!namespace) return typeof source === "string" ? source : source.map(stripCatalogBom).join("\n");
+  const resource = parseFtlSources(source, "The catalog");
   const broken = junkEntries(resource).filter(
     (entry) => entry.id !== void 0 && matchesNamespace(entry.id, namespace)
   );
@@ -47,8 +46,8 @@ function pickMessages(messages, namespace, options = {}) {
   const keptMessageIds = /* @__PURE__ */ new Set();
   const keptTermIds = /* @__PURE__ */ new Set();
   const queue = [];
-  for (const entry of resource.body) {
-    if (entry.type === "Message" && matchesNamespace(entry.id.name, namespace)) {
+  for (const entry of messagesById.values()) {
+    if (matchesNamespace(entry.id.name, namespace)) {
       keptMessageIds.add(entry.id.name);
       queue.push(entry);
     }
@@ -74,18 +73,16 @@ function pickMessages(messages, namespace, options = {}) {
   }
   const output = [];
   for (const entry of resource.body) {
-    if (entry.type === "Message" && keptMessageIds.has(entry.id.name)) output.push(entry);
-    else if (entry.type === "Term" && keptTermIds.has(entry.id.name)) output.push(entry);
+    if (entry.type === "Message" && keptMessageIds.has(entry.id.name) && messagesById.get(entry.id.name) === entry) output.push(entry);
+    else if (entry.type === "Term" && keptTermIds.has(entry.id.name) && termsById.get(entry.id.name) === entry) output.push(entry);
   }
   return new FluentSerializer().serialize(new Resource(output));
 }
 function listMessageKeys(messages) {
   const source = toFluentSource(messages);
-  const combined = typeof source === "string" ? source : source.join("\n");
-  const resource = parseFtl(combined, "The catalog");
+  const resource = parseFtlSources(source, "The catalog");
   const keys = [];
-  for (const entry of resource.body) {
-    if (entry.type !== "Message") continue;
+  for (const entry of effectiveMessages(resource).values()) {
     if (entry.value) keys.push(entry.id.name);
     for (const attr of entry.attributes) keys.push(`${entry.id.name}.${attr.id.name}`);
   }

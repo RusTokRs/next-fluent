@@ -132,6 +132,67 @@ function collectSourceFiles(dir) {
   walk(dir);
   return found;
 }
+function physicalPath(value) {
+  const absolute = path.resolve(value);
+  try {
+    return fs.realpathSync.native(absolute);
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    if (fs.lstatSync(absolute, { throwIfNoEntry: false })) throw error;
+    const parent = path.dirname(absolute);
+    if (parent === absolute) throw error;
+    return path.join(physicalPath(parent), path.basename(absolute));
+  }
+}
+function pathKey(value) {
+  return path.normalize(value).toLowerCase();
+}
+function fileIdentity(value) {
+  const stats = fs.statSync(value, { bigint: true, throwIfNoEntry: false });
+  if (!stats) return null;
+  if (!stats.isFile()) {
+    throw new Error("[next-fluent] Type generation output must be a regular file: " + value);
+  }
+  return stats.ino === 0n ? null : `${stats.dev}:${stats.ino}`;
+}
+function validateTypegenOutput(inputFiles, output) {
+  if (/\.(?:ftl|json)$/i.test(output)) {
+    throw new Error(
+      "[next-fluent] Type generation output must not be a catalog (.ftl or .json): " + output
+    );
+  }
+  const sourcePaths = new Set(inputFiles.map((file) => pathKey(physicalPath(file))));
+  const sourceIds = /* @__PURE__ */ new Set();
+  for (const file of inputFiles) {
+    const identity = fileIdentity(file);
+    if (identity !== null) sourceIds.add(identity);
+  }
+  const destinationPath = physicalPath(output);
+  const destinationKey = pathKey(destinationPath);
+  const destinationId = fileIdentity(output);
+  if (sourcePaths.has(destinationKey) || destinationId !== null && sourceIds.has(destinationId)) {
+    throw new Error(
+      "[next-fluent] Type generation output would overwrite an input catalog: " + output
+    );
+  }
+}
+function writeTypegenAtomically(inputFiles, output, content) {
+  const destination = physicalPath(output);
+  validateTypegenOutput(inputFiles, destination);
+  const directory = path.dirname(destination);
+  const temporaryDirectory = fs.mkdtempSync(path.join(directory, ".next-fluent-typegen-"));
+  const temporaryFile = path.join(temporaryDirectory, "declarations.tmp");
+  try {
+    fs.writeFileSync(temporaryFile, content, { encoding: "utf8", flag: "wx" });
+    if (fs.existsSync(destination)) {
+      const previousStats = fs.statSync(destination);
+      fs.chmodSync(temporaryFile, previousStats.mode & 511);
+    }
+    fs.renameSync(temporaryFile, destination);
+  } finally {
+    fs.rmSync(temporaryDirectory, { recursive: true, force: true });
+  }
+}
 function assertCatalogInput(input) {
   try {
     const stats = fs.statSync(input);
@@ -145,11 +206,12 @@ function writeTypeDeclarations(input, output) {
   assertCatalogInput(input);
   const files = collectCatalogFiles(input);
   assertCatalogInput(input);
+  validateTypegenOutput(files, output);
   const content = generateTypeDeclarations(files.map(readCatalog));
   const previous = fs.existsSync(output) ? fs.readFileSync(output, "utf8") : null;
   if (previous === content) return { files, changed: false, output };
   fs.mkdirSync(path.dirname(output), { recursive: true });
-  fs.writeFileSync(output, content, "utf8");
+  writeTypegenAtomically(files, output, content);
   return { files, changed: true, output };
 }
 function catalogSnapshot(input) {
@@ -174,6 +236,12 @@ function normalizeWatcherError(error) {
   return new Error(typeof error === "string" ? error : "Unknown catalog watcher error");
 }
 function watchCatalogs(input, output, handlers = {}) {
+  const intervalMs = handlers.intervalMs ?? 300;
+  if (!Number.isSafeInteger(intervalMs) || intervalMs < 1 || intervalMs > 2147483647) {
+    throw new RangeError(
+      "[next-fluent] watchCatalogs intervalMs must be an integer between 1 and 2147483647."
+    );
+  }
   let timer;
   let poller;
   let watcher;
@@ -240,7 +308,7 @@ function watchCatalogs(input, output, handlers = {}) {
         signature = next;
         regenerate();
       }
-    }, handlers.intervalMs ?? 300);
+    }, intervalMs);
     if (handlers.unref) poller.unref?.();
   };
   let stats;

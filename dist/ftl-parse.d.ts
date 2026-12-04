@@ -1,4 +1,4 @@
-import { type Resource } from '@fluent/syntax';
+import { Resource, type Message } from '@fluent/syntax';
 import { FluentError } from './errors';
 /**
  * Parses FTL, turning the parser's stack overflow into an actionable error.
@@ -12,6 +12,14 @@ import { FluentError } from './errors';
  * entry point.
  */
 export declare function parseFtl(source: string, context: string): Resource;
+/**
+ * Each runtime FluentResource is parsed independently. Concatenating source
+ * strings first would let a continuation line cross resource boundaries and
+ * would leave BOMs on subsequent resources.
+ */
+export declare function parseFtlSources(source: string | readonly string[], context: string): Resource;
+/** Runtime addResource({allowOverrides:true}) replaces the entire message. */
+export declare function effectiveMessages(resource: Resource): Map<string, Message>;
 /** A `Junk` entry: text the parser could not read as a message or term. */
 export interface JunkEntry {
     /**

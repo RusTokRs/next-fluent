@@ -1,4 +1,4 @@
-import { parseFtl } from "./ftl-parse.js";
+import { effectiveMessages, parseFtlSources } from "./ftl-parse.js";
 import { buildKeyCandidates } from "./utils.js";
 import { toFluentSource } from "./catalog.js";
 const CALL_METHODS = ["raw", "rich", "attrs", "plain", "has"];
@@ -85,15 +85,108 @@ function scanStringLiteral(text, start) {
   }
   return -1;
 }
+function decodeStringLiteral(literal) {
+  const templateQuote = String.fromCharCode(96);
+  const quote = literal[0];
+  if (quote !== '"' && quote !== "'" && quote !== templateQuote) return void 0;
+  const raw = literal.slice(1, -1);
+  let value = "";
+  for (let index = 0; index < raw.length; index++) {
+    const current = raw[index];
+    if (current !== "\\") {
+      if (quote !== templateQuote && (current === "\n" || current === "\r")) return void 0;
+      if (quote === templateQuote && current === "\r") {
+        if (raw[index + 1] === "\n") index++;
+        value += "\n";
+      } else {
+        value += current;
+      }
+      continue;
+    }
+    const escaped = raw[++index];
+    if (escaped === void 0) return void 0;
+    switch (escaped) {
+      case "b":
+        value += "\b";
+        break;
+      case "f":
+        value += "\f";
+        break;
+      case "n":
+        value += "\n";
+        break;
+      case "r":
+        value += "\r";
+        break;
+      case "t":
+        value += "	";
+        break;
+      case "v":
+        value += "\v";
+        break;
+      case "0":
+        if (/[0-9]/.test(raw[index + 1] ?? "")) return void 0;
+        value += "\0";
+        break;
+      case "\n":
+        break;
+      case "\r":
+        if (raw[index + 1] === "\n") index++;
+        break;
+      case "x": {
+        const digits = raw.slice(index + 1, index + 3);
+        if (!/^[\da-fA-F]{2}$/.test(digits)) return void 0;
+        value += String.fromCharCode(parseInt(digits, 16));
+        index += 2;
+        break;
+      }
+      case "u": {
+        if (raw[index + 1] === "{") {
+          const close = raw.indexOf("}", index + 2);
+          if (close === -1) return void 0;
+          const digits = raw.slice(index + 2, close);
+          if (!/^[\da-fA-F]{1,6}$/.test(digits)) return void 0;
+          const codePoint = parseInt(digits, 16);
+          if (codePoint > 1114111) return void 0;
+          value += String.fromCodePoint(codePoint);
+          index = close;
+        } else {
+          const digits = raw.slice(index + 1, index + 5);
+          if (!/^[\da-fA-F]{4}$/.test(digits)) return void 0;
+          value += String.fromCharCode(parseInt(digits, 16));
+          index += 4;
+        }
+        break;
+      }
+      case "\\":
+      case "'":
+      case '"':
+      case "/":
+      case "$":
+        value += escaped;
+        break;
+      default:
+        if (escaped === templateQuote) {
+          value += escaped;
+          break;
+        }
+        return void 0;
+    }
+  }
+  return value;
+}
+const SIMPLE_TYPE_REFERENCE = String.raw`[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*`;
+const TYPE_ONLY_SUFFIX = new RegExp(
+  `^(?:as\\s+(?:const(?:\\s+satisfies\\s+${SIMPLE_TYPE_REFERENCE})?|${SIMPLE_TYPE_REFERENCE})|satisfies\\s+${SIMPLE_TYPE_REFERENCE})$`
+);
 function staticString(argument) {
   const text = argument.trim();
   const end = scanStringLiteral(text, 0);
   if (end === -1) return void 0;
   const rest = text.slice(end).trim();
-  if (rest !== "" && rest !== "!" && !/^(?:as|satisfies)\s+[\s\S]+$/.test(rest)) return void 0;
-  return text.slice(1, end - 1);
+  if (rest !== "" && rest !== "!" && !TYPE_ONLY_SUFFIX.test(rest)) return void 0;
+  return decodeStringLiteral(text.slice(0, end));
 }
-const NAMESPACE_PROPERTY = /namespace\s*:\s*(['"`])([^'"`]*)\1/;
 const NAMESPACE_ARGUMENT = {
   useTranslations: 0,
   getTranslations: 0,
@@ -103,10 +196,154 @@ const NAMESPACE_ARGUMENT = {
   // the third one.
   createTranslator: 1
 };
-const NAMESPACE_KEY = /(?:^|[{,\s])namespace\s*:/;
-const OBJECT_SPREAD = /(?:^|[{,\s])\.\.\./;
 const OBJECT_LITERAL = /^\{[\s\S]*\}$/;
+function stripComments(source) {
+  let result = "";
+  for (let index = 0; index < source.length; ) {
+    const ch = source[index];
+    if (ch === "'" || ch === '"' || ch === String.fromCharCode(96)) {
+      const end = scanStringLiteral(source, index);
+      if (end === -1) return source;
+      result += source.slice(index, end);
+      index = end;
+      continue;
+    }
+    if (ch === "/" && source[index + 1] === "/") {
+      index += 2;
+      while (index < source.length && source[index] !== "\n" && source[index] !== "\r") index++;
+      result += " ";
+      continue;
+    }
+    if (ch === "/" && source[index + 1] === "*") {
+      const end = source.indexOf("*/", index + 2);
+      if (end === -1) return source;
+      result += " ";
+      index = end + 2;
+      continue;
+    }
+    result += ch;
+    index++;
+  }
+  return result;
+}
+function containsTemplateLiteral(source) {
+  const templateQuote = String.fromCharCode(96);
+  for (let index = 0; index < source.length; index++) {
+    const ch = source[index];
+    if (ch === "'" || ch === '"') {
+      const end = scanStringLiteral(source, index);
+      if (end === -1) return true;
+      index = end - 1;
+    } else if (ch === templateQuote) {
+      return true;
+    }
+  }
+  return false;
+}
+function readObjectNamespace(text) {
+  const uncommented = stripComments(text);
+  if (containsTemplateLiteral(uncommented)) return { found: false, unreadable: true, hasLocales: false };
+  const masked = maskNonCode(uncommented);
+  let hasLocales = false;
+  const properties = [];
+  const stack = [];
+  let start = 1;
+  for (let index = 1; index < uncommented.length - 1; index++) {
+    const ch = masked[index];
+    if (ch === "{") stack.push("}");
+    else if (ch === "[") stack.push("]");
+    else if (ch === "(") stack.push(")");
+    else if (ch === "}" || ch === "]" || ch === ")") {
+      if (stack.pop() !== ch) return { found: false, unreadable: true, hasLocales };
+    } else if (ch === "," && stack.length === 0) {
+      properties.push([start, index]);
+      start = index + 1;
+    }
+  }
+  if (stack.length !== 0) return { found: false, unreadable: true, hasLocales };
+  properties.push([start, uncommented.length - 1]);
+  let namespace;
+  let found = false;
+  let unreadable = false;
+  for (const [from, to] of properties) {
+    const raw = uncommented.slice(from, to).trim();
+    if (!raw) continue;
+    if (/^\s*\.\.\./.test(masked.slice(from, to))) {
+      unreadable = true;
+      continue;
+    }
+    const nested = [];
+    let colon = -1;
+    for (let index = from; index < to; index++) {
+      const ch = masked[index];
+      if (ch === "{") nested.push("}");
+      else if (ch === "[") nested.push("]");
+      else if (ch === "(") nested.push(")");
+      else if (ch === "}" || ch === "]" || ch === ")") {
+        if (nested.pop() !== ch) {
+          unreadable = true;
+          break;
+        }
+      } else if (ch === ":" && nested.length === 0) {
+        colon = index;
+        break;
+      }
+    }
+    if (unreadable) break;
+    if (colon === -1) {
+      if (raw === "locales" || /^locales\s*\(/.test(raw) || /^(?:get|set)\s+locales\b/.test(raw)) hasLocales = true;
+      if (raw === "namespace" || /^namespace\s*\(/.test(raw) || /^(?:get|set)\s+namespace\b/.test(raw) || raw.startsWith("[")) unreadable = true;
+      continue;
+    }
+    const keyText = uncommented.slice(from, colon).trim();
+    const valueText = uncommented.slice(colon + 1, to).trim();
+    let key;
+    if (keyText === "namespace") key = "namespace";
+    else if (keyText.startsWith("[") && keyText.endsWith("]")) {
+      key = staticString(keyText.slice(1, -1).trim());
+      if (key === void 0) {
+        unreadable = true;
+        continue;
+      }
+    } else key = staticString(keyText);
+    if (key === "locales") hasLocales = true;
+    if (key === "namespace") {
+      const value = staticString(valueText);
+      if (value === void 0) unreadable = true;
+      else {
+        found = true;
+        namespace = value || void 0;
+      }
+    }
+  }
+  return unreadable ? { found: false, unreadable: true, hasLocales } : { namespace, found, unreadable: false, hasLocales };
+}
 function factoryNamespace(name, args) {
+  const readNamespaceArgument = (argument) => {
+    const text = argument?.trim() ?? "";
+    if (text === "" || text === "null" || text === "undefined") return { known: true };
+    const value = staticString(text);
+    return value === void 0 ? { known: false } : { namespace: value || void 0, known: true };
+  };
+  if (name === "createTranslator") {
+    const second = args[1]?.trim() ?? "";
+    const maybeNamespace = args[2];
+    if (second === "" || second === "null" || second === "undefined") {
+      return readNamespaceArgument(maybeNamespace);
+    }
+    const secondValue = staticString(second);
+    if (secondValue !== void 0) {
+      return { namespace: secondValue || void 0, known: true };
+    }
+    if (OBJECT_LITERAL.test(second)) {
+      const parsed = readObjectNamespace(second);
+      if (parsed.hasLocales) return readNamespaceArgument(maybeNamespace);
+      if (parsed.unreadable) return { known: false };
+      if (parsed.found) return { namespace: parsed.namespace, known: true };
+      return readNamespaceArgument(maybeNamespace);
+    }
+    return { known: false };
+  }
   let namespace;
   let literal = false;
   let unreadable = false;
@@ -119,14 +356,13 @@ function factoryNamespace(name, args) {
       namespace = value || void 0;
       continue;
     }
-    const named = NAMESPACE_PROPERTY.exec(text);
-    if (named) {
-      literal = true;
-      namespace = named[2] || void 0;
-      continue;
-    }
     if (OBJECT_LITERAL.test(text)) {
-      if (NAMESPACE_KEY.test(text) || OBJECT_SPREAD.test(text)) unreadable = true;
+      const parsed = readObjectNamespace(text);
+      if (parsed.unreadable) unreadable = true;
+      else if (parsed.found) {
+        literal = true;
+        namespace = parsed.namespace;
+      }
       continue;
     }
     unreadable = true;
@@ -464,15 +700,12 @@ function collectCallSites(file) {
   return { bindings, sites };
 }
 function indexCatalog(source) {
-  const combined = toFluentSource(source);
-  const text = typeof combined === "string" ? combined : combined.join("\n");
-  const resource = parseFtl(text, "The catalog");
+  const resource = parseFtlSources(toFluentSource(source), "The catalog");
   const keys = /* @__PURE__ */ new Set();
   const withAttributes = /* @__PURE__ */ new Set();
   const withValue = /* @__PURE__ */ new Set();
   const attributeOnly = /* @__PURE__ */ new Set();
-  for (const entry of resource.body) {
-    if (entry.type !== "Message") continue;
+  for (const entry of effectiveMessages(resource).values()) {
     if (entry.value) {
       keys.add(entry.id.name);
       withValue.add(entry.id.name);

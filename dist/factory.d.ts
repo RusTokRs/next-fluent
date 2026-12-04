@@ -23,4 +23,4 @@ export interface I18nRuntime {
     }[];
     readonly navigation: Navigation;
 }
-export declare function createI18n(config: I18nConfig): I18nRuntime;
+export declare function createI18n(input: I18nConfig): I18nRuntime;

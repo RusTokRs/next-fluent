@@ -1,4 +1,4 @@
-import { matchSupportedLocale, validateLocalePrefix } from "./utils.js";
+import { matchConfiguredLocale, validateLocalePrefix } from "./utils.js";
 const LEADING_SLASH_RUN = /^[/\\]{2,}/;
 function stripUrlDiscardedControls(path) {
   if (!path.includes("	") && !path.includes("\n") && !path.includes("\r")) return path;
@@ -14,7 +14,7 @@ function normalizeLocalePrefix(locales, localePrefix) {
   const raw = typeof localePrefix === "object" && localePrefix !== null ? localePrefix.prefixes : void 0;
   const custom = /* @__PURE__ */ new Map();
   for (const [key, prefix] of Object.entries(raw ?? {})) {
-    const locale = matchSupportedLocale(key, locales);
+    const locale = matchConfiguredLocale(key, locales);
     if (locale && !custom.has(locale)) custom.set(locale, prefix);
   }
   const prefixes = {};
@@ -28,7 +28,7 @@ function prefixForLocale(locale, config) {
 }
 function localeNeedsPrefix(locale, defaultLocale, mode) {
   if (mode === "never") return false;
-  if (mode === "as-needed") return !matchSupportedLocale(locale, [defaultLocale]);
+  if (mode === "as-needed") return !matchConfiguredLocale(locale, [defaultLocale]);
   return true;
 }
 const prefixTables = /* @__PURE__ */ new WeakMap();

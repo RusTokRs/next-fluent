@@ -1,14 +1,15 @@
-import { parseFtl } from "./ftl-parse.js";
+import { effectiveMessages, parseFtlSources } from "./ftl-parse.js";
 import { toFluentSource } from "./catalog.js";
 function collectKeys(source) {
-  const combined = typeof source === "string" ? source : source.join("\n");
-  const resource = parseFtl(combined, "The catalog");
+  const resource = parseFtlSources(source, "The catalog");
   const keys = /* @__PURE__ */ new Set();
-  const duplicates = [];
+  const duplicates = /* @__PURE__ */ new Set();
+  const declaredIds = /* @__PURE__ */ new Set();
+  const declaredKeys = /* @__PURE__ */ new Set();
   const parseErrors = [];
   const add = (key) => {
-    if (keys.has(key)) duplicates.push(key);
-    keys.add(key);
+    if (declaredKeys.has(key)) duplicates.add(key);
+    declaredKeys.add(key);
   };
   for (const entry of resource.body) {
     if (entry.type === "Junk") {
@@ -16,10 +17,16 @@ function collectKeys(source) {
       continue;
     }
     if (entry.type !== "Message") continue;
+    if (declaredIds.has(entry.id.name)) duplicates.add(entry.id.name);
+    declaredIds.add(entry.id.name);
     if (entry.value) add(entry.id.name);
     for (const attr of entry.attributes) add(`${entry.id.name}.${attr.id.name}`);
   }
-  return { keys, duplicates, parseErrors };
+  for (const entry of effectiveMessages(resource).values()) {
+    if (entry.value) keys.add(entry.id.name);
+    for (const attr of entry.attributes) keys.add(`${entry.id.name}.${attr.id.name}`);
+  }
+  return { keys, duplicates: [...duplicates], parseErrors };
 }
 function checkCatalogs(catalogs, options = {}) {
   const locales = Object.keys(catalogs);

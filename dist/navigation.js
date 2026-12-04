@@ -7,6 +7,7 @@ import {
   RedirectType
 } from "next/navigation.js";
 import { validateI18nConfig } from "./utils.js";
+import { snapshotRoutingConfig } from "./routing.js";
 import { matchLocalePrefix, normalizeLocalePrefix } from "./locale-prefix.js";
 import { validatePathnames, validateRouteEnvironment } from "./route-engine.js";
 import {
@@ -18,7 +19,8 @@ import { LocalizedLink, useLocale } from "./client.js";
 import { domainLocalePrefix, findLocaleDomain } from "./domain-routing.js";
 import { requestLocale } from "./request-store.js";
 import { formatUrlObject, resolveLocalizedPathname as resolveLocalizedPathname2, assertSafeHref, isExternalUrl } from "./nav-url.js";
-function createNavigation(config) {
+function createNavigation(input) {
+  const config = snapshotRoutingConfig(input);
   validateI18nConfig({
     locales: config.locales,
     defaultLocale: config.defaultLocale,

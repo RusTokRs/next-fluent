@@ -52,6 +52,11 @@ function setRequestConfig(fn) {
 function getRequestConfig() {
   return globalConfigFn;
 }
+function mergeFluentFunctions(base, overrides) {
+  if (!base || Object.keys(base).length === 0) return overrides;
+  if (!overrides || Object.keys(overrides).length === 0 || base === overrides) return base;
+  return { ...base, ...overrides };
+}
 function createServerBundle(locale, source, options) {
   const normalized = toFluentSource(source);
   warnAboutDroppedEntries(locale, normalized);
@@ -230,8 +235,8 @@ async function getRequestConfigSnapshot(localeArg) {
   const store = getRequestStore();
   const locale = result.locale && canonicalizeLocale(result.locale) || requestedLocale;
   const belongsToRequest = isCurrentRequestLocale(requestedLocale);
-  const timeZone = result.timeZone ?? store.timeZone ?? getTimeZone();
-  const configuredNow = result.now ?? store.now ?? getNow();
+  const timeZone = result.timeZone ?? (belongsToRequest ? store.timeZone ?? getTimeZone() : getSystemTimeZone());
+  const configuredNow = result.now ?? (belongsToRequest ? store.now ?? getNow() : /* @__PURE__ */ new Date());
   const now = new Date(configuredNow.getTime());
   if (belongsToRequest) {
     store.timeZone = timeZone;
@@ -239,14 +244,17 @@ async function getRequestConfigSnapshot(localeArg) {
   }
   return { ...result, locale, timeZone, now };
 }
-function getTimeZone() {
-  const store = getRequestStore();
-  if (store.timeZone) return store.timeZone;
+function getSystemTimeZone() {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone;
   } catch {
     return "UTC";
   }
+}
+function getTimeZone() {
+  const store = getRequestStore();
+  if (store.timeZone) return store.timeZone;
+  return getSystemTimeZone();
 }
 function getNow() {
   const store = getRequestStore();
@@ -257,8 +265,13 @@ async function getFormatter(options) {
   const locale = options?.locale ?? await getLocale();
   const config = await loadConfig(locale);
   const store = getRequestStore();
-  const timeZone = options?.timeZone ?? config.timeZone ?? store.timeZone ?? getTimeZone();
-  return createFormatter({ locale, timeZone, formats: config.formats ?? store.formats });
+  const requestDefaults = isCurrentRequestLocale(locale) ? store : void 0;
+  const timeZone = options?.timeZone ?? config.timeZone ?? requestDefaults?.timeZone ?? getSystemTimeZone();
+  return createFormatter({
+    locale,
+    timeZone,
+    formats: config.formats ?? requestDefaults?.formats
+  });
 }
 function getStaticParams(locales) {
   const list = locales && locales.length > 0 ? locales : globalLocales;
@@ -313,26 +326,10 @@ async function forLocale(locale, options) {
   useIsolating ??= config?.useIsolating ?? requestDefaults?.useIsolating;
   onError ??= config?.onError ?? requestDefaults?.onError;
   getMessageFallback ??= config?.getMessageFallback ?? requestDefaults?.getMessageFallback;
-  const mergedFunctions = {
-    ...config?.functions,
-    ...customFunctions
-  };
-  const bundleSlot = `${locale}>${effectiveLocale}|iso=${useIsolating ?? true}`;
+  const mergedFunctions = mergeFluentFunctions(config?.functions, customFunctions);
   const bundleOptions = { functions: mergedFunctions, useIsolating };
-  let bundle;
-  if (explicitMessages !== void 0) {
-    bundle = createServerBundle(effectiveLocale, explicitMessages, bundleOptions);
-  } else {
-    const hasCustomFuncs = Boolean(requestConfig || Object.keys(mergedFunctions).length > 0);
-    let cached = hasCustomFuncs ? void 0 : store.bundles.get(bundleSlot);
-    if (!cached) {
-      cached = createServerBundle(effectiveLocale, config?.messages ?? "", bundleOptions);
-      if (!hasCustomFuncs) {
-        store.bundles.set(bundleSlot, cached);
-      }
-    }
-    bundle = cached;
-  }
+  const messageSource = explicitMessages !== void 0 ? explicitMessages : config?.messages ?? "";
+  const bundle = createServerBundle(effectiveLocale, messageSource, bundleOptions);
   const fallbackBundleList = [];
   if (fallbackMessages !== void 0) {
     const fbLoc = fallbackLocale ?? "en";
@@ -348,23 +345,18 @@ async function forLocale(locale, options) {
     }
   }
   if (fallbacksToLoad.size > 0) {
-    for (const fbLocale of fallbacksToLoad) {
-      const hasCustomFuncs = Boolean(requestConfig || Object.keys(mergedFunctions).length > 0);
-      const fbSlot = `${fbLocale}|iso=${useIsolating ?? true}`;
-      let fbBundle = hasCustomFuncs ? void 0 : store.bundles.get(fbSlot);
-      if (!fbBundle) {
+    const fallbackBundles = await Promise.all(
+      [...fallbacksToLoad].map(async (fbLocale) => {
         const fbConfig = await loadConfig(fbLocale, requestConfig);
         const resolvedFallbackLocale = fbConfig.locale ?? fbLocale;
-        fbBundle = createServerBundle(resolvedFallbackLocale, fbConfig.messages, {
-          functions: { ...fbConfig.functions, ...mergedFunctions },
+        const fallbackFunctions = mergeFluentFunctions(fbConfig.functions, mergedFunctions);
+        return createServerBundle(resolvedFallbackLocale, fbConfig.messages, {
+          functions: fallbackFunctions,
           useIsolating
         });
-        if (!hasCustomFuncs) {
-          store.bundles.set(fbSlot, fbBundle);
-        }
-      }
-      fallbackBundleList.push(fbBundle);
-    }
+      })
+    );
+    fallbackBundleList.push(...fallbackBundles);
   }
   return createTranslator(bundle, {
     fallbackBundles: fallbackBundleList,

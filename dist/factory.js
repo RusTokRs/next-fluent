@@ -7,7 +7,9 @@ import {
   getMessages as getServerMessages
 } from "./server.js";
 import { validateI18nConfig } from "./utils.js";
-function createI18n(config) {
+import { snapshotRoutingConfig } from "./routing.js";
+function createI18n(input) {
+  const config = snapshotRoutingConfig(input);
   validateI18nConfig(config);
   const middlewareFn = createI18nMiddleware(config);
   const loadMessages = config.loadMessages;

@@ -1,4 +1,4 @@
-import { compileTrustedHosts, matchSupportedLocale, validateLocalePrefix } from "./utils.js";
+import { compileTrustedHosts, matchConfiguredLocale, validateLocalePrefix } from "./utils.js";
 function isPlainRecord(value) {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const prototype = Object.getPrototypeOf(value);
@@ -220,7 +220,10 @@ function validatePathnames(locales, pathnames) {
     const seen = /* @__PURE__ */ new Set();
     for (const internal of Object.keys(pathnames)) {
       const external = externalTemplate(internal, locale, pathnames);
-      const key = external.toLowerCase();
+      const key = JSON.stringify(segments(external).map((part) => {
+        const variable = parameter(part);
+        return variable ? ["param", variable.kind] : ["static", decode(part).toLowerCase()];
+      }));
       if (seen.has(key)) throw new Error("[next-fluent] Duplicate pathname for " + locale + ": " + external);
       seen.add(key);
       const internalParams = routeParameterSignature(internal);
@@ -254,14 +257,17 @@ function validateRouteEnvironment(locales, domains, basePath) {
     for (const port of ports) existing.add(port);
     seen.set(hostPattern.hostname, existing);
     const domainLocales = entry.locales ?? [entry.defaultLocale];
-    if (!matchSupportedLocale(entry.defaultLocale, domainLocales)) {
+    if (!matchConfiguredLocale(entry.defaultLocale, domainLocales)) {
       throw new Error(`[next-fluent] Domain defaultLocale must be in its locales: ${entry.domain}`);
     }
     const canonicalLocales = domainLocales.map((locale) => {
-      const supported = matchSupportedLocale(locale, locales);
+      const supported = matchConfiguredLocale(locale, locales);
       if (!supported) throw new Error(`[next-fluent] Unsupported domain locale: ${locale}`);
       return supported;
     });
+    if (new Set(canonicalLocales).size !== canonicalLocales.length) {
+      throw new Error(`[next-fluent] Duplicate domain locale identity: ${entry.domain}`);
+    }
     validateLocalePrefix(canonicalLocales, entry.localePrefix);
   }
 }

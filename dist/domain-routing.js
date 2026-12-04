@@ -1,4 +1,4 @@
-import { matchSupportedLocale } from "./utils.js";
+import { matchConfiguredLocale } from "./utils.js";
 import { normalizeLocalePrefix } from "./locale-prefix.js";
 function normalizeHost(host) {
   try {
@@ -6,7 +6,7 @@ function normalizeHost(host) {
     if (url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
       return host.toLowerCase().replace(/\.$/, "");
     }
-    return url.host.toLowerCase().replace(/\.$/, "");
+    return url.hostname.toLowerCase().replace(/\.$/, "") + (url.port ? `:${url.port}` : "");
   } catch {
     return host.toLowerCase().replace(/\.$/, "");
   }
@@ -17,7 +17,7 @@ function findDomain(domains, host) {
   return domains?.find((entry) => normalizeHost(entry.domain.toLowerCase()) === normalized);
 }
 function domainSupportsLocale(domain, locale) {
-  return Boolean(matchSupportedLocale(locale, domain.locales ?? [domain.defaultLocale]));
+  return Boolean(matchConfiguredLocale(locale, domain.locales ?? [domain.defaultLocale]));
 }
 function findLocaleDomain(domains, locale, host) {
   const current = findDomain(domains, host);

@@ -71,9 +71,9 @@ function normalizeId(segment, path) {
 const MAX_JSON_DEPTH = 32;
 function declareId(seen, id, path) {
   const existing = seen.get(id);
-  if (existing !== void 0 && existing !== path) {
+  if (existing !== void 0) {
     throw invalid(
-      `JSON catalog keys "${existing}" and "${path}" both map to the Fluent message id "${id}". Rename one of them: a catalog cannot define the same message twice.`,
+      `JSON catalog keys "${existing}" and "${path}" both map to the Fluent message id "${id}". Rename one of them: a catalog cannot define the same message twice.` + (existing === path ? " A literal dotted key and a nested key can have the same displayed path." : ""),
       path
     );
   }

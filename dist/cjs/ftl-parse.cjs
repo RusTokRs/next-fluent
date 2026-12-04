@@ -18,8 +18,10 @@ var __copyProps = (to, from, except, desc) => {
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 var ftl_parse_exports = {};
 __export(ftl_parse_exports, {
+  effectiveMessages: () => effectiveMessages,
   junkEntries: () => junkEntries,
   parseFtl: () => parseFtl,
+  parseFtlSources: () => parseFtlSources,
   unparsableCatalogError: () => unparsableCatalogError
 });
 module.exports = __toCommonJS(ftl_parse_exports);
@@ -41,6 +43,17 @@ function parseFtl(source, context) {
     throw error;
   }
 }
+function parseFtlSources(source, context) {
+  if (typeof source === "string") return parseFtl(source, context);
+  return new import_syntax.Resource(source.flatMap((part) => parseFtl(part, context).body));
+}
+function effectiveMessages(resource) {
+  const messages = /* @__PURE__ */ new Map();
+  for (const entry of resource.body) {
+    if (entry.type === "Message") messages.set(entry.id.name, entry);
+  }
+  return messages;
+}
 function junkEntries(resource) {
   const entries = [];
   for (const entry of resource.body) {
@@ -61,7 +74,9 @@ function unparsableCatalogError(entries, context) {
 }
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
+  effectiveMessages,
   junkEntries,
   parseFtl,
+  parseFtlSources,
   unparsableCatalogError
 });

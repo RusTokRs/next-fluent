@@ -26,7 +26,8 @@ function buildAlternateLinksHeader(options) {
   if (locales.length < 2) return void 0;
   let match = null;
   if (pathnames) {
-    for (const locale of locales) {
+    const candidates = options.currentLocale === void 0 ? locales : [options.currentLocale, ...locales.filter((locale) => locale !== options.currentLocale)];
+    for (const locale of candidates) {
       const candidate = findInternalPath(pathname, locale, pathnames);
       if (candidate) {
         match = candidate;

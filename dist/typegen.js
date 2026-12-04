@@ -1,5 +1,5 @@
 import { Visitor } from "@fluent/syntax";
-import { junkEntries, parseFtl, unparsableCatalogError } from "./ftl-parse.js";
+import { junkEntries, parseFtlSources, unparsableCatalogError } from "./ftl-parse.js";
 import { isFluentSourceArray, isJsonCatalog, toFluentSource } from "./catalog.js";
 import { withKebabKey } from "./utils.js";
 class VariableExtractor extends Visitor {
@@ -13,7 +13,7 @@ class VariableExtractor extends Visitor {
 }
 function extractMessagesFromFtl(ftlContent) {
   const source = toFluentSource(ftlContent);
-  const resource = parseFtl(typeof source === "string" ? source : source.join("\n"), "The catalog");
+  const resource = parseFtlSources(source, "The catalog");
   const broken = junkEntries(resource);
   if (broken.length > 0) {
     throw unparsableCatalogError(broken, "The catalog");
@@ -64,22 +64,13 @@ function isMessageSourceArray(value) {
 }
 function generateTypeDeclarations(ftlContents) {
   const contents = isMessageSourceArray(ftlContents) ? ftlContents : [ftlContents];
-  const allMessages = [];
-  const seenIds = /* @__PURE__ */ new Set();
+  const messagesById = /* @__PURE__ */ new Map();
   for (const content of contents) {
-    const extracted = extractMessagesFromFtl(content);
-    for (const msg of extracted) {
-      if (seenIds.has(msg.id)) {
-        const idx = allMessages.findIndex((m) => m.id === msg.id);
-        if (idx !== -1) {
-          allMessages[idx] = msg;
-        }
-      } else {
-        seenIds.add(msg.id);
-        allMessages.push(msg);
-      }
+    for (const msg of extractMessagesFromFtl(content)) {
+      messagesById.set(msg.id, msg);
     }
   }
+  const allMessages = [...messagesById.values()];
   allMessages.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   const valueById = /* @__PURE__ */ new Map();
   const attributesById = /* @__PURE__ */ new Map();

@@ -28,6 +28,7 @@ __export(utils_exports, {
   hasLocale: () => hasLocale,
   hostMatchesTrustedList: () => hostMatchesTrustedList,
   localeLookupCandidates: () => localeLookupCandidates,
+  matchConfiguredLocale: () => matchConfiguredLocale,
   matchSupportedLocale: () => matchSupportedLocale,
   normalizeLocaleTag: () => normalizeLocaleTag,
   parseAcceptLanguage: () => parseAcceptLanguage,
@@ -178,6 +179,11 @@ function localeLookupCandidates(canonical) {
   } catch {
   }
   return candidates;
+}
+function matchConfiguredLocale(value, locales) {
+  const canonical = canonicalizeLocale(value);
+  if (!canonical) return void 0;
+  return locales.find((locale) => canonicalizeLocale(locale) === canonical);
 }
 function matchSupportedLocale(value, locales) {
   if (!value) return void 0;
@@ -333,7 +339,7 @@ function validateLocalePrefix(locales, localePrefix) {
   }
   const effective = /* @__PURE__ */ new Map();
   for (const [locale, prefix] of Object.entries(prefixes)) {
-    const supported = matchSupportedLocale(locale, locales);
+    const supported = matchConfiguredLocale(locale, locales);
     if (!supported) {
       throw new Error(
         '[next-fluent] "localePrefix.prefixes" contains an unsupported locale: "' + locale + '".'
@@ -566,6 +572,7 @@ function buildKeyCandidates(namespace, key, options) {
   hasLocale,
   hostMatchesTrustedList,
   localeLookupCandidates,
+  matchConfiguredLocale,
   matchSupportedLocale,
   normalizeLocaleTag,
   parseAcceptLanguage,

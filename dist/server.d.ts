@@ -55,8 +55,8 @@ export declare function getStaticParams(locales?: readonly string[]): {
     locale: string;
 }[];
 /**
- * Named `Intl` presets resolved by the request configuration. Returns an empty
- * object outside of a request scope.
+ * Named `Intl` presets resolved for the current locale, even before translations
+ * or a provider have been loaded.
  */
 export declare function getFormats(): Promise<Formats | undefined>;
 export interface ForLocaleOptions {

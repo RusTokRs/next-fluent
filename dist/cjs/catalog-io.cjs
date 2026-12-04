@@ -174,6 +174,67 @@ function collectSourceFiles(dir) {
   walk(dir);
   return found;
 }
+function physicalPath(value) {
+  const absolute = import_node_path.default.resolve(value);
+  try {
+    return import_node_fs.default.realpathSync.native(absolute);
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    if (import_node_fs.default.lstatSync(absolute, { throwIfNoEntry: false })) throw error;
+    const parent = import_node_path.default.dirname(absolute);
+    if (parent === absolute) throw error;
+    return import_node_path.default.join(physicalPath(parent), import_node_path.default.basename(absolute));
+  }
+}
+function pathKey(value) {
+  return import_node_path.default.normalize(value).toLowerCase();
+}
+function fileIdentity(value) {
+  const stats = import_node_fs.default.statSync(value, { bigint: true, throwIfNoEntry: false });
+  if (!stats) return null;
+  if (!stats.isFile()) {
+    throw new Error("[next-fluent] Type generation output must be a regular file: " + value);
+  }
+  return stats.ino === 0n ? null : `${stats.dev}:${stats.ino}`;
+}
+function validateTypegenOutput(inputFiles, output) {
+  if (/\.(?:ftl|json)$/i.test(output)) {
+    throw new Error(
+      "[next-fluent] Type generation output must not be a catalog (.ftl or .json): " + output
+    );
+  }
+  const sourcePaths = new Set(inputFiles.map((file) => pathKey(physicalPath(file))));
+  const sourceIds = /* @__PURE__ */ new Set();
+  for (const file of inputFiles) {
+    const identity = fileIdentity(file);
+    if (identity !== null) sourceIds.add(identity);
+  }
+  const destinationPath = physicalPath(output);
+  const destinationKey = pathKey(destinationPath);
+  const destinationId = fileIdentity(output);
+  if (sourcePaths.has(destinationKey) || destinationId !== null && sourceIds.has(destinationId)) {
+    throw new Error(
+      "[next-fluent] Type generation output would overwrite an input catalog: " + output
+    );
+  }
+}
+function writeTypegenAtomically(inputFiles, output, content) {
+  const destination = physicalPath(output);
+  validateTypegenOutput(inputFiles, destination);
+  const directory = import_node_path.default.dirname(destination);
+  const temporaryDirectory = import_node_fs.default.mkdtempSync(import_node_path.default.join(directory, ".next-fluent-typegen-"));
+  const temporaryFile = import_node_path.default.join(temporaryDirectory, "declarations.tmp");
+  try {
+    import_node_fs.default.writeFileSync(temporaryFile, content, { encoding: "utf8", flag: "wx" });
+    if (import_node_fs.default.existsSync(destination)) {
+      const previousStats = import_node_fs.default.statSync(destination);
+      import_node_fs.default.chmodSync(temporaryFile, previousStats.mode & 511);
+    }
+    import_node_fs.default.renameSync(temporaryFile, destination);
+  } finally {
+    import_node_fs.default.rmSync(temporaryDirectory, { recursive: true, force: true });
+  }
+}
 function assertCatalogInput(input) {
   try {
     const stats = import_node_fs.default.statSync(input);
@@ -187,11 +248,12 @@ function writeTypeDeclarations(input, output) {
   assertCatalogInput(input);
   const files = collectCatalogFiles(input);
   assertCatalogInput(input);
+  validateTypegenOutput(files, output);
   const content = (0, import_typegen.generateTypeDeclarations)(files.map(readCatalog));
   const previous = import_node_fs.default.existsSync(output) ? import_node_fs.default.readFileSync(output, "utf8") : null;
   if (previous === content) return { files, changed: false, output };
   import_node_fs.default.mkdirSync(import_node_path.default.dirname(output), { recursive: true });
-  import_node_fs.default.writeFileSync(output, content, "utf8");
+  writeTypegenAtomically(files, output, content);
   return { files, changed: true, output };
 }
 function catalogSnapshot(input) {
@@ -216,6 +278,12 @@ function normalizeWatcherError(error) {
   return new Error(typeof error === "string" ? error : "Unknown catalog watcher error");
 }
 function watchCatalogs(input, output, handlers = {}) {
+  const intervalMs = handlers.intervalMs ?? 300;
+  if (!Number.isSafeInteger(intervalMs) || intervalMs < 1 || intervalMs > 2147483647) {
+    throw new RangeError(
+      "[next-fluent] watchCatalogs intervalMs must be an integer between 1 and 2147483647."
+    );
+  }
   let timer;
   let poller;
   let watcher;
@@ -282,7 +350,7 @@ function watchCatalogs(input, output, handlers = {}) {
         signature = next;
         regenerate();
       }
-    }, handlers.intervalMs ?? 300);
+    }, intervalMs);
     if (handlers.unref) poller.unref?.();
   };
   let stats;

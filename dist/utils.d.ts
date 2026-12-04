@@ -4,6 +4,8 @@ export declare const MAX_ACCEPT_LANGUAGE_RANGES = 64;
 export declare function canonicalizeLocale(locale?: string | null): string | undefined;
 export declare function normalizeLocaleTag(value?: string | null): string | undefined;
 export declare function localeLookupCandidates(canonical: string): string[];
+/** Exact configured locale identity, without language negotiation or parent fallback. */
+export declare function matchConfiguredLocale(value: string | null | undefined, locales: readonly string[]): string | undefined;
 export declare function matchSupportedLocale(value: string | null | undefined, locales: readonly string[]): string | undefined;
 export interface AcceptLanguagePreference {
     /** Canonical complete locale, or null for the wildcard. */

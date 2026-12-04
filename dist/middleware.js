@@ -1,6 +1,7 @@
 import {
   compileTrustedHosts,
   hostMatchesTrustedList,
+  matchConfiguredLocale,
   matchSupportedLocale,
   resolveAcceptLanguage,
   validateI18nConfig
@@ -20,6 +21,7 @@ import {
   validateRouteEnvironment
 } from "./route-engine.js";
 import { buildAlternateLinksHeader } from "./alternate-links.js";
+import { snapshotRoutingConfig } from "./routing.js";
 import { domainLocalePrefix, findLocaleDomain, replaceUrlHost } from "./domain-routing.js";
 const REWRITE_SIGNAL_HEADER = "x-next-fluent-rewrite";
 const REWRITE_TOKEN_HEADER = "x-next-fluent-rewrite-token";
@@ -75,7 +77,8 @@ function resolveCookieConfig(localeCookie, cookieName) {
     }
   };
 }
-function createI18nMiddleware(options) {
+function createI18nMiddleware(input) {
+  const options = snapshotRoutingConfig(input);
   validateI18nConfig(options);
   validateLocaleCookieConfig(options.localeCookie);
   validatePathnames(options.locales, options.pathnames);
@@ -110,13 +113,16 @@ function createI18nMiddleware(options) {
     domain,
     domainLocalePrefix(allLocales, options.localePrefix, domain)
   ]));
-  const configuredDefaultLocale = matchSupportedLocale(rawDefaultLocale, allLocales) ?? rawDefaultLocale;
+  const configuredDefaultLocale = matchConfiguredLocale(rawDefaultLocale, allLocales) ?? rawDefaultLocale;
   return async function middleware(request) {
     const { NextResponse } = await import("next/server.js").catch(() => import("next/server"));
     const { pathname: rawPathname, search } = request.nextUrl;
     const requestOrigin = new URL(request.url);
     const directHost = request.headers.get("host");
     const forwardedHost = request.headers.get("x-forwarded-host");
+    if (trustedHostPatterns && directHost !== null && !hostMatchesTrustedList(directHost, requestOrigin.protocol, trustedHostPatterns)) {
+      return new NextResponse(null, { status: 421 });
+    }
     const trustedForwardedHost = forwardedHost && (normalizeHostForMatching(forwardedHost.toLowerCase()) === (directHost === null ? void 0 : normalizeHostForMatching(directHost.toLowerCase())) || domainHostPatterns?.some(
       (patterns) => hostMatchesTrustedList(forwardedHost, requestOrigin.protocol, patterns, false)
     ) === true && // A domain-matching forwarded host is how a proxy that does not rewrite
@@ -154,10 +160,10 @@ function createI18nMiddleware(options) {
       const patterns = domainHostPatterns?.[index];
       return patterns ? hostMatchesTrustedList(requestHost, requestOrigin.protocol, patterns, false) : false;
     });
-    const locales = domain ? allLocales.filter((locale) => matchSupportedLocale(locale, domain.locales ?? [domain.defaultLocale])) : allLocales;
+    const locales = domain ? allLocales.filter((locale) => matchConfiguredLocale(locale, domain.locales ?? [domain.defaultLocale])) : allLocales;
     const prefixConfig = domain && domainPrefixes.get(domain) || globalPrefixConfig;
     const localePrefix = prefixConfig.mode;
-    const defaultLocale = matchSupportedLocale(
+    const defaultLocale = matchConfiguredLocale(
       domain?.defaultLocale ?? configuredDefaultLocale,
       locales
     ) ?? configuredDefaultLocale;
@@ -172,12 +178,14 @@ function createI18nMiddleware(options) {
     const matchedPrefix = prefixMatch?.locale;
     const pathnameWithoutPrefix = prefixMatch ? prefixMatch.rest : pathname;
     const internalPath = (locale, externalPath) => {
-      const direct = rewriteLocalizedPath(externalPath, locale, pathnames);
-      if (direct !== externalPath) return direct;
+      if (findInternalPath(externalPath, locale, pathnames)) {
+        return rewriteLocalizedPath(externalPath, locale, pathnames);
+      }
       for (const candidate of allLocales) {
-        if (matchSupportedLocale(candidate, [locale])) continue;
-        const alt = rewriteLocalizedPath(externalPath, candidate, pathnames);
-        if (alt !== externalPath) return alt;
+        if (candidate === locale) continue;
+        if (findInternalPath(externalPath, candidate, pathnames)) {
+          return rewriteLocalizedPath(externalPath, candidate, pathnames);
+        }
       }
       return externalPath;
     };
@@ -239,6 +247,7 @@ function createI18nMiddleware(options) {
             defaultLocale: configuredDefaultLocale,
             localePrefix: options.localePrefix,
             pathname: pathnameWithoutPrefix,
+            currentLocale: effectiveLocale,
             pathnames,
             domains,
             basePath: hasBasePath ? basePath : "",
@@ -274,13 +283,13 @@ function createI18nMiddleware(options) {
     if (domain && !matchedPrefix && !foreignPrefix) {
       for (const [candidate, prefixes] of domainPrefixes) {
         const match = matchLocalePrefix(pathname, allLocales, prefixes);
-        if (candidate !== domain && match && !matchSupportedLocale(match.locale, locales)) {
+        if (candidate !== domain && match && !matchConfiguredLocale(match.locale, locales)) {
           foreignPrefix = match;
           break;
         }
       }
     }
-    if (domain && !matchedPrefix && foreignPrefix && !matchSupportedLocale(foreignPrefix.locale, locales)) {
+    if (domain && !matchedPrefix && foreignPrefix && !matchConfiguredLocale(foreignPrefix.locale, locales)) {
       const targetLocale = foreignPrefix.locale;
       const targetDomain = findLocaleDomain(domains, targetLocale);
       if (targetDomain) {
@@ -303,13 +312,13 @@ function createI18nMiddleware(options) {
       }
       if (matchedPrefix) {
         if (!isDocumentNavigation) {
-          const canonical2 = canonicalPath(matchedPrefix, pathnameWithoutPrefix);
-          if (isInternalTarget(matchedPrefix, pathnameWithoutPrefix, canonical2)) {
+          const canonical3 = canonicalPath(matchedPrefix, pathnameWithoutPrefix);
+          if (isInternalTarget(matchedPrefix, pathnameWithoutPrefix, canonical3)) {
             return createSuccessResponse(matchedPrefix);
           }
         }
-        const remainingPath = `${pathnameWithoutPrefix === "/" ? "/" : pathnameWithoutPrefix}${search}`;
-        return createRedirect(requestUrl(withBasePath(remainingPath)), matchedPrefix);
+        const canonical2 = canonicalPath(matchedPrefix, pathnameWithoutPrefix);
+        return createRedirect(requestUrl(withBasePath(`${canonical2}${search}`)), matchedPrefix);
       }
       if (!isRewriteSignal) {
         const canonical2 = canonicalPath(preferredLocale, pathname);
