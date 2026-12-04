@@ -338,6 +338,13 @@ export function createFormatter(optionsOrLocale: string | FormatterOptions): For
       } else {
         return fallback();
       }
+      const fallbackItems = (): string => {
+        try {
+          return Array.from(items).join(', ');
+        } catch {
+          return fallback();
+        }
+      };
       const lfOptions = resolveFormat(formats?.list, lfOptionsOrName, 'list');
       const cacheKey = formatterCacheKey(locale, lfOptions);
       let formatter = cacheKey === undefined ? undefined : lfCache.get(cacheKey);
@@ -346,18 +353,14 @@ export function createFormatter(optionsOrLocale: string | FormatterOptions): For
           formatter = new Intl.ListFormat(locale, lfOptions);
           if (cacheKey !== undefined) lfCache.set(cacheKey, formatter);
         } catch {
-          return Array.from(items).join(', ');
+          return fallbackItems();
         }
       }
 
       try {
         return formatter.format(items);
       } catch {
-        try {
-          return Array.from(items).join(', ');
-        } catch {
-          return fallback();
-        }
+        return fallbackItems();
       }
     },
   };

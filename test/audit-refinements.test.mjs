@@ -98,6 +98,14 @@ test('createFormatter list handles non-iterable gracefully without throw', () =>
   });
   assert.doesNotThrow(() => formatter.list(hostile));
   assert.equal(formatter.list(hostile), '');
+
+  const throwingIterable = {
+    [Symbol.iterator]() {
+      throw new Error('iterator failed');
+    },
+  };
+  assert.doesNotThrow(() => formatter.list(throwingIterable));
+  assert.equal(formatter.list(throwingIterable), '');
 });
 
 test('formatter bounded cache maintains max 200 items under flood', () => {
