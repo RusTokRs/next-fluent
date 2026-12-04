@@ -45,7 +45,7 @@ const focusedMiddlewareRun = spawnSync(
     env: { ...process.env, NODE_ENV: 'development' },
   }
 );
-const focusedMiddlewareReport = `${focusedMiddlewareRun.stdout ?? ''}\\n${focusedMiddlewareRun.stderr ?? ''}`;
+const focusedMiddlewareReport = `${focusedMiddlewareRun.stdout ?? ''}\n${focusedMiddlewareRun.stderr ?? ''}`;
 const focusedMiddlewareRow = focusedMiddlewareReport
   .split(/\\r?\\n/)
   .find((line) => /middleware\\.js\\s+\\|/.test(line));
