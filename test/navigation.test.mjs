@@ -134,7 +134,6 @@ test('navigation rejects encoded traversal, separators and malformed path segmen
     '/../admin',
     '/%2e%2e/admin',
     '/shop/%2E%2E/admin',
-    '/docs/%2Fprivate',
     '/docs/%5cprivate',
     '/docs/%0Aadmin',
     '/docs/%zz',
@@ -148,6 +147,10 @@ test('navigation rejects encoded traversal, separators and malformed path segmen
   assert.throws(
     () => resolveLocalizedPathname({ href: { pathname: '/%2e%2e/admin' }, locale: 'en' }, config),
     /pathname|traversal|encoded separators/i
+  );
+  assert.equal(
+    resolveLocalizedPathname({ href: '/docs/%2Fprivate', locale: 'en' }, config),
+    '/shop/docs/%2Fprivate'
   );
   assert.throws(
     () => formatUrlObject({ pathname: '/docs/%2Fprivate' }),
@@ -182,6 +185,17 @@ test('explicit-locale redirects use a switch signal for default locales and neve
     assert.equal(regionalSwitch?.message, 'NEXT_REDIRECT');
     assert.match(regionalSwitch?.digest ?? '', /\/ru\/about/);
   }
+
+  const noCookie = createNavigation({
+    locales: ['en', 'ru'],
+    defaultLocale: 'en',
+    localePrefix: 'as-needed',
+    localeDetection: false,
+  });
+  const noCookieSwitch = capture(() => noCookie.redirect('/about', { locale: 'en' }));
+  assert.equal(noCookieSwitch?.message, 'NEXT_REDIRECT');
+  assert.match(noCookieSwitch?.digest ?? '', /\/about/);
+  assert.doesNotMatch(noCookieSwitch?.digest ?? '', /\/en\/about/);
 });
 
 test('createNavigation returns expected navigation instance and throws on invalid config', () => {

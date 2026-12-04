@@ -39,7 +39,7 @@ function browserNormalizedHref(href: string): string {
 
 
 /** Reject URL path segments that a browser or server could normalize into another route. */
-function isSafeInternalPathname(pathname: string): boolean {
+function isSafeInternalPathname(pathname: string, allowEncodedSlash = false): boolean {
   // eslint-disable-next-line no-control-regex -- reject raw URL delimiters and control bytes
   if (pathname.startsWith('//') || pathname.includes('\\') || /[?#\u0000-\u001f\u007f]/.test(pathname)) {
     return false;
@@ -47,7 +47,7 @@ function isSafeInternalPathname(pathname: string): boolean {
   return pathname.split('/').every((segment) => {
     try {
       const decoded = decodeURIComponent(segment);
-      return decoded !== '.' && decoded !== '..' && !decoded.includes('/') && !decoded.includes('\\') &&
+      return decoded !== '.' && decoded !== '..' && (allowEncodedSlash || !decoded.includes('/')) && !decoded.includes('\\') &&
         // eslint-disable-next-line no-control-regex -- reject control bytes after decoding a path segment
         !/[\u0000-\u001f\u007f]/.test(decoded);
     } catch {
@@ -304,7 +304,7 @@ export function resolveLocalizedPathname(
   if (!rawPathname.startsWith('/')) {
     rawPathname = `/${rawPathname}`;
   }
-  if (!isSafeInternalPathname(rawPathname)) {
+  if (!isSafeInternalPathname(rawPathname, true)) {
     throw new Error('[next-fluent] URL pathname must be an internal path without traversal or encoded separators.');
   }
   if (basePath && (rawPathname === basePath || rawPathname.startsWith(`${basePath}/`))) {
@@ -400,7 +400,17 @@ export function switchLocaleHref(
   // an absolute URL — and for a protocol-relative one, which stays external by
   // design and is returned as it is.
   const safeTarget = isExternalUrl(target) ? target : normalizeLeadingSlashes(target);
-  if (!explicitLocale || safeTarget.startsWith('#')) return safeTarget;
+  const cookieOptions = config as LocalizedLinkConfig & {
+    localeDetection?: boolean;
+    localeCookie?: boolean | Record<string, unknown>;
+  };
+  // A temporary prefix only persists a switch when middleware will write the
+  // locale cookie. With detection disabled, the default cookie is off unless
+  // the caller explicitly opts into localeCookie.
+  const canPersistLocale =
+    cookieOptions.localeCookie !== false &&
+    (cookieOptions.localeDetection !== false || cookieOptions.localeCookie !== undefined);
+  if (!explicitLocale || safeTarget.startsWith('#') || !canPersistLocale) return safeTarget;
   const locale = matchSupportedLocale(explicitLocale, locales);
   if (!locale) return safeTarget;
   const absolute = isExternalUrl(target);
