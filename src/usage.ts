@@ -362,6 +362,7 @@ function readObjectNamespace(text: string): {
   if (containsTemplateLiteral(uncommented)) return { found: false, unreadable: true, hasLocales: false };
 
   const masked = maskNonCode(uncommented);
+  let hasLocales = false;
   const properties: Array<[number, number]> = [];
   const stack: string[] = [];
   let start = 1;
@@ -377,13 +378,12 @@ function readObjectNamespace(text: string): {
       start = index + 1;
     }
   }
-  if (stack.length !== 0) return { found: false, unreadable: true };
+  if (stack.length !== 0) return { found: false, unreadable: true, hasLocales };
   properties.push([start, uncommented.length - 1]);
 
   let namespace: string | undefined;
   let found = false;
   let unreadable = false;
-  let hasLocales = false;
   for (const [from, to] of properties) {
     const raw = uncommented.slice(from, to).trim();
     if (!raw) continue;
@@ -412,7 +412,7 @@ function readObjectNamespace(text: string): {
     if (unreadable) break;
 
     if (colon === -1) {
-      if (raw === 'locales' || /^locales\\s*\\(/.test(raw) || /^(?:get|set)\\s+locales\\b/.test(raw)) hasLocales = true;
+      if (raw === 'locales' || /^locales\s*\(/.test(raw) || /^(?:get|set)\s+locales\b/.test(raw)) hasLocales = true;
       if (
         raw === 'namespace' ||
         /^namespace\s*\(/.test(raw) ||
