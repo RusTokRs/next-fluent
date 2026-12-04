@@ -396,7 +396,7 @@ export function FormattedMessage({
   // The public props union validates the key/argument pair. The implementation
   // is a concrete React component (rather than a generic component signature),
   // while its runtime lookup only needs a string key.
-  const t = useTranslations() as Translations<string, FluentMessages>;
+  const t = useTranslations();
 
   if (!t.has(id)) {
     if (fallback !== undefined) return fallback;
