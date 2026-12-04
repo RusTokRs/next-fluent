@@ -254,6 +254,71 @@ export function collectSourceFiles(dir: string): string[] {
   return found;
 }
 
+/**
+ * Resolve a path through existing symlinks, including symlinked parents.
+ * For a new destination, resolve the nearest existing parent and append the
+ * missing path components. A dangling symlink is an error, not a new file.
+ */
+function physicalPath(value: string): string {
+  const absolute = path.resolve(value);
+  try {
+    return fs.realpathSync.native(absolute);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    if (fs.lstatSync(absolute, { throwIfNoEntry: false })) throw error;
+    const parent = path.dirname(absolute);
+    if (parent === absolute) throw error;
+    return path.join(physicalPath(parent), path.basename(absolute));
+  }
+}
+
+/** Conservative cross-platform path comparison, matching the CLI policy. */
+function pathKey(value: string): string {
+  return path.normalize(value).toLowerCase();
+}
+
+/** Identity of an existing regular file, including hard links. */
+function fileIdentity(value: string): string | null {
+  const stats = fs.statSync(value, { bigint: true, throwIfNoEntry: false });
+  if (!stats) return null;
+  if (!stats.isFile()) {
+    throw new Error('[next-fluent] Type generation output must be a regular file: ' + value);
+  }
+  return stats.ino === 0n ? null : `${stats.dev}:${stats.ino}`;
+}
+
+/**
+ * Protect the public writer and every watcher regeneration, not only the CLI.
+ * A lexical path comparison misses symlinks and hard links; resolve physical
+ * paths and compare both physical paths and file identities before each write.
+ */
+function validateTypegenOutput(inputFiles: string[], output: string): void {
+  if (/\\.(?:ftl|json)$/i.test(output)) {
+    throw new Error(
+      '[next-fluent] Type generation output must not be a catalog (.ftl or .json): ' + output
+    );
+  }
+
+  const sourcePaths = new Set(inputFiles.map((file) => pathKey(physicalPath(file))));
+  const sourceIds = new Set<string>();
+  for (const file of inputFiles) {
+    const identity = fileIdentity(file);
+    if (identity !== null) sourceIds.add(identity);
+  }
+
+  const destinationPath = physicalPath(output);
+  const destinationKey = pathKey(destinationPath);
+  const destinationId = fileIdentity(output);
+  if (
+    sourcePaths.has(destinationKey) ||
+    (destinationId !== null && sourceIds.has(destinationId))
+  ) {
+    throw new Error(
+      '[next-fluent] Type generation output would overwrite an input catalog: ' + output
+    );
+  }
+}
+
 export interface TypegenResult {
   files: string[];
   changed: boolean;
@@ -282,6 +347,9 @@ export function writeTypeDeclarations(input: string, output: string): TypegenRes
   // A path can disappear after the initial stat and before the directory walk.
   // Do not mistake that race for a valid empty catalog directory.
   assertCatalogInput(input);
+  // This guard is deliberately inside the shared writer: CLI, direct API calls,
+  // Next config startup and every watcher regeneration must share the same rule.
+  validateTypegenOutput(files, output);
   const content = generateTypeDeclarations(files.map(readCatalog));
 
   const previous = fs.existsSync(output) ? fs.readFileSync(output, 'utf8') : null;

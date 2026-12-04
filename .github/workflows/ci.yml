@@ -53,6 +53,17 @@ jobs:
       - name: Run build
         run: npm run build
 
+      # Keep the exact generated output available when source changes need to
+      # be synchronized with the tracked dist/ tree. Only one matrix cell uploads.
+      - name: Capture generated dist for artifact recovery
+        if: matrix.os == 'ubuntu-latest' && matrix.profile.node == '22.x' && matrix.profile.next == '15'
+        uses: actions/upload-artifact@v4
+        with:
+          name: generated-dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Verify build artifacts are in sync with source
         run: npm run check-dist
 
