@@ -202,11 +202,16 @@ async function loadConfig(locale, override) {
     throw new Error("[next-fluent] Request config returned an invalid locale.");
   }
   const normalizedResult = resultLocale !== void 0 && resultLocale !== result.locale ? { ...result, locale: resultLocale } : result;
+  if (normalizedResult.now !== void 0 && (!(normalizedResult.now instanceof Date) || !Number.isFinite(normalizedResult.now.getTime()))) {
+    throw new Error('[next-fluent] Request config "now" must be a valid Date.');
+  }
   if (!override && isCurrentRequestLocale(locale)) {
     const store = getRequestStore();
     store.defaultTranslationValues ??= normalizedResult.defaultTranslationValues;
     store.timeZone ??= normalizedResult.timeZone;
-    store.now ??= normalizedResult.now;
+    if (store.now === void 0 && normalizedResult.now !== void 0) {
+      store.now = new Date(normalizedResult.now.getTime());
+    }
     store.formats ??= normalizedResult.formats;
     store.useIsolating ??= normalizedResult.useIsolating;
     store.onError ??= normalizedResult.onError;
@@ -226,10 +231,11 @@ async function getRequestConfigSnapshot(localeArg) {
   const locale = result.locale && canonicalizeLocale(result.locale) || requestedLocale;
   const belongsToRequest = isCurrentRequestLocale(requestedLocale);
   const timeZone = result.timeZone ?? store.timeZone ?? getTimeZone();
-  const now = result.now ?? store.now ?? getNow();
+  const configuredNow = result.now ?? store.now ?? getNow();
+  const now = new Date(configuredNow.getTime());
   if (belongsToRequest) {
     store.timeZone = timeZone;
-    store.now = now;
+    store.now = new Date(now.getTime());
   }
   return { ...result, locale, timeZone, now };
 }
@@ -245,7 +251,7 @@ function getTimeZone() {
 function getNow() {
   const store = getRequestStore();
   store.now ??= /* @__PURE__ */ new Date();
-  return store.now;
+  return new Date(store.now.getTime());
 }
 async function getFormatter(options) {
   const locale = options?.locale ?? await getLocale();

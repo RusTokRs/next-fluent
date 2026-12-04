@@ -259,6 +259,7 @@ async function checkRuntime(nextCli) {
         !liveHtml.includes('data-scope-locale-after-snapshot="ru"') ||
         !liveHtml.includes('data-own-snapshot-timezone="Europe/Moscow"') ||
         !liveHtml.includes('data-own-snapshot-now="2024-02-01T00:00:00.000Z"') ||
+        !liveHtml.includes('data-scope-now-after-mutation="2024-02-01T00:00:00.000Z"') ||
         !liveHtml.includes('data-scope-timezone-after-snapshot="Europe/Moscow"') ||
         !liveHtml.includes('data-scope-now-after-snapshot="2024-02-01T00:00:00.000Z"')) {
       throw new Error(`A snapshot for another locale changed the active request state (${live.status}).\n${liveHtml.slice(0, 700)}\n${output}`);
@@ -296,6 +297,7 @@ async function checkRuntime(nextCli) {
           `data-scope-locale-after-snapshot="${locale}"`,
           `data-own-snapshot-timezone="${localeConfig.timeZone}"`,
           `data-own-snapshot-now="${localeConfig.now}"`,
+          `data-scope-now-after-mutation="${localeConfig.now}"`,
           `data-scope-timezone-after-snapshot="${localeConfig.timeZone}"`,
           `data-scope-now-after-snapshot="${localeConfig.now}"`
         );

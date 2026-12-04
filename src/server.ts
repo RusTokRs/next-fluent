@@ -358,13 +358,21 @@ async function loadConfig(locale: string, override?: RequestConfigFn): Promise<R
     resultLocale !== undefined && resultLocale !== result.locale
       ? { ...result, locale: resultLocale }
       : result;
+  if (
+    normalizedResult.now !== undefined &&
+    (!(normalizedResult.now instanceof Date) || !Number.isFinite(normalizedResult.now.getTime()))
+  ) {
+    throw new Error('[next-fluent] Request config "now" must be a valid Date.');
+  }
   // Instance-scoped loaders and configs for other locales must not leak
   // side-channel values into the active request's shared store.
   if (!override && isCurrentRequestLocale(locale)) {
     const store = getRequestStore();
     store.defaultTranslationValues ??= normalizedResult.defaultTranslationValues;
     store.timeZone ??= normalizedResult.timeZone;
-    store.now ??= normalizedResult.now;
+    if (store.now === undefined && normalizedResult.now !== undefined) {
+      store.now = new Date(normalizedResult.now.getTime());
+    }
     store.formats ??= normalizedResult.formats;
     store.useIsolating ??= normalizedResult.useIsolating;
     store.onError ??= normalizedResult.onError;
@@ -390,13 +398,14 @@ export async function getRequestConfigSnapshot(localeArg?: string): Promise<Requ
   const locale = (result.locale && canonicalizeLocale(result.locale)) || requestedLocale;
   const belongsToRequest = isCurrentRequestLocale(requestedLocale);
   const timeZone = result.timeZone ?? store.timeZone ?? getTimeZone();
-  const now = result.now ?? store.now ?? getNow();
+  const configuredNow = result.now ?? store.now ?? getNow();
+  const now = new Date(configuredNow.getTime());
   // A snapshot for another locale is a read-only side query. It may report its
   // own zone and instant to the caller, but must not replace the active request
   // values consumed by synchronous helpers later in this render.
   if (belongsToRequest) {
     store.timeZone = timeZone;
-    store.now = now;
+    store.now = new Date(now.getTime());
   }
   return { ...result, locale, timeZone, now };
 }
@@ -414,7 +423,7 @@ export function getTimeZone(): string {
 export function getNow(): Date {
   const store = getRequestStore();
   store.now ??= new Date();
-  return store.now;
+  return new Date(store.now.getTime());
 }
 
 export async function getFormatter(options?: {
