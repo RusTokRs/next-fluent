@@ -182,9 +182,10 @@ export function createI18nMiddleware(input: I18nMiddlewareOptions) {
   // Production must never derive public redirect/alternate origins from an
   // arbitrary request Host. Explicit trustedHosts wins; configured domains are
   // a safe production default for multi-domain applications.
+  const domainHostEntries = domains?.map((domain) => domain.domain);
   const domainHostPatterns = domains?.map((domain) => compileTrustedHosts([domain.domain])!);
   const trustedHostEntries = trustedHosts ??
-    (isProduction && domains && domains.length > 0 ? domains.map((domain) => domain.domain) : undefined);
+    (isProduction && domainHostEntries && domainHostEntries.length > 0 ? domainHostEntries : undefined);
   const trustedHostPatterns = compileTrustedHosts(trustedHostEntries);
   if (isProduction && !trustedHostPatterns) {
     throw new Error(
@@ -219,7 +220,7 @@ export function createI18nMiddleware(input: I18nMiddlewareOptions) {
   const configuredDefaultLocale = matchConfiguredLocale(rawDefaultLocale, allLocales) ?? rawDefaultLocale;
 
   return async function middleware(request: NextMiddlewareRequestLike) {
-    const { NextResponse } = await import('next/server.js').catch(() => import('next/server'));
+    const { NextResponse } = await import('next/server');
 
     const { pathname: rawPathname, search } = request.nextUrl;
     const requestOrigin = new URL(request.url);

@@ -207,7 +207,7 @@ test('domain routing redirects a locale prefix to the domain that serves it', as
         domain: 'en.example.test',
         defaultLocale: 'en',
         locales: ['en'],
-        localePrefix: 'never',
+        localePrefix: { mode: 'never', prefixes: { ru: '/r' } },
       },
       {
         domain: 'ru.example.test',
