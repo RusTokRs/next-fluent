@@ -651,6 +651,8 @@ Generate full TypeScript definitions from your `.ftl` catalogs using AST-based t
 npx next-fluent typegen --output src/types/i18n.d.ts --watch
 ```
 
+The CLI rejects `.ftl`/`.json` declaration output paths and existing aliases of input catalogs. Keep declaration outputs separate from source catalogs. `pseudo` also rejects output paths inside the input directory, including directory aliases, and overlapping input/output files.
+
 Or let the Next.js plugin regenerate during `next dev`:
 
 ```js

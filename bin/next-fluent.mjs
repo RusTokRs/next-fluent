@@ -35,6 +35,7 @@ Options:
       --json        Machine-readable output (check)
       --usage       Also analyze source code usage against the catalog (check)
       --src         Source directory to scan for --usage (default: app, src, pages or components)
+      --ignore-unused <prefix>  Exempt a namespace from unused-key reporting (repeatable)
       --allow-unused  Do not report unused catalog keys
       --strict-usage  Make unused keys and dynamic call sites fail the command
   -h, --help        Show this help message`;
@@ -105,15 +106,14 @@ for (let i = 1; i < argv.length; i++) {
    * reported as an unknown option.
    */
   const take = (flag, short) => {
-    if (arg.startsWith(`${flag}=`)) return arg.slice(flag.length + 1);
-    if (short && arg.startsWith(`${short}=`)) return arg.slice(short.length + 1);
-    if (arg === flag || (short && arg === short)) {
-      const value = argv[i + 1];
-      if (value === undefined || value.startsWith('-')) {
+    const equals = arg.startsWith(`${flag}=`) || (short && arg.startsWith(`${short}=`));
+    if (equals || arg === flag || (short && arg === short)) {
+      const value = equals ? arg.slice(arg.indexOf('=') + 1) : argv[i + 1];
+      if (!value || (!equals && value.startsWith('-'))) {
         console.error(`Error: "${arg}" requires a value.\n\n${USAGE}`);
         process.exit(1);
       }
-      i++;
+      if (!equals) i++;
       return value;
     }
     return null;
@@ -140,7 +140,75 @@ for (let i = 1; i < argv.length; i++) {
   process.exit(1);
 }
 
+if ((!options.usage || command !== 'check') &&
+    (options.strictUsage || options.allowUnused || options.ignoreUnused.length || options.src)) {
+  console.error('Error: --strict-usage, --allow-unused, --ignore-unused and --src require "check --usage".');
+  process.exit(1);
+}
+
 const inputPath = resolveInputPath(options.input);
+
+/**
+ * Resolve aliases even when the leaf does not exist yet. A dangling symlink
+ * must fail rather than be mistaken for an ordinary missing output path.
+ */
+function physicalPath(value) {
+  const absolute = path.resolve(value);
+  try {
+    return fs.realpathSync.native(absolute);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    if (fs.lstatSync(absolute, { throwIfNoEntry: false })) throw error;
+    const parent = path.dirname(absolute);
+    if (parent === absolute) throw error;
+    return path.join(physicalPath(parent), path.basename(absolute));
+  }
+}
+
+function pathKey(value) {
+  // Retain the existing cross-platform conservative case-folding policy.
+  return path.normalize(value).toLowerCase();
+}
+
+function fileIdentity(value) {
+  const stat = fs.statSync(value, { bigint: true, throwIfNoEntry: false });
+  if (!stat) return null;
+  if (!stat.isFile()) throw new Error(`Expected a regular file: ${value}`);
+  return stat.ino === 0n ? null : `${stat.dev}:${stat.ino}`;
+}
+
+function isInside(root, target) {
+  const relative = path.relative(pathKey(root), pathKey(target));
+  return relative === '' ||
+    (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
+}
+
+/** Preflight every destination against every input, including hard links. */
+function validateOutputs(files, destinations, inputDirectory, label) {
+  const sourcePaths = new Set(files.map((file) => pathKey(physicalPath(file))));
+  const sourceIds = new Set(files.map(fileIdentity).filter((id) => id !== null));
+  const destinationPaths = new Set();
+  const destinationIds = new Set();
+  const physicalInput = inputDirectory ? physicalPath(inputDirectory) : null;
+
+  for (const dest of destinations) {
+    const actual = physicalPath(dest);
+    const key = pathKey(actual);
+    const identity = fileIdentity(dest);
+    if (sourcePaths.has(key) || (identity !== null && sourceIds.has(identity))) {
+      throw new Error(`--output would overwrite an input catalog: ${dest}`);
+    }
+    if (destinationPaths.has(key) || (identity !== null && destinationIds.has(identity))) {
+      throw new Error(`Multiple catalogs map to the same ${label} output: ${dest}`);
+    }
+    if (physicalInput &&
+        (isInside(inputDirectory, path.resolve(dest)) || isInside(physicalInput, actual))) {
+      throw new Error(`--output must be outside the input directory: ${inputDirectory}`);
+    }
+    destinationPaths.add(key);
+    if (identity !== null) destinationIds.add(identity);
+  }
+}
 
 // ---------------------------------------------------------------------------
 // typegen
@@ -154,6 +222,15 @@ if (command === 'typegen') {
     process.exit(1);
   }
 
+  // A declaration is not a catalog, even if a mistyped output path says it is.
+  // Never replace an input through a symlink or hard link either.
+  runGuarded(() => {
+    if (/\.(?:ftl|json)$/i.test(output)) {
+      throw new Error('--output must not be a catalog (.ftl or .json) for "typegen".');
+    }
+    validateOutputs(files, [output], null, 'typegen');
+    return undefined;
+  });
   const result = runGuarded(() => writeTypeDeclarations(inputPath, output));
   console.log(
     result.changed
@@ -308,59 +385,24 @@ if (command === 'pseudo') {
       }))
     : [{ source: files[0], dest: resolvedOutput }];
 
-  // A destination that is one of the sources would overwrite the catalog it was
-  // generated from. `--input messages --output messages` is an easy slip — it
-  // looks like "put them where they already are" — and the result was the real
-  // catalog replaced by `[Ĥîî]` with no warning at all.
-  const normalizedPath = (value) => path.normalize(path.resolve(value)).toLowerCase();
-  const overwritten = destinations.find(({ source, dest }) =>
-    normalizedPath(source) === normalizedPath(dest)
-  );
-  if (overwritten) {
-    console.error(
-      `Error: --output would overwrite the catalog it generates from: ${overwritten.dest}\n` +
-        'Pick a different output directory.'
-    );
-    process.exit(1);
-  }
-
-  const outputOwners = new Map();
-  for (const { source, dest } of destinations) {
-    const absoluteDest = path.resolve(dest);
-    // Treat case-only differences as collisions so the same catalog tree behaves
-    // consistently on case-sensitive and case-insensitive filesystems.
-    const destinationKey = path.normalize(absoluteDest).toLowerCase();
-    const previousSource = outputOwners.get(destinationKey);
-    if (previousSource) {
-      console.error(
-        `Error: Multiple catalogs map to the same pseudo output: "${previousSource}" and "${source}" both write "${absoluteDest}".`
-      );
-      process.exit(1);
-    }
-    outputOwners.set(destinationKey, source);
-
-    if (isDirectoryInput) {
-      const relative = path.relative(inputPath, absoluteDest);
-      const insideInput = relative === '' ||
-        (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
-      if (insideInput) {
-        console.error(
-          `Error: --output must be outside the input directory to prevent generated catalogs from being read as source: ${inputPath}`
-        );
-        process.exit(1);
-      }
-    }
-  }
+  runGuarded(() => validateOutputs(
+    files,
+    destinations.map(({ dest }) => dest),
+    isDirectoryInput ? inputPath : null,
+    'pseudo'
+  ));
 
   const generated = destinations.map(({ source, dest }) => ({
     dest,
     content: runGuarded(() => pseudoLocalizeFtl(readCatalog(source))),
   }));
 
-  for (const { dest, content } of generated) {
-    fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.writeFileSync(dest, content, 'utf8');
-  }
+  runGuarded(() => {
+    for (const { dest, content } of generated) {
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.writeFileSync(dest, content, 'utf8');
+    }
+  });
 
   console.log(
     isDirectoryInput

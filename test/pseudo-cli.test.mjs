@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync,
+  existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync,
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -65,6 +65,106 @@ test('pseudo still generates catalogs into a separate output directory', () => {
     const generated = path.join(output, 'en.ftl');
     assert.equal(existsSync(generated), true);
     assert.match(readFileSync(generated, 'utf8'), /^hello = /m);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('pseudo refuses an output hard-linked to any input before writing', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'next-fluent-pseudo-hardlink-'));
+  try {
+    const input = path.join(root, 'messages');
+    const output = path.join(root, 'out');
+    mkdirSync(input);
+    mkdirSync(output);
+    const source = path.join(input, 'en.ftl');
+    const original = 'hello = Hello\n';
+    writeFileSync(source, original);
+    writeFileSync(path.join(input, 'ru.ftl'), 'hello = Hi\n');
+    // The destination aliases a different source, not its own.
+    linkSync(source, path.join(output, 'ru.ftl'));
+    const result = runPseudo(input, output, root);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /overwrite an input catalog/);
+    assert.equal(readFileSync(source, 'utf8'), original);
+    assert.equal(existsSync(path.join(output, 'en.ftl')), false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('pseudo refuses a nonexistent output beneath an alias of the input directory', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'next-fluent-pseudo-alias-'));
+  try {
+    const input = path.join(root, 'messages');
+    const alias = path.join(root, 'alias');
+    mkdirSync(input);
+    writeFileSync(path.join(input, 'en.ftl'), 'hello = Hello\n');
+    symlinkSync(input, alias, process.platform === 'win32' ? 'junction' : 'dir');
+    const result = runPseudo(input, path.join(alias, 'generated'), root);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /outside the input directory/);
+    assert.equal(existsSync(path.join(input, 'generated')), false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('pseudo rejects destinations that are hard links to the same output file', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'next-fluent-pseudo-output-alias-'));
+  try {
+    const input = path.join(root, 'messages');
+    const output = path.join(root, 'out');
+    mkdirSync(input);
+    mkdirSync(output);
+    writeFileSync(path.join(input, 'en.ftl'), 'hello = Hello\n');
+    writeFileSync(path.join(input, 'ru.ftl'), 'hello = Hi\n');
+    const dest = path.join(output, 'en.ftl');
+    writeFileSync(dest, 'unchanged');
+    linkSync(dest, path.join(output, 'ru.ftl'));
+    const result = runPseudo(input, output, root);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /same pseudo output/);
+    assert.equal(readFileSync(dest, 'utf8'), 'unchanged');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('typegen refuses catalog output paths and aliases of input files', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'next-fluent-typegen-output-'));
+  try {
+    const source = path.join(root, 'en.ftl');
+    const alias = path.join(root, 'messages.d.ts');
+    const original = 'hello = Hello\n';
+    writeFileSync(source, original);
+    linkSync(source, alias);
+    for (const output of [source, alias]) {
+      const result = spawnSync(process.execPath, [cli, 'typegen', '--input', source, '--output', output], {
+        cwd: root, encoding: 'utf8',
+      });
+      assert.notEqual(result.status, 0);
+      assert.match(result.stderr, /must not be a catalog|overwrite an input catalog/);
+      assert.equal(readFileSync(source, 'utf8'), original);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('CLI rejects empty equals values and usage-only options without usage analysis', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'next-fluent-cli-options-'));
+  try {
+    for (const [args, diagnostic] of [
+      [['typegen', '--input='], /requires a value/],
+      [['typegen', '-o='], /requires a value/],
+      [['check', '--strict-usage'], /require "check --usage"/],
+      [['check', '--ignore-unused='], /requires a value/],
+    ]) {
+      const result = spawnSync(process.execPath, [cli, ...args], { cwd: root, encoding: 'utf8' });
+      assert.notEqual(result.status, 0);
+      assert.match(result.stderr, diagnostic);
+    }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

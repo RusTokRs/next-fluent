@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (CLI)
+
+- Pseudo-localization preflights physical paths and file identities for all inputs and outputs, rejecting symlink/hard-link aliases that would overwrite catalogs or collapse multiple outputs. Typegen rejects catalog output extensions and input aliases at CLI startup. Empty option values and usage-specific flags without `check --usage` now fail explicitly.
+
 ### Added
 
 - Formatter cache keys distinguish primitive option types, include non-enumerable own data properties, and bypass caching for inherited/accessor/object-valued or oversized options. Cache-key creation no longer invokes user getters or toJSON. CURRENCY/PERCENT keys distinguish omitted options from invalid precision/display values.
