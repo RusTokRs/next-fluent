@@ -118,7 +118,7 @@ function validateLocaleCookieConfig(
   if (typeof localeCookie !== 'object' || localeCookie === null || Array.isArray(localeCookie)) {
     throw new Error('[next-fluent] "localeCookie" must be a boolean or a plain cookie-options object.');
   }
-  const prototype = Object.getPrototypeOf(localeCookie);
+  const prototype: unknown = Object.getPrototypeOf(localeCookie);
   if (prototype !== Object.prototype && prototype !== null) {
     throw new Error('[next-fluent] "localeCookie" must be a boolean or a plain cookie-options object.');
   }

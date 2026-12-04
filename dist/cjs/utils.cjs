@@ -311,7 +311,7 @@ function validateLocalePrefix(locales, localePrefix) {
   if (typeof localePrefix === "string") {
     if (!isLocalePrefixMode(localePrefix)) {
       throw new Error(
-        '[next-fluent] "localePrefix" must be one of ' + LOCALE_PREFIX_MODES.map((mode2) => '"' + mode2 + '"').join(", ") + ' (received "' + localePrefix + '").'
+        '[next-fluent] "localePrefix" must be one of ' + LOCALE_PREFIX_MODES.map((mode2) => '"' + mode2 + '"').join(", ") + ' (received "' + String(localePrefix) + '").'
       );
     }
     return;

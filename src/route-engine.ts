@@ -7,7 +7,7 @@ interface Match { template: string; params: Params; }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
-  const prototype = Object.getPrototypeOf(value);
+  const prototype: unknown = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
 }
 
@@ -25,6 +25,7 @@ function isPathnames(value: unknown): value is Pathnames {
 function isSafePathnameTemplate(value: unknown): value is string {
   if (
     typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') ||
+    // eslint-disable-next-line no-control-regex -- reject control characters in route templates
     /[?#\\\u0000-\u001f\u007f]/.test(value)
   ) return false;
   if (value === '/') return true;
@@ -36,6 +37,7 @@ function isSafePathnameTemplate(value: unknown): value is string {
       const decoded = decodeURIComponent(segment);
       if (
         decoded === '.' || decoded === '..' || decoded.includes('/') || decoded.includes('\\') ||
+        // eslint-disable-next-line no-control-regex -- reject control characters after URL decoding
         /[\u0000-\u001f\u007f]/.test(decoded)
       ) return false;
     } catch {

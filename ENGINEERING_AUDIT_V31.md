@@ -22,11 +22,18 @@ Fix: configuration now copies the supplied locale array before validation and st
 
 Fix: the string branch of `NavigationHref` now contains only routes without route parameters. Parameterized routes remain available through `RouteUrlObject`, where every parameter is required. Added negative type assertions for raw dynamic-route and query-string forms.
 
+### V31-04 — P2: TypeScript 7.1 lint errors were hidden behind the build failure
+
+Once the server loader was restored and the build gate passed, ESLint exposed twelve existing source errors across `middleware.ts`, `nav-url.ts`, `route-engine.ts`, and `utils.ts`: three unsafe `Object.getPrototypeOf` assignments, eight control-character regular-expression diagnostics, and one string concatenation where TypeScript 7.1 narrows an invalid string-union branch to `never`.
+
+Fix: explicitly typed prototype values as `unknown`, added narrowly scoped and explained `no-control-regex` suppressions only on the security-validation expressions, and used `String(localePrefix)` for the invalid-configuration diagnostic. The lint rules remain enabled.
+
 ## Verification status
 
 - Added `test/audit-v31.test.mjs` for global and instance-scoped request loaders, server entry points, and immutable server locale configuration.
 - Added TypeScript consumer assertions proving dynamic route templates cannot be passed as raw strings or query-string shorthands.
 - The pre-fix CI failure was inspected directly: run `47156102723`, all eight jobs failed at the build step with the six missing-`loadConfig` diagnostics.
 - No local test suite, typecheck, or lint command was run, per the repository owner's instruction.
-- GitHub Actions run `47278469424` successfully completed the build step in the Linux matrix jobs. Its next `check-dist` step identified ten stale generated ESM/CJS artifacts left by earlier source changes; the exact outputs from that successful build were applied to those ten files in this follow-up. A new CI run will verify the synchronized distribution and continue the remaining gates.
+- GitHub Actions run `47278469424` completed the build step; its `check-dist` gate identified ten stale generated ESM/CJS artifacts, synchronized in follow-up commit `89d79d6a`.
+- GitHub Actions run `47279130921` then confirmed build and dist synchronization, and exposed the twelve ESLint diagnostics documented in V31-04. Those source fixes are included in the current follow-up; CI will rerun against them.
 - No `AGENTS.md` exists at the repository root or in the recursive file tree.

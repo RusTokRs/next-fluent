@@ -106,6 +106,7 @@ export function absoluteUrlFromObject(urlObj: UrlObject): string | undefined {
     try {
       const decoded = decodeURIComponent(segment);
       return decoded === '.' || decoded === '..' || decoded.includes('/') || decoded.includes('\\') ||
+        // eslint-disable-next-line no-control-regex -- reject control bytes after decoding a URL path segment
         /[\u0000-\u001f\u007f]/.test(decoded);
     } catch {
       return true;
@@ -113,6 +114,7 @@ export function absoluteUrlFromObject(urlObj: UrlObject): string | undefined {
   });
   if (
     pathname.startsWith('//') || pathname.includes('\\') ||
+    // eslint-disable-next-line no-control-regex -- reject control bytes and URL delimiters in pathnames
     /[?#\u0000-\u001f\u007f]/.test(pathname) || hasUnsafeSegment
   ) {
     throw new Error('[next-fluent] URL object pathname must be an internal path without query, hash, traversal or encoded separators.');
@@ -122,6 +124,7 @@ export function absoluteUrlFromObject(urlObj: UrlObject): string | undefined {
   const search = rawSearch && !rawSearch.startsWith('?') ? '?' + rawSearch : rawSearch;
   const rawHash = typeof urlObj.hash === 'string' ? urlObj.hash : '';
   const hash = rawHash && !rawHash.startsWith('#') ? '#' + rawHash : rawHash;
+  // eslint-disable-next-line no-control-regex -- reject control bytes in URL search and hash components
   if (search.includes('#') || /[\u0000-\u001f\u007f]/.test(search) || /[\u0000-\u001f\u007f]/.test(hash)) {
     throw new Error('[next-fluent] URL object search and hash must not contain control characters or embedded fragments.');
   }

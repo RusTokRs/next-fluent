@@ -33,6 +33,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Restored the server request-config resolver and request-scoped loader accidentally removed from `src/server.ts`; server APIs no longer reference an undefined `loadConfig` during the TypeScript 7 build.
 - Server locale configuration now snapshots caller-owned locale arrays, preventing post-configuration mutation from silently expanding the global allow-list.
 - Typed dynamic navigation routes now require a URL object with their path parameters; raw template strings can no longer turn `[id]` into a literal encoded segment.
+- Cleared the TypeScript 7.1 ESLint failures in middleware, URL validation, route validation, and locale-prefix validation without weakening the lint rules.
 
 - The Next.js typegen watcher now supports both catalog directories and single
   .ftl/.json files. In development it remains active when the configured input

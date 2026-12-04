@@ -381,7 +381,7 @@ const LOCALE_PREFIX_MODES = ['always', 'as-needed', 'never'] as const;
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
-  const prototype = Object.getPrototypeOf(value);
+  const prototype: unknown = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
 }
 
@@ -394,6 +394,7 @@ function hasUnsafePathSegment(path: string): boolean {
     try {
       const decoded = decodeURIComponent(segment);
       return decoded === '.' || decoded === '..' || decoded.includes('/') || decoded.includes('\\') ||
+        // eslint-disable-next-line no-control-regex -- reject control characters after URL decoding
         /[\u0000-\u001f\u007f]/.test(decoded);
     } catch {
       return true;
@@ -412,7 +413,7 @@ export function validateLocalePrefix(
       throw new Error(
         '[next-fluent] "localePrefix" must be one of ' +
           LOCALE_PREFIX_MODES.map((mode) => '"' + mode + '"').join(', ') +
-          ' (received "' + localePrefix + '").'
+          ' (received "' + String(localePrefix) + '").'
       );
     }
     return;
@@ -445,7 +446,9 @@ export function validateLocalePrefix(
     }
     if (
       typeof prefix !== 'string' || !prefix.startsWith('/') || prefix.startsWith('//') ||
-      prefix.endsWith('/') || /[?#\\\u0000-\u001f\u007f]/.test(prefix) ||
+      prefix.endsWith('/') ||
+      // eslint-disable-next-line no-control-regex -- reject control characters and URL delimiters in locale prefixes
+      /[?#\\\u0000-\u001f\u007f]/.test(prefix) ||
       prefix.split('/').slice(1).some((segment) => segment === '')
     ) {
       throw new Error(
