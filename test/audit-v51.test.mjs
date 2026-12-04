@@ -55,7 +55,7 @@ t('title');`;
 
 test('createTranslator follows runtime namespace argument precedence', () => {
   const report = analyzeUsage(
-    { en: 'checkout-title = Checkout\\nnav-title = Navigation\\n' },
+    { en: 'checkout-title = Checkout\nnav-title = Navigation\\n' },
     [{
       path: 'app/page.tsx',
       content: [
@@ -65,7 +65,7 @@ test('createTranslator follows runtime namespace argument precedence', () => {
         "b('title');",
         "const c = createTranslator(bundle, options, 'nav');",
         "c('not-in-catalog');",
-      ].join('\\n'),
+      ].join('\n'),
     }],
     { referenceLocale: 'en' }
   );
