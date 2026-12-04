@@ -18,6 +18,7 @@ import { snapshotRoutingConfig } from './routing';
 import { matchLocalePrefix, normalizeLocalePrefix } from './locale-prefix';
 import { validatePathnames, validateRouteEnvironment } from './route-engine';
 import {
+  isExternalUrl,
   resolveLocalizedPathname,
   rewriteToInternalPath,
   switchLocaleHref,
@@ -212,11 +213,8 @@ export function createNavigation<Locales extends readonly string[] = readonly st
     options?: RedirectOptions | 'push' | 'replace'
   ): never {
     const [href, opts] = redirectArgs(url, options);
-    const target = switchLocaleHref(
-      getPathname({ href, locale: redirectLocale(opts.locale), forcePrefix: opts.forcePrefix }),
-      opts.locale,
-      config
-    );
+    const pathname = getPathname({ href, locale: redirectLocale(opts.locale), forcePrefix: opts.forcePrefix });
+    const target = isExternalUrl(pathname) ? pathname : switchLocaleHref(pathname, opts.locale, config);
     return nextRedirect(target, opts.type ? RedirectType[opts.type] : undefined);
   }
 
@@ -225,11 +223,8 @@ export function createNavigation<Locales extends readonly string[] = readonly st
     options?: RedirectOptions | 'push' | 'replace'
   ): never {
     const [href, opts] = redirectArgs(url, options);
-    const target = switchLocaleHref(
-      getPathname({ href, locale: redirectLocale(opts.locale), forcePrefix: opts.forcePrefix }),
-      opts.locale,
-      config
-    );
+    const pathname = getPathname({ href, locale: redirectLocale(opts.locale), forcePrefix: opts.forcePrefix });
+    const target = isExternalUrl(pathname) ? pathname : switchLocaleHref(pathname, opts.locale, config);
     return nextPermanentRedirect(target, opts.type ? RedirectType[opts.type] : undefined);
   }
 

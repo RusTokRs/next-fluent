@@ -400,17 +400,7 @@ export function switchLocaleHref(
   // an absolute URL — and for a protocol-relative one, which stays external by
   // design and is returned as it is.
   const safeTarget = isExternalUrl(target) ? target : normalizeLeadingSlashes(target);
-  const cookieOptions = config as LocalizedLinkConfig & {
-    localeDetection?: boolean;
-    localeCookie?: boolean | Record<string, unknown>;
-  };
-  // A temporary prefix only persists a switch when middleware will write the
-  // locale cookie. With detection disabled, the default cookie is off unless
-  // the caller explicitly opts into localeCookie.
-  const canPersistLocale =
-    cookieOptions.localeCookie !== false &&
-    (cookieOptions.localeDetection !== false || cookieOptions.localeCookie !== undefined);
-  if (!explicitLocale || safeTarget.startsWith('#') || !canPersistLocale) return safeTarget;
+  if (!explicitLocale || safeTarget.startsWith('#')) return safeTarget;
   const locale = matchSupportedLocale(explicitLocale, locales);
   if (!locale) return safeTarget;
   const absolute = isExternalUrl(target);

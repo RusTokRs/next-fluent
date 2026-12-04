@@ -186,16 +186,6 @@ test('explicit-locale redirects use a switch signal for default locales and neve
     assert.match(regionalSwitch?.digest ?? '', /\/ru\/about/);
   }
 
-  const noCookie = createNavigation({
-    locales: ['en', 'ru'],
-    defaultLocale: 'en',
-    localePrefix: 'as-needed',
-    localeDetection: false,
-  });
-  const noCookieSwitch = capture(() => noCookie.redirect('/about', { locale: 'en' }));
-  assert.equal(noCookieSwitch?.message, 'NEXT_REDIRECT');
-  assert.match(noCookieSwitch?.digest ?? '', /\/about/);
-  assert.doesNotMatch(noCookieSwitch?.digest ?? '', /\/en\/about/);
 });
 
 test('createNavigation returns expected navigation instance and throws on invalid config', () => {
