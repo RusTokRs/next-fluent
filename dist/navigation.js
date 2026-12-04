@@ -20,6 +20,10 @@ import { LocalizedLink, useLocale } from "./client.js";
 import { domainLocalePrefix, findLocaleDomain } from "./domain-routing.js";
 import { requestLocale } from "./request-store.js";
 import { formatUrlObject, resolveLocalizedPathname as resolveLocalizedPathname2, assertSafeHref, isExternalUrl as isExternalUrl2 } from "./nav-url.js";
+function canPersistLocaleSwitch(config) {
+  const cookieOptions = config;
+  return cookieOptions.localeCookie !== false && (cookieOptions.localeDetection !== false || cookieOptions.localeCookie !== void 0);
+}
 function createNavigation(input) {
   const config = snapshotRoutingConfig(input);
   validateI18nConfig({
@@ -120,13 +124,13 @@ function createNavigation(input) {
   function redirect(url, options) {
     const [href, opts] = redirectArgs(url, options);
     const pathname = getPathname({ href, locale: redirectLocale(opts.locale), forcePrefix: opts.forcePrefix });
-    const target = isExternalUrl(pathname) ? pathname : switchLocaleHref(pathname, opts.locale, config);
+    const target = isExternalUrl(pathname) && !canPersistLocaleSwitch(config) ? pathname : switchLocaleHref(pathname, opts.locale, config);
     return nextRedirect(target, opts.type ? RedirectType[opts.type] : void 0);
   }
   function permanentRedirect(url, options) {
     const [href, opts] = redirectArgs(url, options);
     const pathname = getPathname({ href, locale: redirectLocale(opts.locale), forcePrefix: opts.forcePrefix });
-    const target = isExternalUrl(pathname) ? pathname : switchLocaleHref(pathname, opts.locale, config);
+    const target = isExternalUrl(pathname) && !canPersistLocaleSwitch(config) ? pathname : switchLocaleHref(pathname, opts.locale, config);
     return nextPermanentRedirect(target, opts.type ? RedirectType[opts.type] : void 0);
   }
   return {
