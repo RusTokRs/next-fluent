@@ -212,7 +212,7 @@ test('domain routing redirects a locale prefix to the domain that serves it', as
     origin: 'https://internal.test',
     host: 'en.example.test',
   }));
-  assert.equal(response.headers.get('location'), 'https://ru.example.test/russian/docs');
+  assert.equal(response.headers.get('location'), 'https://ru.example.test/ru/docs');
 
   const perDomainPrefix = createI18nMiddleware({
     ...BASE,
