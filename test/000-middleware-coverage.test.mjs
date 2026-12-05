@@ -188,6 +188,13 @@ test('forwarded hosts are trusted only through the configured domain or a loopba
   }));
   assert.equal(forwarded.status, 200);
 
+  const unlistedForwarded = await domains(makeRequest('/docs', {
+    origin: 'https://backend.internal',
+    host: 'backend.internal',
+    headers: { 'x-forwarded-host': 'unlisted.example.test' },
+  }));
+  assert.equal(unlistedForwarded.headers.get('location'), 'https://backend.internal/en/docs');
+
   const spoofed = await domains(makeRequest('/ru/docs', {
     origin: 'https://evil.test',
     host: 'evil.test',
@@ -242,6 +249,15 @@ test('domain routing redirects a locale prefix to the domain that serves it', as
     host: 'en.example.test',
   }));
   assert.equal(response.headers.get('location'), 'https://ru.example.test/ru/docs');
+
+  const sameDomainDefaultPath = await middleware(makeRequest('/docs', {
+    origin: 'https://internal.test',
+    host: 'en.example.test',
+  }));
+  assert.equal(
+    sameDomainDefaultPath.headers.get('location'),
+    'https://en.example.test/en/docs'
+  );
 
   const perDomainPrefix = createI18nMiddleware({
     ...BASE,
