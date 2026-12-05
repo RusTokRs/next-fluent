@@ -269,6 +269,44 @@ test('domain routing redirects a locale prefix to the domain that serves it', as
     discoveredForeignPrefix.headers.get('location'),
     'https://ru.example.test/russian/docs'
   );
+
+  const domainDerivedTrust = createI18nMiddleware({
+    ...BASE,
+    domains: [{
+      domain: 'public.example.test',
+      defaultLocale: 'en',
+      locales: ['en', 'ru'],
+    }],
+  });
+  const forwardedDomain = await domainDerivedTrust(makeRequest('/ru/docs', {
+    origin: 'https://backend.internal',
+    host: 'backend.internal',
+    headers: { 'x-forwarded-host': 'public.example.test' },
+  }));
+  assert.equal(forwardedDomain.status, 200);
+
+  const asNeededDefaultDomain = createI18nMiddleware({
+    ...BASE,
+    domains: [
+      {
+        domain: 'en.example.test',
+        defaultLocale: 'en',
+        locales: ['en'],
+        localePrefix: 'never',
+      },
+      {
+        domain: 'ru.example.test',
+        defaultLocale: 'ru',
+        locales: ['ru'],
+        localePrefix: 'as-needed',
+      },
+    ],
+  });
+  const defaultLocaleRedirect = await asNeededDefaultDomain(makeRequest('/ru/docs', {
+    origin: 'https://internal.test',
+    host: 'en.example.test',
+  }));
+  assert.equal(defaultLocaleRedirect.headers.get('location'), 'https://ru.example.test/docs');
 });
 
 test('all locale-prefix strategies preserve their redirect and rewrite contracts', async () => {
