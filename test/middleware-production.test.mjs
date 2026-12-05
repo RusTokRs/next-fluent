@@ -93,12 +93,14 @@ test('explicit trustedHosts override domain-derived hosts and cookie security is
 });
 
 test('localeDetection false does not create a default cookie even in production', async () => {
-  const middleware = createI18nMiddleware({
-    ...base,
-    trustedHosts: ['example.com'],
-    localeDetection: false,
+  await withProductionEnv(async () => {
+    const middleware = createI18nMiddleware({
+      ...base,
+      trustedHosts: ['example.com'],
+      localeDetection: false,
+    });
+    const response = await middleware(makeRequest('/ru/docs', { host: 'example.com' }));
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('set-cookie'), null);
   });
-  const response = await middleware(makeRequest('/ru/docs', { host: 'example.com' }));
-  assert.equal(response.status, 200);
-  assert.equal(response.headers.get('set-cookie'), null);
 });
