@@ -12,6 +12,8 @@ test('coverage runner parses and keeps middleware under the same independent cov
   const source = readFileSync(script, 'utf8');
   assert.ok(source.includes('--test-coverage-exclude=dist/middleware.js'));
   assert.ok(source.includes('--test-coverage-include=dist/middleware.js'));
+  assert.ok(source.includes('NODE_V8_COVERAGE: middlewareCoverageDirectory'));
+  assert.ok(source.includes('Uncovered middleware branches:'));
   assert.ok(source.includes('--test-coverage-lines=${FLOORS.lines}'));
   assert.ok(source.includes('--test-coverage-branches=${FLOORS.branches}'));
   assert.ok(source.includes('--test-coverage-functions=${FLOORS.functions}'));

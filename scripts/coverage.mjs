@@ -27,8 +27,39 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const FLOORS = { lines: 97, branches: 93, functions: 96.5 };
+
+function uncoveredBranchLocations(coverageDirectory, relativePath) {
+  const absolutePath = path.resolve(process.cwd(), relativePath);
+  const fileUrl = pathToFileURL(absolutePath).href;
+  const source = fs.readFileSync(absolutePath, 'utf8');
+  const locations = new Set();
+
+  for (const name of fs.readdirSync(coverageDirectory)) {
+    if (!name.endsWith('.json')) continue;
+    let coverage;
+    try {
+      coverage = JSON.parse(fs.readFileSync(path.join(coverageDirectory, name), 'utf8'));
+    } catch {
+      continue;
+    }
+    for (const file of coverage.result ?? []) {
+      if (file.url !== fileUrl) continue;
+      for (const fn of file.functions ?? []) {
+        if (!fn.isBlockCoverage) continue;
+        for (const range of fn.ranges ?? []) {
+          if (range.count !== 0) continue;
+          const line = source.slice(0, range.startOffset).split('\n').length;
+          locations.add(String(line) + ' (' + (fn.functionName || '<anonymous>') + ')');
+        }
+      }
+    }
+  }
+
+  return [...locations].sort((a, b) => Number.parseInt(a, 10) - Number.parseInt(b, 10));
+}
 
 // Run the middleware probe as a direct node:test entry point so its tests
 // and the middleware module share one V8 coverage session. The main suite keeps
@@ -40,6 +71,10 @@ const allTestFiles = fs.readdirSync(path.join(process.cwd(), 'test'), { withFile
 // Keep the full suite in the main worker so its non-middleware modules are
 // measured normally. The dedicated middleware probe owns the separate gate.
 const coverageTestFiles = allTestFiles;
+
+const middlewareCoverageDirectory = path.join(os.tmpdir(), 'next-fluent-middleware-v8-' + process.pid);
+fs.rmSync(middlewareCoverageDirectory, { recursive: true, force: true });
+fs.mkdirSync(middlewareCoverageDirectory, { recursive: true });
 
 const focusedMiddlewareRun = spawnSync(
   process.execPath,
@@ -55,7 +90,7 @@ const focusedMiddlewareRun = spawnSync(
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
     cwd: process.cwd(),
-    env: { ...process.env, NODE_ENV: 'development' },
+    env: { ...process.env, NODE_ENV: 'development', NODE_V8_COVERAGE: middlewareCoverageDirectory },
   }
 );
 const focusedMiddlewareReport = `${focusedMiddlewareRun.stdout ?? ''}\n${focusedMiddlewareRun.stderr ?? ''}`;
@@ -64,8 +99,15 @@ const focusedMiddlewareRow = focusedMiddlewareReport
   .find((line) => /middleware\.js\s+\|/.test(line));
 if (focusedMiddlewareRun.status !== 0) {
   console.error(focusedMiddlewareReport);
+  const uncovered = uncoveredBranchLocations(middlewareCoverageDirectory, 'dist/middleware.js');
+  if (uncovered.length > 0) {
+    console.error('[next-fluent] Uncovered middleware branches:');
+    console.error(uncovered.map((location) => '  - ' + location).join('\n'));
+  }
+  fs.rmSync(middlewareCoverageDirectory, { recursive: true, force: true });
   process.exit(focusedMiddlewareRun.status ?? 1);
 }
+fs.rmSync(middlewareCoverageDirectory, { recursive: true, force: true });
 console.log(
   `[next-fluent] Focused middleware coverage: ${focusedMiddlewareRow?.trim() ?? 'not reported'}.`
 );
