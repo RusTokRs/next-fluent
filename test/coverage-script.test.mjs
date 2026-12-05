@@ -15,4 +15,7 @@ test('coverage runner parses and keeps middleware under the same independent cov
   assert.ok(source.includes('--test-coverage-lines=${FLOORS.lines}'));
   assert.ok(source.includes('--test-coverage-branches=${FLOORS.branches}'));
   assert.ok(source.includes('--test-coverage-functions=${FLOORS.functions}'));
+  assert.ok(source.includes('const coverageTestFiles = allTestFiles;'));
+  assert.ok(source.includes('...middlewareImporterFiles'));
+  assert.ok(source.includes('middleware(?:\\\\.js)?'));
 });

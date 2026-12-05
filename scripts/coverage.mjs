@@ -39,11 +39,11 @@ const allTestFiles = fs.readdirSync(path.join(process.cwd(), 'test'), { withFile
   .map((entry) => path.join('test', entry.name));
 const middlewareImporterFiles = allTestFiles.filter((file) => {
   const source = fs.readFileSync(file, 'utf8');
-  return source.includes('createI18nMiddleware') ||
-    source.includes('dist/middleware.js') ||
-    source.includes('next-fluent/middleware');
+  return /(?:\\bfrom\\s*|\\bimport\\s*\\(\\s*)['"][^'"]*\\/(?:middleware(?:\\.js)?|next-fluent\\/middleware)['"]/.test(source);
 });
-const coverageTestFiles = allTestFiles.filter((file) => !middlewareImporterFiles.includes(file));
+// Keep all test files in the main worker: middleware is excluded from that
+// report, but those tests still exercise client, server, navigation and helpers.
+const coverageTestFiles = allTestFiles;
 
 const focusedMiddlewareRun = spawnSync(
   process.execPath,
@@ -54,11 +54,11 @@ const focusedMiddlewareRun = spawnSync(
     `--test-coverage-lines=${FLOORS.lines}`,
     `--test-coverage-branches=${FLOORS.branches}`,
     `--test-coverage-functions=${FLOORS.functions}`,
-    'test/000-middleware-coverage.test.mjs',
+    ...middlewareImporterFiles,
   ],
   {
     encoding: 'utf8',
-    maxBuffer: 32 * 1024 * 1024,
+    maxBuffer: 64 * 1024 * 1024,
     cwd: process.cwd(),
     env: { ...process.env, NODE_ENV: 'development' },
   }
