@@ -504,17 +504,17 @@ test('middleware covers cross-locale route mapping and per-domain prefix fallbac
         domain: 'ru.example.test',
         defaultLocale: 'ru',
         locales: ['ru'],
-        localePrefix: 'always',
+        localePrefix: { mode: 'always', prefixes: { ru: '/russian' } },
       },
     ],
   });
-  const discoveredForeignPrefix = await perDomainPrefix(makeRequest('/ru/docs', {
+  const discoveredForeignPrefix = await perDomainPrefix(makeRequest('/russian/docs', {
     origin: 'https://internal.test',
     host: 'en.example.test',
   }));
   assert.equal(
     discoveredForeignPrefix.headers.get('location'),
-    'https://ru.example.test/ru/docs'
+    'https://ru.example.test/russian/docs'
   );
 });
 
