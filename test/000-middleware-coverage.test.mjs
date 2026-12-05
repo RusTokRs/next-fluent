@@ -212,7 +212,7 @@ test('domain routing redirects a locale prefix to the domain that serves it', as
     origin: 'https://internal.test',
     host: 'en.example.test',
   }));
-  assert.equal(response.headers.get('location'), 'https://ru.example.test/ru/docs');
+  assert.equal(response.headers.get('location'), 'https://ru.example.test/russian/docs');
 
   const perDomainPrefix = createI18nMiddleware({
     ...BASE,
@@ -228,11 +228,11 @@ test('domain routing redirects a locale prefix to the domain that serves it', as
         domain: 'ru.example.test',
         defaultLocale: 'ru',
         locales: ['ru'],
-        localePrefix: 'always',
+        localePrefix: { mode: 'always', prefixes: { ru: '/russian' } },
       },
     ],
   });
-  const discoveredForeignPrefix = await perDomainPrefix(makeRequest('/ru/docs', {
+  const discoveredForeignPrefix = await perDomainPrefix(makeRequest('/russian/docs', {
     origin: 'https://internal.test',
     host: 'en.example.test',
   }));
@@ -318,6 +318,24 @@ test('localized slugs rewrite, infer locale and canonicalize in each prefix mode
   const localized = await always(makeRequest('/ru/o-nas'));
   assert.equal(
     localized.headers.get('x-middleware-rewrite'),
+    'https://example.test/ru/about'
+  );
+
+  const routerInternalTarget = await always(makeRequest('/en/about', {
+    headers: { 'sec-fetch-dest': 'empty' },
+  }));
+  assert.equal(routerInternalTarget.status, 200);
+  assert.equal(routerInternalTarget.headers.get('location'), null);
+
+  const unlocalizedFirstPass = await createI18nMiddleware(BASE)(
+    makeRequest('/ru/about-us')
+  );
+  const crossLocaleRewrite = await always(makeRequest('/ru/about-us', {
+    headers: Object.fromEntries(unlocalizedFirstPass.request.headers.entries()),
+  }));
+  assert.equal(crossLocaleRewrite.status, 200);
+  assert.equal(
+    crossLocaleRewrite.headers.get('x-middleware-rewrite'),
     'https://example.test/ru/about'
   );
 
