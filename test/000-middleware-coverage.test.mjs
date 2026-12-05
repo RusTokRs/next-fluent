@@ -484,3 +484,183 @@ test('middleware covers cross-locale route mapping and per-domain prefix fallbac
     'https://ru.example.test/ru/docs'
   );
 });
+
+
+test('production middleware requires trusted hosts and defaults locale cookies to Secure', async () => {
+  const previousEnv = process.env.NODE_ENV;
+  let production;
+  process.env.NODE_ENV = 'production';
+  try {
+    production = await import('../dist/middleware.js?coverage-production');
+  } finally {
+    if (previousEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousEnv;
+  }
+
+  assert.throws(
+    () => production.createI18nMiddleware(BASE),
+    /trustedHosts.*required in production/
+  );
+  assert.doesNotThrow(() => production.createI18nMiddleware({
+    ...BASE,
+    domains: [{ domain: 'example.test', defaultLocale: 'en', locales: ['en', 'ru'] }],
+  }));
+
+  const middleware = production.createI18nMiddleware({
+    ...BASE,
+    localeDetection: true,
+    trustedHosts: ['example.test'],
+  });
+  const response = await middleware(makeRequest('/ru/docs', {
+    origin: 'https://example.test',
+    headers: { 'sec-fetch-dest': 'document' },
+  }));
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('set-cookie') ?? '', /; Secure(?:;|$)/i);
+});
+
+test('development warning for an untrusted Host is emitted once per middleware module', async () => {
+  const previousEnv = process.env.NODE_ENV;
+  let development;
+  process.env.NODE_ENV = 'development';
+  try {
+    development = await import('../dist/middleware.js?coverage-development');
+  } finally {
+    if (previousEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousEnv;
+  }
+
+  const warnings = [];
+  const previousWarn = console.warn;
+  console.warn = (...args) => warnings.push(args.join(' '));
+  try {
+    const middleware = development.createI18nMiddleware({
+      ...BASE,
+      alternateLinks: true,
+    });
+    await middleware(makeRequest('/docs'));
+    await middleware(makeRequest('/en/docs'));
+  } finally {
+    console.warn = previousWarn;
+  }
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /trustedHosts is not configured/);
+});
+
+test('middleware accepts direct, forwarded, dotted and absent Host variants safely', async () => {
+  const middleware = createI18nMiddleware({
+    locales: ['en', 'ru'],
+    defaultLocale: 'en',
+    localePrefix: 'always',
+    localeDetection: false,
+    alternateLinks: false,
+    trustedHosts: ['backend.internal', 'public.example.test', 'localhost', '127.0.0.1'],
+    domains: [{
+      domain: 'public.example.test',
+      defaultLocale: 'en',
+      locales: ['en', 'ru'],
+    }],
+  });
+
+  const sameHost = await middleware(makeRequest('/en/docs', {
+    origin: 'https://backend.internal',
+    host: 'backend.internal',
+    headers: { 'x-forwarded-host': 'backend.internal' },
+  }));
+  assert.equal(sameHost.status, 200);
+
+  const trustedProxy = await middleware(makeRequest('/en/docs', {
+    origin: 'https://backend.internal',
+    host: 'backend.internal',
+    headers: { 'x-forwarded-host': 'public.example.test' },
+  }));
+  assert.equal(trustedProxy.status, 200);
+
+  const dotted = await middleware(makeRequest('/en/docs', {
+    origin: 'https://backend.internal',
+    host: 'public.example.test.',
+  }));
+  assert.equal(dotted.status, 200);
+
+  const absentHost = await middleware(makeRequest('/en/docs', {
+    origin: 'https://backend.internal',
+    host: null,
+    headers: { 'x-forwarded-host': 'public.example.test' },
+  }));
+  assert.equal(absentHost.status, 200);
+});
+
+test('slug inference respects cookie precedence, default slugs and ambiguous ownership', async () => {
+  const middleware = createI18nMiddleware({
+    locales: ['en', 'ru'],
+    defaultLocale: 'en',
+    localePrefix: 'as-needed',
+    localeDetection: true,
+    alternateLinks: false,
+    pathnames: {
+      '/about': { en: '/about-us', ru: '/o-nas' },
+      '/shared': { en: '/shared', ru: '/shared' },
+    },
+  });
+
+  const uniqueSlug = await middleware(makeRequest('/o-nas', {
+    headers: { 'accept-language': 'en' },
+  }));
+  assert.equal(uniqueSlug.headers.get('location'), 'https://example.test/ru/o-nas');
+
+  const defaultSlugDoesNotOverrideLanguage = await middleware(makeRequest('/about-us', {
+    headers: { 'accept-language': 'ru' },
+  }));
+  assert.equal(defaultSlugDoesNotOverrideLanguage.headers.get('location'), 'https://example.test/ru/o-nas');
+
+  const ambiguousSlugUsesLanguage = await middleware(makeRequest('/shared', {
+    headers: { 'accept-language': 'ru' },
+  }));
+  assert.equal(ambiguousSlugUsesLanguage.headers.get('location'), 'https://example.test/ru/shared');
+
+  const cookieWins = await middleware(makeRequest('/o-nas', {
+    cookies: { NEXT_LOCALE: 'en' },
+    headers: { 'accept-language': 'ru' },
+  }));
+  assert.equal(cookieWins.headers.get('location'), 'https://example.test/about-us');
+});
+
+test('middleware rewrites default-locale slugs in never mode and omits ambiguous alternates', async () => {
+  const pathnames = {
+    '/about': { en: '/about-us', ru: '/o-nas' },
+  };
+  const never = createI18nMiddleware({
+    ...BASE,
+    localePrefix: 'never',
+    pathnames,
+  });
+  const localized = await never(makeRequest('/about-us'));
+  assert.equal(localized.headers.get('x-middleware-rewrite'), 'https://example.test/en/about');
+
+  const ambiguous = createI18nMiddleware({
+    ...BASE,
+    localePrefix: 'never',
+    alternateLinks: true,
+  });
+  const response = await ambiguous(makeRequest('/docs'));
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('link'), null);
+});
+
+test('foreign locale prefixes without a configured target domain do not invent a destination', async () => {
+  const middleware = createI18nMiddleware({
+    locales: ['en', 'ru'],
+    defaultLocale: 'en',
+    localePrefix: 'always',
+    localeDetection: false,
+    alternateLinks: false,
+    trustedHosts: ['en.example.test'],
+    domains: [{ domain: 'en.example.test', defaultLocale: 'en', locales: ['en'] }],
+  });
+  const response = await middleware(makeRequest('/ru/docs', {
+    origin: 'https://en.example.test',
+    host: 'en.example.test',
+  }));
+  assert.equal(response.status, 307);
+  assert.equal(response.headers.get('location'), 'https://en.example.test/en/ru/docs');
+});

@@ -37,12 +37,8 @@ const FLOORS = { lines: 97, branches: 93, functions: 96.5 };
 const allTestFiles = fs.readdirSync(path.join(process.cwd(), 'test'), { withFileTypes: true })
   .filter((entry) => entry.isFile() && entry.name.endsWith('.test.mjs'))
   .map((entry) => path.join('test', entry.name));
-const middlewareImporterFiles = allTestFiles.filter((file) => {
-  const source = fs.readFileSync(file, 'utf8');
-  return /(?:\bfrom\s*|\bimport\s*\(\s*)['"][^'"]*\/middleware(?:\.js)?['"]/.test(source);
-});
-// Keep all test files in the main worker: middleware is excluded from that
-// report, but those tests still exercise client, server, navigation and helpers.
+// Keep the full suite in the main worker so its non-middleware modules are
+// measured normally. The dedicated middleware probe owns the separate gate.
 const coverageTestFiles = allTestFiles;
 
 const focusedMiddlewareRun = spawnSync(
@@ -54,7 +50,7 @@ const focusedMiddlewareRun = spawnSync(
     `--test-coverage-lines=${FLOORS.lines}`,
     `--test-coverage-branches=${FLOORS.branches}`,
     `--test-coverage-functions=${FLOORS.functions}`,
-    ...middlewareImporterFiles,
+    'test/000-middleware-coverage.test.mjs',
   ],
   {
     encoding: 'utf8',
