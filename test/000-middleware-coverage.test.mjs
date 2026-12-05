@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
-import { createI18nMiddleware } from '../dist/middleware.js';
+import { createI18nMiddleware, normalizeHostForMatching } from '../dist/middleware.js';
 
 const BASE = {
   locales: ['en', 'ru'],
@@ -75,6 +75,18 @@ test('middleware validates cookie options and preserves explicit cookie settings
   assert.throws(
     () => createI18nMiddleware({ ...BASE, localeCookie: new Date() }),
     /plain cookie-options object/
+  );
+  assert.throws(
+    () => createI18nMiddleware({ ...BASE, localeCookie: null }),
+    /plain cookie-options object/
+  );
+  assert.throws(
+    () => createI18nMiddleware({ ...BASE, localeCookie: 1 }),
+    /plain cookie-options object/
+  );
+  assert.throws(
+    () => createI18nMiddleware({ ...BASE, localeCookie: { name: 1 } }),
+    /valid HTTP cookie name/
   );
   assert.throws(
     () => createI18nMiddleware({ ...BASE, localeCookie: { name: 'bad name' } }),
@@ -556,6 +568,21 @@ test('production middleware requires trusted hosts and defaults locale cookies t
   }
 });
 test('middleware accepts direct, forwarded, dotted and absent Host variants safely', async () => {
+  assert.equal(normalizeHostForMatching('example.test.'), 'example.test');
+  assert.equal(normalizeHostForMatching('malformed:authority:tail'), 'malformed:authority:tail');
+
+  const malformed = await createI18nMiddleware(BASE)(makeRequest('/en/docs', {
+    origin: 'https://internal.test',
+    host: 'not a valid host',
+  }));
+  assert.equal(malformed.status, 200);
+
+  const nonCanonicalPort = await createI18nMiddleware(BASE)(makeRequest('/en/docs', {
+    origin: 'https://internal.test',
+    host: 'internal.test:0443',
+  }));
+  assert.equal(nonCanonicalPort.status, 200);
+
   const middleware = createI18nMiddleware({
     locales: ['en', 'ru'],
     defaultLocale: 'en',
@@ -596,6 +623,40 @@ test('middleware accepts direct, forwarded, dotted and absent Host variants safe
     headers: { 'x-forwarded-host': 'public.example.test' },
   }));
   assert.equal(absentHost.status, 200);
+});
+
+test('cookie detection honors custom-name fallback, explicit opt-in and existing choices', async () => {
+  const explicitUrlCookie = createI18nMiddleware({
+    ...BASE,
+    localeCookie: true,
+  });
+  const explicitResponse = await explicitUrlCookie(makeRequest('/ru/docs'));
+  assert.match(explicitResponse.headers.get('set-cookie') ?? '', /NEXT_LOCALE=ru/);
+
+  const detected = createI18nMiddleware({
+    ...BASE,
+    localePrefix: 'as-needed',
+    localeDetection: true,
+    cookieName: 'LANG',
+    localeCookie: true,
+  });
+  const fallbackCookie = await detected(makeRequest('/docs', {
+    cookies: { NEXT_LOCALE: 'ru' },
+    headers: { 'accept-language': 'en' },
+  }));
+  assert.equal(fallbackCookie.headers.get('location'), 'https://example.test/ru/docs');
+  assert.match(fallbackCookie.headers.get('set-cookie') ?? '', /LANG=ru/);
+
+  const existingChoice = await detected(makeRequest('/ru/docs', {
+    cookies: { LANG: 'ru' },
+    headers: { 'accept-language': 'en' },
+  }));
+  assert.equal(existingChoice.headers.get('set-cookie'), null);
+
+  const headerChoice = await detected(makeRequest('/ru/docs', {
+    headers: { 'accept-language': 'ru' },
+  }));
+  assert.equal(headerChoice.headers.get('set-cookie'), null);
 });
 
 test('slug inference respects cookie precedence, default slugs and ambiguous ownership', async () => {
