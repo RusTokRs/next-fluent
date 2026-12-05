@@ -44,6 +44,28 @@ function makeRequest(pathname, options = {}) {
   };
 }
 
+test('development warning for an untrusted Host is emitted once per middleware instance', async () => {
+  const previousEnv = process.env.NODE_ENV;
+  const warnings = [];
+  const previousWarn = console.warn;
+  process.env.NODE_ENV = 'development';
+  console.warn = (...args) => warnings.push(args.join(' '));
+  try {
+    const middleware = createI18nMiddleware({
+      ...BASE,
+      alternateLinks: true,
+    });
+    await middleware(makeRequest('/docs'));
+    await middleware(makeRequest('/en/docs'));
+  } finally {
+    console.warn = previousWarn;
+    if (previousEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousEnv;
+  }
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /trustedHosts is not configured/);
+});
+
 test('middleware validates cookie options and preserves explicit cookie settings', async () => {
   assert.throws(
     () => createI18nMiddleware({ ...BASE, localeCookie: [] }),
@@ -481,65 +503,33 @@ test('middleware covers cross-locale route mapping and per-domain prefix fallbac
 
 test('production middleware requires trusted hosts and defaults locale cookies to Secure', async () => {
   const previousEnv = process.env.NODE_ENV;
-  let production;
   process.env.NODE_ENV = 'production';
   try {
-    production = await import('../dist/middleware.js?coverage-production');
-  } finally {
-    if (previousEnv === undefined) delete process.env.NODE_ENV;
-    else process.env.NODE_ENV = previousEnv;
-  }
-
-  assert.throws(
-    () => production.createI18nMiddleware(BASE),
-    /trustedHosts.*required in production/
-  );
-  assert.doesNotThrow(() => production.createI18nMiddleware({
-    ...BASE,
-    domains: [{ domain: 'example.test', defaultLocale: 'en', locales: ['en', 'ru'] }],
-  }));
-
-  const middleware = production.createI18nMiddleware({
-    ...BASE,
-    localeDetection: true,
-    trustedHosts: ['example.test'],
-  });
-  const response = await middleware(makeRequest('/ru/docs', {
-    origin: 'https://example.test',
-    headers: { 'sec-fetch-dest': 'document' },
-  }));
-  assert.equal(response.status, 200);
-  assert.match(response.headers.get('set-cookie') ?? '', /; Secure(?:;|$)/i);
-});
-
-test('development warning for an untrusted Host is emitted once per middleware module', async () => {
-  const previousEnv = process.env.NODE_ENV;
-  let development;
-  process.env.NODE_ENV = 'development';
-  try {
-    development = await import('../dist/middleware.js?coverage-development');
-  } finally {
-    if (previousEnv === undefined) delete process.env.NODE_ENV;
-    else process.env.NODE_ENV = previousEnv;
-  }
-
-  const warnings = [];
-  const previousWarn = console.warn;
-  console.warn = (...args) => warnings.push(args.join(' '));
-  try {
-    const middleware = development.createI18nMiddleware({
+    assert.throws(
+      () => createI18nMiddleware(BASE),
+      /trustedHosts.*required in production/
+    );
+    assert.doesNotThrow(() => createI18nMiddleware({
       ...BASE,
-      alternateLinks: true,
-    });
-    await middleware(makeRequest('/docs'));
-    await middleware(makeRequest('/en/docs'));
-  } finally {
-    console.warn = previousWarn;
-  }
-  assert.equal(warnings.length, 1);
-  assert.match(warnings[0], /trustedHosts is not configured/);
-});
+      domains: [{ domain: 'example.test', defaultLocale: 'en', locales: ['en', 'ru'] }],
+    }));
 
+    const middleware = createI18nMiddleware({
+      ...BASE,
+      localeDetection: true,
+      trustedHosts: ['example.test'],
+    });
+    const response = await middleware(makeRequest('/ru/docs', {
+      origin: 'https://example.test',
+      headers: { 'sec-fetch-dest': 'document' },
+    }));
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('set-cookie') ?? '', /; Secure(?:;|$)/i);
+  } finally {
+    if (previousEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousEnv;
+  }
+});
 test('middleware accepts direct, forwarded, dotted and absent Host variants safely', async () => {
   const middleware = createI18nMiddleware({
     locales: ['en', 'ru'],

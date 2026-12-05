@@ -51,10 +51,13 @@ const REWRITE_SIGNAL_TOKEN =
  * platforms (and in the edge smoke test) where `process` does not exist, so it
  * must never be dereferenced unguarded.
  */
-const isProduction =
-  typeof process !== 'undefined' && process.env?.NODE_ENV === 'production';
-const isDevelopment =
-  typeof process !== 'undefined' && process.env?.NODE_ENV === 'development';
+function isProductionEnvironment(): boolean {
+  return typeof process !== 'undefined' && process.env?.NODE_ENV === 'production';
+}
+
+function isDevelopmentEnvironment(): boolean {
+  return typeof process !== 'undefined' && process.env?.NODE_ENV === 'development';
+}
 
 let warnedAboutTrustedHosts = false;
 
@@ -64,7 +67,7 @@ let warnedAboutTrustedHosts = false;
  * alternates of the `Link` header then take their origin from the request's own
  * `Host` header, which a proxy or a crafted request controls.
  */
-function warnMissingTrustedHosts(): void {
+function warnMissingTrustedHosts(isDevelopment: boolean): void {
   if (!isDevelopment || warnedAboutTrustedHosts) return;
   warnedAboutTrustedHosts = true;
   console.warn(
@@ -137,7 +140,8 @@ function validateLocaleCookieConfig(
 
 function resolveCookieConfig(
   localeCookie: boolean | LocaleCookieConfig | undefined,
-  cookieName: string
+  cookieName: string,
+  isProduction: boolean
 ): ResolvedCookieConfig | null {
   if (localeCookie === false) return null;
   const custom = typeof localeCookie === 'object' && localeCookie !== null ? localeCookie : {};
@@ -161,6 +165,8 @@ function resolveCookieConfig(
 
 export function createI18nMiddleware(input: I18nMiddlewareOptions) {
   const options = snapshotRoutingConfig(input);
+  const isProduction = isProductionEnvironment();
+  const isDevelopment = isDevelopmentEnvironment();
   validateI18nConfig(options);
   validateLocaleCookieConfig(options.localeCookie);
   validatePathnames(options.locales, options.pathnames);
@@ -205,7 +211,8 @@ export function createI18nMiddleware(input: I18nMiddlewareOptions) {
    */
   const cookieConfig = resolveCookieConfig(
     !localeDetection && options.localeCookie === undefined ? false : options.localeCookie,
-    cookieName
+    cookieName,
+    isProduction
   );
   const globalPrefixConfig = normalizeLocalePrefix(allLocales, options.localePrefix);
   const internalPrefixConfig = normalizeLocalePrefix(allLocales);
@@ -453,7 +460,7 @@ export function createI18nMiddleware(input: I18nMiddlewareOptions) {
       if (response.headers?.set) {
         response.headers.set(headerName, effectiveLocale);
         if (alternateLinks) {
-          if (!trustedHostPatterns) warnMissingTrustedHosts();
+          if (!trustedHostPatterns) warnMissingTrustedHosts(isDevelopment);
           const header = buildAlternateLinksHeader({
             locales: allLocales,
             defaultLocale: configuredDefaultLocale,
@@ -494,7 +501,7 @@ export function createI18nMiddleware(input: I18nMiddlewareOptions) {
       // requires it to be absolute. Cross-domain targets are built exclusively
       // from the trusted `domains` config; same-host targets derive from the
       // request origin. Host-header injection is mitigated by `trustedHosts`.
-      if (!trustedHostPatterns) warnMissingTrustedHosts();
+      if (!trustedHostPatterns) warnMissingTrustedHosts(isDevelopment);
       const response = NextResponse.redirect(targetUrl);
       if (response.headers?.set) {
         response.headers.set(headerName, targetLocale);
