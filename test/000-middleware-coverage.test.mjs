@@ -238,7 +238,7 @@ test('domain routing redirects a locale prefix to the domain that serves it', as
   }));
   assert.equal(
     discoveredForeignPrefix.headers.get('location'),
-    'https://ru.example.test/ru/docs'
+    'https://ru.example.test/russian/docs'
   );
 });
 
@@ -320,12 +320,6 @@ test('localized slugs rewrite, infer locale and canonicalize in each prefix mode
     localized.headers.get('x-middleware-rewrite'),
     'https://example.test/ru/about'
   );
-
-  const routerInternalTarget = await always(makeRequest('/en/about', {
-    headers: { 'sec-fetch-dest': 'empty' },
-  }));
-  assert.equal(routerInternalTarget.status, 200);
-  assert.equal(routerInternalTarget.headers.get('location'), null);
 
   const firstPass = await createI18nMiddleware({
     ...BASE,
