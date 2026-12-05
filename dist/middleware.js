@@ -26,10 +26,14 @@ import { domainLocalePrefix, findLocaleDomain, replaceUrlHost } from "./domain-r
 const REWRITE_SIGNAL_HEADER = "x-next-fluent-rewrite";
 const REWRITE_TOKEN_HEADER = "x-next-fluent-rewrite-token";
 const REWRITE_SIGNAL_TOKEN = typeof globalThis.crypto?.randomUUID === "function" ? globalThis.crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-const isProduction = typeof process !== "undefined" && process.env?.NODE_ENV === "production";
-const isDevelopment = typeof process !== "undefined" && process.env?.NODE_ENV === "development";
+function isProductionEnvironment() {
+  return typeof process !== "undefined" && process.env?.NODE_ENV === "production";
+}
+function isDevelopmentEnvironment() {
+  return typeof process !== "undefined" && process.env?.NODE_ENV === "development";
+}
 let warnedAboutTrustedHosts = false;
-function warnMissingTrustedHosts() {
+function warnMissingTrustedHosts(isDevelopment) {
   if (!isDevelopment || warnedAboutTrustedHosts) return;
   warnedAboutTrustedHosts = true;
   console.warn(
@@ -60,7 +64,7 @@ function validateLocaleCookieConfig(localeCookie) {
     }
   }
 }
-function resolveCookieConfig(localeCookie, cookieName) {
+function resolveCookieConfig(localeCookie, cookieName, isProduction) {
   if (localeCookie === false) return null;
   const custom = typeof localeCookie === "object" && localeCookie !== null ? localeCookie : {};
   const name = Object.hasOwn(custom, "name") ? custom.name : void 0;
@@ -82,6 +86,8 @@ function resolveCookieConfig(localeCookie, cookieName) {
 }
 function createI18nMiddleware(input) {
   const options = snapshotRoutingConfig(input);
+  const isProduction = isProductionEnvironment();
+  const isDevelopment = isDevelopmentEnvironment();
   validateI18nConfig(options);
   validateLocaleCookieConfig(options.localeCookie);
   validatePathnames(options.locales, options.pathnames);
@@ -109,7 +115,8 @@ function createI18nMiddleware(input) {
   }
   const cookieConfig = resolveCookieConfig(
     !localeDetection && options.localeCookie === void 0 ? false : options.localeCookie,
-    cookieName
+    cookieName,
+    isProduction
   );
   const globalPrefixConfig = normalizeLocalePrefix(allLocales, options.localePrefix);
   const internalPrefixConfig = normalizeLocalePrefix(allLocales);
@@ -245,7 +252,7 @@ function createI18nMiddleware(input) {
       if (response.headers?.set) {
         response.headers.set(headerName, effectiveLocale);
         if (alternateLinks) {
-          if (!trustedHostPatterns) warnMissingTrustedHosts();
+          if (!trustedHostPatterns) warnMissingTrustedHosts(isDevelopment);
           const header = buildAlternateLinksHeader({
             locales: allLocales,
             defaultLocale: configuredDefaultLocale,
@@ -272,7 +279,7 @@ function createI18nMiddleware(input) {
       return response;
     };
     const createRedirect = (targetUrl, targetLocale) => {
-      if (!trustedHostPatterns) warnMissingTrustedHosts();
+      if (!trustedHostPatterns) warnMissingTrustedHosts(isDevelopment);
       const response = NextResponse.redirect(targetUrl);
       if (response.headers?.set) {
         response.headers.set(headerName, targetLocale);

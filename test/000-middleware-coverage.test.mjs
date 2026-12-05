@@ -44,7 +44,7 @@ function makeRequest(pathname, options = {}) {
   };
 }
 
-test('development warning for an untrusted Host is emitted once per middleware instance', async () => {
+test('development warning for an untrusted Host is emitted once per module', async () => {
   const previousEnv = process.env.NODE_ENV;
   const warnings = [];
   const previousWarn = console.warn;
