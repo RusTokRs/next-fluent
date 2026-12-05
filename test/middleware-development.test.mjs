@@ -1,13 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-// Middleware captures NODE_ENV at module evaluation. This test file runs in
-// its own test worker, so load the ordinary module URL under development mode.
-const previousNodeEnv = process.env.NODE_ENV;
-process.env.NODE_ENV = 'development';
-const { createI18nMiddleware } = await import('../dist/middleware.js');
-if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
-else process.env.NODE_ENV = previousNodeEnv;
+import { createI18nMiddleware } from '../dist/middleware.js';
 
 function mockRequest(pathname) {
   const url = new URL(pathname, 'http://localhost:3000');
@@ -26,6 +20,8 @@ function mockRequest(pathname) {
 test('development warning is emitted once across success and redirect responses', async () => {
   const warnings = [];
   const originalWarn = console.warn;
+  const previousNodeEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'development';
   console.warn = (...args) => warnings.push(args.join(' '));
   try {
     const middleware = createI18nMiddleware({
@@ -43,5 +39,7 @@ test('development warning is emitted once across success and redirect responses'
     assert.match(warnings[0], /trustedHosts is not configured/);
   } finally {
     console.warn = originalWarn;
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousNodeEnv;
   }
 });
