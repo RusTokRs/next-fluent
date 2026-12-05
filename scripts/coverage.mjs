@@ -30,9 +30,9 @@ import path from 'node:path';
 
 const FLOORS = { lines: 97, branches: 93, functions: 96.5 };
 
-// Node's test runner does not merge coverage from test modules dynamically
-// imported by a synthetic suite. Keep the middleware probe in its own worker
-// and exclude that module from the main report; both gates use the same floors.
+// Run the middleware probe as a direct node:test entry point so its tests
+// and the middleware module share one V8 coverage session. The main suite keeps
+// middleware excluded because it is independently gated here.
 // The complete CI test step still executes every middleware test file.
 const allTestFiles = fs.readdirSync(path.join(process.cwd(), 'test'), { withFileTypes: true })
   .filter((entry) => entry.isFile() && entry.name.endsWith('.test.mjs'))
@@ -44,8 +44,6 @@ const coverageTestFiles = allTestFiles;
 const focusedMiddlewareRun = spawnSync(
   process.execPath,
   [
-    '--test',
-    '--experimental-test-isolation=none',
     '--experimental-test-coverage',
     '--test-coverage-include=dist/middleware.js',
     `--test-coverage-lines=${FLOORS.lines}`,
