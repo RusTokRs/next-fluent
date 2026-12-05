@@ -327,16 +327,28 @@ test('localized slugs rewrite, infer locale and canonicalize in each prefix mode
   assert.equal(routerInternalTarget.status, 200);
   assert.equal(routerInternalTarget.headers.get('location'), null);
 
-  const unlocalizedFirstPass = await createI18nMiddleware(BASE)(
-    makeRequest('/ru/about-us')
+  const firstPass = await createI18nMiddleware({
+    ...BASE,
+    pathnames,
+  })(makeRequest('/ru/o-nas'));
+  assert.equal(
+    firstPass.headers.get('x-middleware-rewrite'),
+    'https://example.test/ru/about'
   );
-  const crossLocaleRewrite = await always(makeRequest('/ru/about-us', {
-    headers: Object.fromEntries(unlocalizedFirstPass.request.headers.entries()),
+
+  const otherLocalePathnames = {
+    '/other': { en: '/about', ru: '/other-ru' },
+  };
+  const crossLocaleRewrite = await createI18nMiddleware({
+    ...BASE,
+    pathnames: otherLocalePathnames,
+  })(makeRequest('/ru/about', {
+    headers: Object.fromEntries(firstPass.request.headers.entries()),
   }));
   assert.equal(crossLocaleRewrite.status, 200);
   assert.equal(
     crossLocaleRewrite.headers.get('x-middleware-rewrite'),
-    'https://example.test/ru/about'
+    'https://example.test/ru/other'
   );
 
   const routerInternal = await always(makeRequest('/en/about', {
