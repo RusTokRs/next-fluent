@@ -45,6 +45,7 @@ const focusedMiddlewareRun = spawnSync(
   process.execPath,
   [
     '--test',
+    '--experimental-test-isolation=none',
     '--experimental-test-coverage',
     '--test-coverage-include=dist/middleware.js',
     `--test-coverage-lines=${FLOORS.lines}`,
