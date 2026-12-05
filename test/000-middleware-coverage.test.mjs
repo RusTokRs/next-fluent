@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
 import { createI18nMiddleware } from '../dist/middleware.js';
 
 const BASE = {
@@ -670,4 +671,23 @@ test('foreign locale prefixes without a configured target domain do not invent a
   }));
   assert.equal(response.status, 307);
   assert.equal(response.headers.get('location'), 'https://en.example.test/en/ru/docs');
+});
+
+
+test('middleware falls back to next/server when the .js specifier cannot resolve', async () => {
+  const hooks = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (specifier === 'next/server.js') {
+        throw new Error('simulated missing next/server.js export');
+      }
+      return nextResolve(specifier, context);
+    },
+  });
+  try {
+    const middleware = createI18nMiddleware(BASE);
+    const response = await middleware(makeRequest('/en/docs'));
+    assert.equal(response.status, 200);
+  } finally {
+    hooks.deregister();
+  }
 });
