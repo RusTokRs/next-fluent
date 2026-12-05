@@ -1,13 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-
-// Load the middleware before the rest of the suite so this worker records the
-// full request pipeline, not only the small subset exercised by early imports.
-const previousNodeEnv = process.env.NODE_ENV;
-process.env.NODE_ENV = 'development';
-const { createI18nMiddleware } = await import('../dist/middleware.js');
-if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
-else process.env.NODE_ENV = previousNodeEnv;
+import { createI18nMiddleware } from '../dist/middleware.js';
 
 const BASE = {
   locales: ['en', 'ru'],
