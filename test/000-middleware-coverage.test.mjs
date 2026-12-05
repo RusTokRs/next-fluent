@@ -44,6 +44,23 @@ function makeRequest(pathname, options = {}) {
   };
 }
 
+test('middleware environment detection is safe without a process global', () => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'process');
+  assert.ok(descriptor?.configurable);
+  let middleware;
+  try {
+    Object.defineProperty(globalThis, 'process', {
+      configurable: true,
+      writable: true,
+      value: undefined,
+    });
+    middleware = createI18nMiddleware(BASE);
+  } finally {
+    Object.defineProperty(globalThis, 'process', descriptor);
+  }
+  assert.equal(typeof middleware, 'function');
+});
+
 test('development warning for an untrusted Host is emitted once per module', async () => {
   const previousEnv = process.env.NODE_ENV;
   const warnings = [];
