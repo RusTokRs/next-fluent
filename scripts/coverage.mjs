@@ -39,7 +39,7 @@ const allTestFiles = fs.readdirSync(path.join(process.cwd(), 'test'), { withFile
   .map((entry) => path.join('test', entry.name));
 const middlewareImporterFiles = allTestFiles.filter((file) => {
   const source = fs.readFileSync(file, 'utf8');
-  return /(?:\\bfrom\\s*|\\bimport\\s*\\(\\s*)['"][^'"]*\\/(?:middleware(?:\\.js)?|next-fluent\\/middleware)['"]/.test(source);
+  return /(?:\bfrom\s*|\bimport\s*\(\s*)['"][^'"]*\/middleware(?:\.js)?['"]/.test(source);
 });
 // Keep all test files in the main worker: middleware is excluded from that
 // report, but those tests still exercise client, server, navigation and helpers.
