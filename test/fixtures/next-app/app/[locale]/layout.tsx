@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
-import { FluentServerProvider } from 'next-fluent/server-provider';
-import { setRequestLocale } from 'next-fluent/server';
-import { getLocaleDirection } from 'next-fluent';
+import { FluentServerProvider } from '@rustokrs/next-fluent/server-provider';
+import { setRequestLocale } from '@rustokrs/next-fluent/server';
+import { getLocaleDirection } from '@rustokrs/next-fluent';
 import { routing } from '../../i18n/routing';
 
 export function generateStaticParams() {
