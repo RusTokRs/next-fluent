@@ -65,7 +65,7 @@ function formatterCacheKey(locale: string, options: unknown): string | undefined
     const names = Object.getOwnPropertyNames(options).sort();
     if (names.length > 64) return undefined;
     const ownNames = new Set(names);
-    let inheritedPrototype = prototype as object | null;
+    let inheritedPrototype = prototype;
     while (inheritedPrototype !== null) {
       for (const name of INTL_OPTION_NAMES) {
         if (!ownNames.has(name) && Object.hasOwn(inheritedPrototype, name)) {
