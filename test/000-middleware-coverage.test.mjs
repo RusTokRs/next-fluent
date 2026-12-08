@@ -902,7 +902,7 @@ test('rewrite signal token uses Web Crypto fallback when randomUUID is unavailab
     "if (!webCrypto || typeof webCrypto.getRandomValues !== 'function') throw new Error('Web Crypto getRandomValues is unavailable');",
     "Object.defineProperty(globalThis, 'crypto', { configurable: true, value: { getRandomValues: webCrypto.getRandomValues.bind(webCrypto) } });",
     `await import(${JSON.stringify(moduleUrl)});`,
-  ].join('\\n');
+  ].join('\n');
   const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr || result.stdout);
 });
