@@ -19,7 +19,7 @@
 ## Compatibility
 
 - Existing \`readCatalog(file)\`, catalog discovery, and the documented support for symlinked catalogs remain unchanged. The new helper is opt-in and deliberately stricter for application request loaders.
-- The helper is exported from the already-public \`@rustokrs/next-fluent/catalog-io\` entry; no new package subpath or browser dependency is introduced.
+- The helper is exported from the lightweight Node-only \`@rustokrs/next-fluent/catalog-reader\` entry and re-exported from the existing \`catalog-io\` tooling entry. The request-loader path does not import typegen, CLI or plugin code.
 
 ## Verification
 

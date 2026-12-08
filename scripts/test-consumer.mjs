@@ -178,6 +178,7 @@ try {
     [`${pkg.name}/usage`]: ['analyzeUsage'],
     [`${pkg.name}/check`]: ['checkCatalogs'],
     [`${pkg.name}/catalog-io`]: ['readCatalogFromRoot'],
+    [`${pkg.name}/catalog-reader`]: ['readCatalog', 'readCatalogFromRoot'],
   };
   for (const spec of entrySpecifiers) {
     // A query string would become part of the subpath and fail `exports`

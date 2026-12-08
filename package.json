@@ -66,6 +66,10 @@
       "types": "./dist/catalog.d.ts",
       "default": "./dist/catalog.js"
     },
+    "./catalog-reader": {
+      "types": "./dist/catalog-reader.d.ts",
+      "default": "./dist/catalog-reader.js"
+    },
     "./catalog-io": {
       "types": "./dist/catalog-io.d.ts",
       "default": "./dist/catalog-io.js"

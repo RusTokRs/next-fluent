@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { readCatalogFromRoot } from '../dist/catalog-io.js';
+import { readCatalogFromRoot } from '../dist/catalog-reader.js';
+import { readCatalogFromRoot as readCatalogFromIo } from '../dist/catalog-io.js';
 
 function temporaryDirectory(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -18,6 +19,7 @@ test('readCatalogFromRoot reads FTL and JSON catalogs beneath the trusted root',
 
   assert.equal(readCatalogFromRoot(root, 'en.ftl'), 'hello = Hello\n');
   assert.equal(readCatalogFromRoot(root, 'de.json'), 'hello = Hallo\n');
+  assert.equal(readCatalogFromIo(root, 'en.ftl'), 'hello = Hello\n');
 });
 
 test('readCatalogFromRoot rejects traversal, absolute paths and non-catalog extensions', (t) => {

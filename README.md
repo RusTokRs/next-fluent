@@ -222,7 +222,7 @@ Configure message catalogs and request-level settings:
 
 ```typescript
 import { setRequestConfig } from '@rustokrs/next-fluent/server';
-import { readCatalogFromRoot } from '@rustokrs/next-fluent/catalog-io';
+import { readCatalogFromRoot } from '@rustokrs/next-fluent/catalog-reader';
 import path from 'node:path';
 import { routing } from './routing';
 
@@ -244,6 +244,8 @@ export default setRequestConfig(async ({ locale }) => {
 rejects absolute paths, traversal segments and unsupported extensions, and
 checks the resolved target after following symlinks. A symlink to a catalog
 outside the configured root is rejected; an in-root symlink remains supported.
+The lightweight `catalog-reader` entry is intended for server request loaders;
+the same functions are re-exported from `catalog-io` for CLI and tooling use.
 
 ### 4. Proxy or middleware (`proxy.ts` on Next.js 16; `middleware.ts` on Next.js 15)
 
