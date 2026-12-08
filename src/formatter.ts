@@ -4,6 +4,53 @@ import { LRUCache } from './lru';
 
 const MAX_CACHE_SIZE = 200;
 
+// Every option read by the Intl formatters exported below. Intl uses ordinary
+// property lookup, so an option inherited from Object.prototype can affect the
+// constructed formatter even though it is absent from Object.keys(options).
+const INTL_OPTION_NAMES = new Set([
+  'calendar',
+  'compactDisplay',
+  'currency',
+  'currencyDisplay',
+  'currencySign',
+  'dateStyle',
+  'day',
+  'dayPeriod',
+  'era',
+  'fractionalSecondDigits',
+  'formatMatcher',
+  'hour',
+  'hour12',
+  'hourCycle',
+  'localeMatcher',
+  'maximumFractionDigits',
+  'maximumSignificantDigits',
+  'minimumFractionDigits',
+  'minimumIntegerDigits',
+  'minimumSignificantDigits',
+  'minute',
+  'month',
+  'notation',
+  'numberingSystem',
+  'numeric',
+  'roundingIncrement',
+  'roundingMode',
+  'roundingPriority',
+  'second',
+  'signDisplay',
+  'style',
+  'timeStyle',
+  'timeZone',
+  'timeZoneName',
+  'trailingZeroDisplay',
+  'type',
+  'unit',
+  'unitDisplay',
+  'useGrouping',
+  'weekday',
+  'year',
+]);
+
 // Only cache flat, own-data option records. Intl also reads inherited,
 // non-enumerable and accessor properties, and coerces object-valued options.
 // Those cases must not hit a formatter built for a different option set.
@@ -17,6 +64,19 @@ function formatterCacheKey(locale: string, options: unknown): string | undefined
     if (prototype !== null && prototype !== Object.prototype) return undefined;
     const names = Object.getOwnPropertyNames(options).sort();
     if (names.length > 64) return undefined;
+    const ownNames = new Set(names);
+    let inheritedPrototype = prototype as object | null;
+    while (inheritedPrototype !== null) {
+      for (const name of INTL_OPTION_NAMES) {
+        if (!ownNames.has(name) && Object.hasOwn(inheritedPrototype, name)) {
+          // Intl reads inherited dictionary members too. Omitting one from the
+          // cache key could reuse a formatter after prototype pollution changes
+          // the effective options, so bypass caching for this call.
+          return undefined;
+        }
+      }
+      inheritedPrototype = Object.getPrototypeOf(inheritedPrototype) as object | null;
+    }
     const entries: [string, string, string][] = [];
     let length = locale.length;
     for (const name of names) {

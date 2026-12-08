@@ -225,6 +225,37 @@ test('formatter cache respects inherited, hidden and accessor Intl options', () 
   assert.equal(f.relativeTime(-1, 'day', Object.create({ numeric: 'auto' })), 'yesterday');
 });
 
+test('formatter cache bypasses Intl options inherited from Object.prototype', () => {
+  clearFormatterCache();
+  const formatter = createFormatter({ locale: 'en', timeZone: 'UTC' });
+  const date = new Date('2026-09-21T12:00:00.000Z');
+  const originalYear = Object.getOwnPropertyDescriptor(Object.prototype, 'year');
+  const originalStyle = Object.getOwnPropertyDescriptor(Object.prototype, 'style');
+
+  try {
+    Object.defineProperty(Object.prototype, 'year', { configurable: true, value: 'numeric' });
+    const withInheritedYear = formatter.dateTime(date, {});
+    assert.equal(withInheritedYear, '2026');
+
+    delete Object.prototype.year;
+    const withoutInheritedYear = formatter.dateTime(date, {});
+    assert.equal(withoutInheritedYear, new Intl.DateTimeFormat('en', { timeZone: 'UTC' }).format(date));
+    assert.notEqual(withInheritedYear, withoutInheritedYear);
+
+    Object.defineProperty(Object.prototype, 'style', { configurable: true, value: 'percent' });
+    assert.equal(formatter.number(0.25, {}), '25%');
+
+    delete Object.prototype.style;
+    assert.equal(formatter.number(0.25, {}), '0.25');
+  } finally {
+    if (originalYear) Object.defineProperty(Object.prototype, 'year', originalYear);
+    else delete Object.prototype.year;
+    if (originalStyle) Object.defineProperty(Object.prototype, 'style', originalStyle);
+    else delete Object.prototype.style;
+    clearFormatterCache();
+  }
+});
+
 test('non-primitive option values bypass serialization and cache reuse', () => {
   clearFormatterCache();
   const f = createFormatter('en');

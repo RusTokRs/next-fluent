@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Formatter cache)
+
+- Bypass formatter caching when an Intl option is inherited from the prototype chain, preventing prototype-pollution changes from reusing a formatter built with different effective options.
+
 ### Fixed (Locale negotiation)
 
 - Apply `Accept-Language` `q=0` exclusions as basic language-range matches: a refused parent language excludes configured descendants, while refusing a specific regional tag no longer excludes its generic parent.
