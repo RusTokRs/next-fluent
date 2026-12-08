@@ -31,6 +31,7 @@ test('namespace imports shadowed by local values are not mistaken for package fa
     "valid('home');",
   ].join('\n'));
   assert.deepEqual(report.usedKeys, ['nav-home']);
+  assert.ok(report.issues.some((i) => i.kind === 'unused' && i.key === 'orphan'));
   assert.deepEqual(report.issues.filter((i) => i.kind === 'missing'), []);
 });
 

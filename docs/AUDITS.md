@@ -1,11 +1,12 @@
 # Индекс аудитов
 
-Семьдесят три прохода независимого инженерного аудита. Документы лежат в корне
+Семьдесят четыре прохода независимого инженерного аудита. Документы лежат в корне
 репозитория; этот файл — только навигация и статус, чтобы не перечитывать
 историю целиком.
 
 | Проход | Документ | Дата | Объём | Статус |
 | --- | --- | --- | --- | --- |
+| V74-01–V74-02 | [`ENGINEERING_AUDIT_V74.md`](../ENGINEERING_AUDIT_V74.md) | 08.12.2026 | Local namespace-shadow factory result invalidation; prop translator literal key expectations | Исправлены две регрессии V73 CI |
 | V73-01 | [`ENGINEERING_AUDIT_V73.md`](../ENGINEERING_AUDIT_V73.md) | 08.12.2026 | Regression expectation for static literal prop-translator calls under local destructuring | Test now reflects the preserved any-namespace literal behavior |
 | V72-01–V72-02 | [`ENGINEERING_AUDIT_V72.md`](../ENGINEERING_AUDIT_V72.md) | 08.12.2026 | Обратная совместимость для локальных t()/translate(), invalidated state для мутаций, prefix-max диапазоны параметров | Исправлены две регрессии V71; CI должен повторить полный набор тестов |
 | V71-01 | [`ENGINEERING_AUDIT_V71.md`](../ENGINEERING_AUDIT_V71.md) | 08.12.2026 | ESLint: remove unnecessary bracket escape in destructuring declaration pattern | Lint correction committed; CI must rerun |

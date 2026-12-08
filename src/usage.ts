@@ -1246,6 +1246,10 @@ export function collectCallSites(file: SourceFile): {
       binding.namespace = namespace;
       binding.known = known;
       binding.translator = true;
+    } else if (factory && factoryName && factoryRoot) {
+      // The syntax names a supported factory, but its namespace object is
+      // shadowed locally. Treat the result as an unrelated callable value.
+      binding.invalidated = true;
     } else if (binding.immutable) {
       aliasInitializer.lastIndex = initializerStart;
       const alias = aliasInitializer.exec(masked);

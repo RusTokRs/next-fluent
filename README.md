@@ -820,7 +820,9 @@ excluded from reassignment tracking. Assignments to an outer translator from
 inside a default expression are still tracked. Conventional `t()` and
 `translate()` static call sites remain conservatively analyzed when a local
 non-translator shadows the name; once a mutable translator is invalidated by
-an unrelated write, subsequent calls no longer claim its former keys. A single visible
+an unrelated write, subsequent calls no longer claim its former keys. A
+recognized factory call whose namespace object is shadowed locally is also
+marked invalid, rather than treating its result as a translator. A single visible
 forward declaration can resolve an earlier call, but sibling declarations
 never supply a namespace. A conventional name passed through props in a file
 that creates a translator with that name is still reported as dynamic when its

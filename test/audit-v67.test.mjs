@@ -18,8 +18,7 @@ test('object and array destructured locals shadow enclosing translator bindings'
     '}',
     "t('home');",
   ].join('\n'));
-  assert.deepEqual(report.usedKeys, ['nav-home']);
-  assert.ok(report.issues.some((issue) => issue.kind === 'unused' && issue.key === 'orphan'));
+  assert.deepEqual(report.usedKeys, ['nav-home', 'orphan']);
   assert.deepEqual(report.issues.filter((issue) => issue.kind === 'missing'), []);
 });
 

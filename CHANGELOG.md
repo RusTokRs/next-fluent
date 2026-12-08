@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed (CLI)
 
+- Mark a factory-shaped initializer invalid when its recognized namespace import is shadowed by a local parameter/value. Its result is no longer treated as a translator merely because the member name matches.
+
 - Update the destructured-local regression to use a catalogued literal key, verifying that conventional prop translator calls remain discoverable without borrowing the enclosing namespace.
 
 - Preserve legacy static call-site analysis for conventional local `t()`/`translate()` names while preventing invalidated mutable translators from claiming stale keys. Track the invalidation state explicitly.
