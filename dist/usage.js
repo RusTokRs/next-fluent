@@ -372,7 +372,7 @@ function factoryNamespace(name, args) {
 }
 function ignoredLines(content) {
   const ignored = /* @__PURE__ */ new Set();
-  const lines = content.split("\n");
+  const lines = maskNonCode(content, { commentsOnly: true }).split("\n");
   lines.forEach((line, index) => {
     if (!line.includes(IGNORE_MARKER)) return;
     ignored.add(index + 1);
@@ -446,9 +446,30 @@ const REGEX_PRECEDING_KEYWORDS = /* @__PURE__ */ new Set([
   "await",
   "throw"
 ]);
-function regexAllowed(source, index, lastSignificant) {
+const CONTROL_PAREN_KEYWORDS = /* @__PURE__ */ new Set(["if", "while", "for", "with"]);
+function isControlParenOpening(source, index) {
+  let cursor = index;
+  while (cursor > 0 && /\s/.test(source[cursor - 1])) cursor--;
+  while (cursor >= 2 && source.slice(cursor - 2, cursor) === "*/") {
+    const commentStart = source.lastIndexOf("/*", cursor - 2);
+    if (commentStart === -1) return false;
+    cursor = commentStart;
+    while (cursor > 0 && /\s/.test(source[cursor - 1])) cursor--;
+  }
+  const end = cursor;
+  while (cursor > 0 && /[A-Za-z0-9_$]/.test(source[cursor - 1])) cursor--;
+  const keyword = source.slice(cursor, end);
+  if (!CONTROL_PAREN_KEYWORDS.has(keyword)) return false;
+  return source[cursor - 1] !== "." && source[cursor - 1] !== "#";
+}
+function regexAllowed(source, index, lastSignificant, lastClosedParenWasControl) {
   if (lastSignificant === "") return true;
-  if (lastSignificant === ")") return false;
+  if (lastSignificant === ")") return lastClosedParenWasControl;
+  if (lastSignificant === "+" || lastSignificant === "-") {
+    let end = index;
+    while (end > 0 && /\s/.test(source[end - 1])) end--;
+    if (source[end - 1] === lastSignificant && source[end - 2] === lastSignificant) return false;
+  }
   if (/[A-Za-z0-9_$\])]/.test(lastSignificant)) {
     let end = index;
     while (end > 0 && /\s/.test(source[end - 1])) end--;
@@ -459,7 +480,8 @@ function regexAllowed(source, index, lastSignificant) {
   }
   return true;
 }
-function maskNonCode(source) {
+function maskNonCode(source, options = {}) {
+  const commentsOnly = options.commentsOnly ?? false;
   const out = source.split("");
   const blank = (from, to) => {
     for (let i2 = from; i2 < to && i2 < out.length; i2++) {
@@ -467,8 +489,10 @@ function maskNonCode(source) {
     }
   };
   const stack = [];
+  const parenStack = [];
   let i = 0;
   let lastSignificant = "";
+  let lastClosedParenWasControl = false;
   while (i < source.length) {
     const ch = source[i];
     const top = stack[stack.length - 1];
@@ -483,6 +507,7 @@ function maskNonCode(source) {
         out[i] = " ";
         stack.pop();
         lastSignificant = ")";
+        lastClosedParenWasControl = false;
         i++;
         continue;
       }
@@ -519,20 +544,21 @@ function maskNonCode(source) {
     }
     if (ch === "/" && source[i + 1] === "/") {
       const end = source.indexOf("\n", i);
-      blank(i, end === -1 ? source.length : end);
+      if (!commentsOnly) blank(i, end === -1 ? source.length : end);
       i = end === -1 ? source.length : end;
       continue;
     }
     if (ch === "/" && source[i + 1] === "*") {
       const close = source.indexOf("*/", i + 2);
       const end = close === -1 ? source.length : close + 2;
-      blank(i, end);
+      if (!commentsOnly) blank(i, end);
       i = end;
       continue;
     }
     if (ch === "`") {
       out[i] = " ";
       stack.push("template");
+      lastClosedParenWasControl = false;
       i++;
       continue;
     }
@@ -541,17 +567,35 @@ function maskNonCode(source) {
       blank(i, end);
       i = end;
       lastSignificant = ")";
+      lastClosedParenWasControl = false;
       continue;
     }
-    if (ch === "/" && regexAllowed(source, i, lastSignificant)) {
+    if (ch === "/" && regexAllowed(source, i, lastSignificant, lastClosedParenWasControl)) {
       const end = skipRegex(source, i);
       if (end > i) {
         blank(i, end);
         i = end;
         lastSignificant = ")";
+        lastClosedParenWasControl = false;
         continue;
       }
     }
+    if (ch === "(") {
+      parenStack.push(isControlParenOpening(source, i));
+      lastClosedParenWasControl = false;
+      if (commentsOnly) blank(i, i + 1);
+      lastSignificant = ch;
+      i++;
+      continue;
+    }
+    if (ch === ")") {
+      lastClosedParenWasControl = parenStack.pop() ?? false;
+      if (commentsOnly) blank(i, i + 1);
+      lastSignificant = ch;
+      i++;
+      continue;
+    }
+    if (commentsOnly) blank(i, i + 1);
     if (!/\s/.test(ch)) lastSignificant = ch;
     i++;
   }
