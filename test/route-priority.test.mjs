@@ -47,14 +47,6 @@ test('optional catch-all still matches its empty tail without a concrete parent'
   assert.equal(createNavigation(config(pathnames)).getPathname({ href: '/docs', locale: 'ru' }), '/ru/optional');
 });
 
-test('empty optional catch-all does not consume a same-named search query', () => {
-  const pathnames = Object.fromEntries(routes.slice(0, 3));
-  assert.equal(
-    createNavigation(config(pathnames)).getPathname({ href: '/docs?rest=page', locale: 'ru' }),
-    '/ru/optional?rest=page',
-  );
-});
-
 test('segment position matters more than the total number of static segments', () => {
   const entries = [
     ['/[section]/fixed/end', { en: '/[section]/fixed/end', ru: '/generic/[section]/fixed/end' }],

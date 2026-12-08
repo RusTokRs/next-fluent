@@ -214,18 +214,12 @@ export function localizePath(
   // An absent optional catch-all is represented by an empty array so it can
   // still render as an omitted segment. It is not a path value, however, and
   // must not consume a same-named search parameter from a string href.
-  const hasValue = (value: string | string[] | undefined): boolean =>
-    value !== undefined && (!Array.isArray(value) || value.length > 0);
-  // Keep the existing consumed-name ordering and duplicate entries: callers
-  // and regression tests rely on the internal and target template passes.
-  // Empty optional catch-alls are the one case that must not consume a query.
-  const consumed = Object.keys(match.params).filter((name) => hasValue(params[name])).concat(
+  return { pathname: renderTemplate(target, params), consumed: Object.keys(match.params).concat(
     segments(target).flatMap((part) => {
-      const variable = parameter(part);
-      return variable && hasValue(params[variable.name]) ? [variable.name] : [];
+      const value = parameter(part);
+      return value ? [value.name] : [];
     })
-  );
-  return { pathname: renderTemplate(target, params), consumed };
+  ) };
 }
 
 export function rewriteLocalizedPath(

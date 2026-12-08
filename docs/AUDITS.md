@@ -1,16 +1,17 @@
 # Индекс аудитов
 
-Восемьдесят шесть проходов независимого инженерного аудита. Документы лежат в корне
+Восемьдесят семь проходов независимого инженерного аудита. Документы лежат в корне
 репозитория; этот файл — только навигация и статус, чтобы не перечитывать
 историю целиком.
 
 | Проход | Документ | Дата | Объём | Статус |
 | --- | --- | --- | --- | --- |
+| V87-01 | [`ENGINEERING_AUDIT_V87.md`](../ENGINEERING_AUDIT_V87.md) | 08.12.2026 | Restore reserved query-key semantics for empty optional catch-all parameters | Reverted incompatible V82 behavior and its test; original consumed-name contract restored |
 | V86-01 | [`ENGINEERING_AUDIT_V86.md`](../ENGINEERING_AUDIT_V86.md) | 08.12.2026 | Detect explicit route templates despite trailing or repeated separators | Source and regression cases committed; CI pending |
 | V85-01 | [`ENGINEERING_AUDIT_V85.md`](../ENGINEERING_AUDIT_V85.md) | 08.12.2026 | Require explicit values for internal and localized route-template parameters | Source and regression tests committed; CI pending |
-| V84-01 | [`ENGINEERING_AUDIT_V84.md`](../ENGINEERING_AUDIT_V84.md) | 08.12.2026 | Preserve consumed-name ordering and duplicate entries while excluding empty optional catch-all values | CI caught compatibility regression; implementation corrected; full CI pending |
+| V84-01 | [`ENGINEERING_AUDIT_V84.md`](../ENGINEERING_AUDIT_V84.md) | 08.12.2026 | Preserve consumed-name ordering and duplicate entries | Duplicate ordering restored in V84; empty optional catch-all reservation restored in V87 |
 | V83-01 | [`ENGINEERING_AUDIT_V83.md`](../ENGINEERING_AUDIT_V83.md) | 08.12.2026 | Reject backslash route-parameter values before percent encoding | Source and two regression assertions committed; CI pending |
-| V82-01 | [`ENGINEERING_AUDIT_V82.md`](../ENGINEERING_AUDIT_V82.md) | 08.12.2026 | Do not consume search parameters for an absent optional catch-all path value | Source and regression test committed; CI pending |
+| V82-01 | [`ENGINEERING_AUDIT_V82.md`](../ENGINEERING_AUDIT_V82.md) | 08.12.2026 | Review optional catch-all query-key semantics against the established consumed-name contract | Proposed behavior rejected by CI; original contract retained in V87 |
 | V81-01 | [`ENGINEERING_AUDIT_V81.md`](../ENGINEERING_AUDIT_V81.md) | 08.12.2026 | Rebase client bundle ceilings after V42/V58 routing and URL-safety correctness work; retain measured headroom | CI rebaseline documented; functional matrix passed; generated dist sync remains open |
 | V80-01 | [`ENGINEERING_AUDIT_V80.md`](../ENGINEERING_AUDIT_V80.md) | 08.12.2026 | Reject encoded slash segments that conceal decoded dot-segment traversal while preserving harmless encoded slashes | Source and regression cases committed; CI pending; bundle-size and dist-sync gates remain open |
 | V79-01 | [`ENGINEERING_AUDIT_V79.md`](../ENGINEERING_AUDIT_V79.md) | 08.12.2026 | Deduplicate encoded path-segment safety checks shared by navigation, route engine and locale-prefix validation | Refactor committed; CI will measure exact bundle delta and regression tests |

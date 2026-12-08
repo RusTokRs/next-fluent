@@ -9,7 +9,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Reject backslashes in dynamic route parameter segments before encoding, matching the shared decoded-path safety policy.
 - Treat exact internal and localized dynamic route templates as templates, not literal parameter values; require callers to provide every required parameter explicitly.
-- Preserve search parameters whose names match an empty optional catch-all route parameter. An absent `[[...param]]` is not a consumed path value.
 - Reject encoded slash sequences that conceal `.` or `..` path segments even when ordinary encoded slashes are permitted in navigation hrefs. Harmless encoded slashes remain supported.
 
 ### Fixed (Navigation)
