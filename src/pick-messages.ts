@@ -3,7 +3,7 @@ import {
   collectFluentReferences,
   effectiveTerms,
   findCatalogReferenceProblems,
-  unresolvedCatalogReferencesError,
+  invalidCatalogReferencesError,
 } from './catalog-references';
 import { effectiveMessages, junkEntries, parseFtlSources, unparsableCatalogError } from './ftl-parse';
 import { stripCatalogBom, toFluentSource, type MessageSource } from './catalog';
@@ -150,7 +150,7 @@ export function pickMessages(
     const label = namespaces.length === 1
       ? 'The "' + namespaces[0] + '" namespace'
       : 'The selected namespaces';
-    throw unresolvedCatalogReferencesError(referenceProblems, label);
+    throw invalidCatalogReferencesError(referenceProblems, label);
   }
 
   // Source order is preserved for both kinds, so the output stays diffable

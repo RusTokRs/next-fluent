@@ -16,7 +16,8 @@ export interface FluentReference {
 }
 
 export interface CatalogReferenceProblem {
-  /** Message or term whose pattern contains the unresolved reference. */
+  kind: 'missing-reference' | 'cyclic-reference';
+  /** Message or term whose pattern contains the invalid reference. */
   sourceId: string;
   /** Human-readable, actionable description. */
   message: string;
@@ -154,15 +155,74 @@ export function findCatalogReferenceProblems(
       const signature = source + '\0' + message;
       if (seen.has(signature)) continue;
       seen.add(signature);
-      problems.push({ sourceId: source, message });
+      problems.push({ kind: 'missing-reference', sourceId: source, message });
     }
   }
 
+  // Fluent detects recursion only when the affected placeable is formatted.
+  // Build a graph for the entries being checked so catalogs can fail earlier.
+  const entriesByKey = new Map<string, Message | Term>();
+  for (const entry of candidates) {
+    const key = entry.type === 'Term' ? 'term:' + entry.id.name : 'message:' + entry.id.name;
+    entriesByKey.set(key, entry);
+  }
+  const edges = new Map<string, string[]>();
+  for (const [key, entry] of entriesByKey) {
+    const targets: string[] = [];
+    for (const reference of collectFluentReferences(entry)) {
+      if (reference.kind === 'term' && options.includeTerms === false) continue;
+      const target = reference.kind === 'term'
+        ? terms.get(reference.id)
+        : messages.get(reference.id);
+      const targetKey = reference.kind + ':' + reference.id;
+      if (target && entriesByKey.has(targetKey)) targets.push(targetKey);
+    }
+    edges.set(key, targets);
+  }
+
+  const state = new Map<string, 0 | 1 | 2>();
+  const stack: string[] = [];
+  const seenCycles = new Set<string>();
+  const labelForKey = (key: string) => {
+    const separator = key.indexOf(':');
+    return key.startsWith('term:') ? '-' + key.slice(separator + 1) : key.slice(separator + 1);
+  };
+  const visit = (key: string) => {
+    const current = state.get(key) ?? 0;
+    if (current === 2) return;
+    if (current === 1) {
+      const start = stack.indexOf(key);
+      const cycle = stack.slice(start);
+      const rotations = cycle.map((_, index) =>
+        cycle.slice(index).concat(cycle.slice(0, index)).join('|')
+      );
+      const signature = rotations.sort()[0];
+      if (!seenCycles.has(signature)) {
+        seenCycles.add(signature);
+        const labels = cycle.concat(key).map(labelForKey);
+        const source = labels[0];
+        problems.push({
+          kind: 'cyclic-reference',
+          sourceId: source,
+          message: 'Cyclic Fluent reference: ' + labels.map((label) => '"' + label + '"').join(' -> ') + '.',
+        });
+      }
+      return;
+    }
+
+    state.set(key, 1);
+    stack.push(key);
+    for (const target of edges.get(key) ?? []) visit(target);
+    stack.pop();
+    state.set(key, 2);
+  };
+
+  for (const key of entriesByKey.keys()) visit(key);
   return problems;
 }
 
-/** Turns unresolved references into a structured error for fail-closed loaders. */
-export function unresolvedCatalogReferencesError(
+/** Turns invalid Fluent references and cycles into a structured loader error. */
+export function invalidCatalogReferencesError(
   problems: readonly CatalogReferenceProblem[],
   context: string
 ): FluentError {
@@ -173,7 +233,7 @@ export function unresolvedCatalogReferencesError(
     key: problems[0]?.sourceId ?? '<catalog>',
     message:
       '[next-fluent] ' + context + ' ' + verb + ' ' +
-      count + ' unresolved Fluent reference' + (count === 1 ? '' : 's') + ': ' +
+      count + ' invalid Fluent reference issue' + (count === 1 ? '' : 's') + ': ' +
       problems.map((problem) => problem.message).join('; '),
   });
 }

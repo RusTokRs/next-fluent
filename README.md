@@ -758,7 +758,9 @@ available programmatically as `checkCatalogs()` from
 
 The `missing-reference` issue kind covers an absent message or term, an absent
 referenced message attribute, or a message reference whose target has no value.
-Duplicate term IDs are reported alongside duplicate message IDs.
+The `cyclic-reference` issue kind identifies reference loops that Fluent would
+otherwise fail to format at runtime. Duplicate term IDs are reported alongside
+duplicate message IDs.
 
 The server runtime reports the same class of problem from the other side: Fluent's
 runtime parser drops a message it cannot read *without any error*, so the only

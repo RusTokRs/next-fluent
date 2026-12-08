@@ -16,7 +16,8 @@ export type CatalogIssueKind =
   | 'extra'
   | 'duplicate'
   | 'parse-error'
-  | 'missing-reference';
+  | 'missing-reference'
+  | 'cyclic-reference';
 
 export interface CatalogIssue {
   kind: CatalogIssueKind;
@@ -151,7 +152,7 @@ export function checkCatalogs(
 
     for (const problem of current.referenceProblems) {
       issues.push({
-        kind: 'missing-reference',
+        kind: problem.kind,
         locale,
         key: problem.sourceId,
         message: problem.message,
