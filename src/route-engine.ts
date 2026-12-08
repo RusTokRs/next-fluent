@@ -122,13 +122,16 @@ export function findInternalPath(
   pathnames?: Pathnames
 ): Match | null {
   if (!pathnames) return null;
-  // A parameterized internal key explicitly identifies a route, rather than a
-  // concrete public URL that a translated catch-all is allowed to capture.
-  if (Object.hasOwn(pathnames, pathname) && segments(pathname).some(parameter)) {
-    const params = matchTemplate(pathname, pathname);
-    if (params) return { template: pathname, params };
-  }
   const entries = Object.keys(pathnames);
+  // An exact internal or localized parameterized template identifies a route,
+  // not a concrete URL. Do not feed placeholder text such as "[id]" back as
+  // the parameter value: the caller must supply it through the query object.
+  for (const internal of entries) {
+    const templates = [internal, externalTemplate(internal, locale, pathnames)];
+    if (templates.includes(pathname) && segments(pathname).some(parameter)) {
+      return { template: internal, params: {} };
+    }
+  }
   // Public templates take precedence over internal fallbacks. Rank the actual
   // template being matched in each pass; a localized route may have a very
   // different structure from its internal key.

@@ -134,6 +134,22 @@ test('middleware and hreflang resolve the same most-specific internal route', as
 });
 
 
+test('explicit internal and localized route templates require parameter values', () => {
+  const pathnames = Object.fromEntries(routes);
+  const nav = createNavigation(config(pathnames));
+  assert.throws(
+    () => nav.getPathname({ locale: 'ru', href: '/docs/[id]' }),
+    /Missing route parameter: id/,
+  );
+  assert.throws(
+    () => nav.getPathname({ locale: 'ru', href: '/one/[id]' }),
+    /Missing route parameter: id/,
+  );
+  assert.equal(nav.getPathname({ locale: 'ru', href: {
+    pathname: '/docs/[id]', query: { id: '42' },
+  } }), '/ru/one/42');
+});
+
 test('an explicit internal parameterized template takes precedence over a public catch-all', () => {
   const pathnames = {
     '/fallback/[...slug]': { en: '/all/[...slug]', ru: '/[...slug]' },
