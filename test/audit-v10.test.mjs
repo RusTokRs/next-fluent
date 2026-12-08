@@ -42,13 +42,13 @@ const yaml = require('js-yaml');
 
 /** Same list the size gate generates its ceiling from. */
 const CLIENT_ENTRIES = [
-  'next-fluent',
-  'next-fluent/client',
-  'next-fluent/navigation',
-  'next-fluent/routing',
-  'next-fluent/formatter',
-  'next-fluent/utils',
-  'next-fluent/catalog',
+  '@rustokrs/next-fluent',
+  '@rustokrs/next-fluent/client',
+  '@rustokrs/next-fluent/navigation',
+  '@rustokrs/next-fluent/routing',
+  '@rustokrs/next-fluent/formatter',
+  '@rustokrs/next-fluent/utils',
+  '@rustokrs/next-fluent/catalog',
 ];
 
 const EXTERNAL = [
@@ -159,17 +159,17 @@ test('the size gate enumerates every browser-reachable entry point', async () =>
   // guards: before it, a new client entry would simply go unmeasured.
   const pkg = JSON.parse(await read('package.json'));
   const SERVER_OR_BUILD_TIME = new Set([
-    'next-fluent/server',
-    'next-fluent/server-provider',
-    'next-fluent/middleware',
-    'next-fluent/plugin',
-    'next-fluent/typegen',
-    'next-fluent/check',
-    'next-fluent/usage',
-    'next-fluent/catalog-io',
-    'next-fluent/messages',
-    'next-fluent/pseudo',
-    'next-fluent/factory',
+    '@rustokrs/next-fluent/server',
+    '@rustokrs/next-fluent/server-provider',
+    '@rustokrs/next-fluent/middleware',
+    '@rustokrs/next-fluent/plugin',
+    '@rustokrs/next-fluent/typegen',
+    '@rustokrs/next-fluent/check',
+    '@rustokrs/next-fluent/usage',
+    '@rustokrs/next-fluent/catalog-io',
+    '@rustokrs/next-fluent/messages',
+    '@rustokrs/next-fluent/pseudo',
+    '@rustokrs/next-fluent/factory',
   ]);
   const specifiers = Object.keys(pkg.exports)
     .filter((key) => key !== './package.json')
@@ -312,7 +312,7 @@ test('a Fluent function that Intl refuses is reported too', () => {
 });
 
 test('the hash helpers are not part of the public surface', async () => {
-  const root = await import('next-fluent');
+  const root = await import('@rustokrs/next-fluent');
   const cache = await import('../dist/cache.js');
   // `fnv1a64` used to answer a 32-bit hash under a 64-bit name, from a module
   // every entry point re-exported.
