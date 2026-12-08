@@ -999,10 +999,10 @@ function importModuleName(content: string, afterFrom: number): string | undefine
 function importedFactories(content: string, masked: string): Map<string, string> {
   const aliases = new Map<string, string>(FACTORIES.map((name) => [name, name]));
   const isAllowed = (moduleName: string | undefined, imported: string): boolean =>
-    moduleName === 'next-fluent' ||
-    (moduleName === 'next-fluent/client' && imported === 'useTranslations') ||
-    (moduleName === 'next-fluent/server' && imported === 'getTranslations') ||
-    (moduleName === 'next-fluent/factory' && imported === 'createTranslator');
+    moduleName === '@rustokrs/next-fluent' ||
+    (moduleName === '@rustokrs/next-fluent/client' && imported === 'useTranslations') ||
+    (moduleName === '@rustokrs/next-fluent/server' && imported === 'getTranslations') ||
+    (moduleName === '@rustokrs/next-fluent/factory' && imported === 'createTranslator');
 
   const imports = /\bimport\s*\{([^{}]*)\}\s*from\b/g;
   for (const match of masked.matchAll(imports)) {
