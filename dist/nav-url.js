@@ -1,4 +1,5 @@
 import { matchSupportedLocale } from "./utils.js";
+import { hasUnsafePathSegment } from "./path-safety.js";
 import { findInternalPath, localizePath, rewriteLocalizedPath } from "./route-engine.js";
 import { domainLocalePrefix, domainSupportsLocale, findDomain, findLocaleDomain } from "./domain-routing.js";
 import {
@@ -21,15 +22,7 @@ function isSafeInternalPathname(pathname, allowEncodedSlash = false) {
   if (pathname.startsWith("//") || pathname.includes("\\") || /[?#\u0000-\u001f\u007f]/.test(pathname)) {
     return false;
   }
-  return pathname.split("/").every((segment) => {
-    try {
-      const decoded = decodeURIComponent(segment);
-      return decoded !== "." && decoded !== ".." && (allowEncodedSlash || !decoded.includes("/")) && !decoded.includes("\\") && // eslint-disable-next-line no-control-regex -- reject control bytes after decoding a path segment
-      !/[\u0000-\u001f\u007f]/.test(decoded);
-    } catch {
-      return false;
-    }
-  });
+  return !hasUnsafePathSegment(pathname, allowEncodedSlash);
 }
 function assertSafeHref(href) {
   const trimmed = browserNormalizedHref(href);
@@ -91,9 +84,6 @@ function absoluteUrlFromObject(urlObj) {
   assertSafeHref(url.href);
   return url.href;
 }
-function isUnknownArray(value) {
-  return Array.isArray(value);
-}
 function queryParamString(value) {
   if (typeof value === "string") return value;
   if (typeof value === "number" || typeof value === "bigint" || typeof value === "boolean") {
@@ -138,7 +128,7 @@ function formatUrlObject(urlObj) {
     } else {
       for (const [k, v] of Object.entries(urlObj.query)) {
         if (v !== void 0 && v !== null) {
-          if (isUnknownArray(v)) {
+          if (Array.isArray(v)) {
             for (const item of v) {
               const normalized = queryParamString(item);
               if (normalized !== void 0) params.append(k, normalized);

@@ -1,3 +1,4 @@
+import { hasUnsafePathSegment } from "./path-safety.js";
 const MAX_LOCALE_TAG_LENGTH = 64;
 const MAX_ACCEPT_LANGUAGE_LEN = 4096;
 const MAX_ACCEPT_LANGUAGE_RANGES = 64;
@@ -261,17 +262,6 @@ function isPlainRecord(value) {
 }
 function isLocalePrefixMode(value) {
   return typeof value === "string" && LOCALE_PREFIX_MODES.some((mode) => mode === value);
-}
-function hasUnsafePathSegment(path) {
-  return path.split("/").some((segment) => {
-    try {
-      const decoded = decodeURIComponent(segment);
-      return decoded === "." || decoded === ".." || decoded.includes("/") || decoded.includes("\\") || // eslint-disable-next-line no-control-regex -- reject control characters after URL decoding
-      /[\u0000-\u001f\u007f]/.test(decoded);
-    } catch {
-      return true;
-    }
-  });
 }
 function validateLocalePrefix(locales, localePrefix) {
   if (localePrefix === void 0) return;

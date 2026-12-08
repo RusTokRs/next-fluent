@@ -210,7 +210,8 @@ async function loadConfig(locale, override) {
   if (normalizedResult.now !== void 0 && (!(normalizedResult.now instanceof Date) || !Number.isFinite(normalizedResult.now.getTime()))) {
     throw new Error('[next-fluent] Request config "now" must be a valid Date.');
   }
-  if (!override && isCurrentRequestLocale(locale)) {
+  const effectiveLocale = normalizedResult.locale ?? locale;
+  if (!override && isCurrentRequestLocale(effectiveLocale)) {
     const store = getRequestStore();
     store.defaultTranslationValues ??= normalizedResult.defaultTranslationValues;
     store.timeZone ??= normalizedResult.timeZone;
@@ -234,7 +235,7 @@ async function getRequestConfigSnapshot(localeArg) {
   const result = await loadConfig(requestedLocale);
   const store = getRequestStore();
   const locale = result.locale && canonicalizeLocale(result.locale) || requestedLocale;
-  const belongsToRequest = isCurrentRequestLocale(requestedLocale);
+  const belongsToRequest = isCurrentRequestLocale(locale);
   const timeZone = result.timeZone ?? (belongsToRequest ? store.timeZone ?? getTimeZone() : getSystemTimeZone());
   const configuredNow = result.now ?? (belongsToRequest ? store.now ?? getNow() : /* @__PURE__ */ new Date());
   const now = new Date(configuredNow.getTime());
@@ -264,11 +265,12 @@ function getNow() {
 async function getFormatter(options) {
   const locale = options?.locale ?? await getLocale();
   const config = await loadConfig(locale);
+  const effectiveLocale = config.locale ?? locale;
   const store = getRequestStore();
-  const requestDefaults = isCurrentRequestLocale(locale) ? store : void 0;
+  const requestDefaults = isCurrentRequestLocale(effectiveLocale) ? store : void 0;
   const timeZone = options?.timeZone ?? config.timeZone ?? requestDefaults?.timeZone ?? getSystemTimeZone();
   return createFormatter({
-    locale,
+    locale: effectiveLocale,
     timeZone,
     formats: config.formats ?? requestDefaults?.formats
   });
@@ -320,7 +322,7 @@ async function forLocale(locale, options) {
   const effectiveLocale = config?.locale ?? locale;
   fallbackLocale ??= config?.fallbackLocale;
   fallbackMessages ??= config?.fallbackMessages;
-  const requestDefaults = !requestConfig && isCurrentRequestLocale(locale) ? store : void 0;
+  const requestDefaults = !requestConfig && isCurrentRequestLocale(effectiveLocale) ? store : void 0;
   defaultTranslationValues ??= config?.defaultTranslationValues ?? requestDefaults?.defaultTranslationValues;
   strictNamespace ??= config?.strictNamespace ?? requestDefaults?.strictNamespace;
   useIsolating ??= config?.useIsolating ?? requestDefaults?.useIsolating;

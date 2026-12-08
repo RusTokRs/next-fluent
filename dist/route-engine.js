@@ -1,4 +1,5 @@
 import { compileTrustedHosts, matchConfiguredLocale, validateLocalePrefix } from "./utils.js";
+import { hasUnsafePathSegment } from "./path-safety.js";
 function isPlainRecord(value) {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const prototype = Object.getPrototypeOf(value);
@@ -19,27 +20,14 @@ function isSafePathnameTemplate(value) {
   /[?#\\\u0000-\u001f\u007f]/.test(value)) return false;
   if (value === "/") return true;
   if (value.endsWith("/")) return false;
-  for (const segment of value.slice(1).split("/")) {
-    if (!segment) return false;
-    try {
-      const decoded = decodeURIComponent(segment);
-      if (decoded === "." || decoded === ".." || decoded.includes("/") || decoded.includes("\\") || // eslint-disable-next-line no-control-regex -- reject control characters after URL decoding
-      /[\u0000-\u001f\u007f]/.test(decoded)) return false;
-    } catch {
-      return false;
-    }
-  }
-  return true;
-}
-function isUnknownArray(value) {
-  return Array.isArray(value);
+  return value.slice(1).split("/").every(Boolean) && !hasUnsafePathSegment(value);
 }
 function routeParamValue(value) {
   if (typeof value === "string") return value;
   if (typeof value === "number" || typeof value === "bigint" || typeof value === "boolean") {
     return String(value);
   }
-  if (!isUnknownArray(value)) return void 0;
+  if (!Array.isArray(value)) return void 0;
   const result = [];
   for (const item of value) {
     if (typeof item === "string") result.push(item);
@@ -105,11 +93,16 @@ function externalTemplate(internal, locale, pathnames) {
 }
 function findInternalPath(pathname, locale, pathnames) {
   if (!pathnames) return null;
-  if (Object.hasOwn(pathnames, pathname) && segments(pathname).some(parameter)) {
-    const params = matchTemplate(pathname, pathname);
-    if (params) return { template: pathname, params };
-  }
   const entries = Object.keys(pathnames);
+  const actualSegments = segments(pathname);
+  for (const internal of entries) {
+    const templates = [internal, externalTemplate(internal, locale, pathnames)];
+    const isExplicitTemplate = templates.some((template) => {
+      const templateSegments = segments(template);
+      return templateSegments.length === actualSegments.length && templateSegments.some((segment) => parameter(segment) !== void 0) && templateSegments.every((segment, index) => segment === actualSegments[index]);
+    });
+    if (isExplicitTemplate) return { template: internal, params: {} };
+  }
   for (const localized of [true, false]) {
     let best = null;
     let bestRank = "";
@@ -128,7 +121,7 @@ function findInternalPath(pathname, locale, pathnames) {
   return null;
 }
 function assertValidRouteParameterSegment(value, name) {
-  if (value === "" || value === "." || value === ".." || /[\u0000-\u001f\u007f]/.test(value)) {
+  if (value === "" || value === "." || value === ".." || value.includes("\\") || /[\u0000-\u001f\u007f]/.test(value)) {
     throw new Error(`[next-fluent] Invalid route parameter segment "${name}".`);
   }
 }
