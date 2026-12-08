@@ -6,7 +6,7 @@
 
 | Проход | Документ | Дата | Объём | Статус |
 | --- | --- | --- | --- | --- |
-| V108-01 | [`ENGINEERING_AUDIT_V108.md`](../ENGINEERING_AUDIT_V108.md) | 08.12.2026 | Rename npm package and all consumer-facing imports to `@rustokrs/next-fluent` | Source, metadata, docs and fixtures updated; generated dist and npm scope/release setup pending |
+| V108-01 | [`ENGINEERING_AUDIT_V108.md`](../ENGINEERING_AUDIT_V108.md) | 08.12.2026 | Rename npm package and all consumer-facing imports to `@rustokrs/next-fluent` | Source, metadata, docs, fixtures, package-identity test and release guard updated; CI/dist and npm scope setup pending |
 | V107-01 | [`ENGINEERING_AUDIT_V107.md`](../ENGINEERING_AUDIT_V107.md) | 08.12.2026 | Record existing npm package-name collision as a release blocker; preserve name until owner chooses | External registry identity checked; no rename or publish without owner decision |
 | V106-01 | [`ENGINEERING_AUDIT_V106.md`](../ENGINEERING_AUDIT_V106.md) | 08.12.2026 | Require GitHub release tags to point to commits reachable from main | Source, workflow and regression test committed; CI pending; local tests not run per owner |
 | V105-01 | [`ENGINEERING_AUDIT_V105.md`](../ENGINEERING_AUDIT_V105.md) | 08.12.2026 | Verify explicit server subpaths are rejected from Client Components by real Next.js builds | Negative integration checks added; CI result pending; local tests not run per owner |
