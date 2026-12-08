@@ -1,6 +1,6 @@
 'use client';
 
-import { useTranslations } from 'next-fluent';
+import { useTranslations } from '@rustokrs/next-fluent';
 import { Link } from '../../i18n/navigation';
 
 export default function ClientMessage() {
