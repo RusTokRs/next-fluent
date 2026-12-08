@@ -326,7 +326,7 @@ function matchesRejectedLanguageRange(range: string, locale: string): boolean {
   if (!canonicalLocale) return false;
   const normalizedRange = range.toLowerCase();
   const normalizedLocale = canonicalLocale.toLowerCase();
-  return normalizedLocale === normalizedRange || normalizedLocale.startsWith(`${range}-`);
+  return normalizedLocale === normalizedRange || normalizedLocale.startsWith(`${normalizedRange}-`);
 }
 
 export function resolveAcceptLanguage(
