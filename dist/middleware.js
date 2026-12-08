@@ -25,7 +25,15 @@ import { snapshotRoutingConfig } from "./routing.js";
 import { domainLocalePrefix, findLocaleDomain, replaceUrlHost } from "./domain-routing.js";
 const REWRITE_SIGNAL_HEADER = "x-next-fluent-rewrite";
 const REWRITE_TOKEN_HEADER = "x-next-fluent-rewrite-token";
-const REWRITE_SIGNAL_TOKEN = typeof globalThis.crypto?.randomUUID === "function" ? globalThis.crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+const REWRITE_SIGNAL_TOKEN = (() => {
+  const crypto = globalThis.crypto;
+  if (typeof crypto?.randomUUID === "function") return crypto.randomUUID();
+  if (typeof crypto?.getRandomValues === "function") {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  }
+  throw new Error("[next-fluent] Web Crypto is required for secure middleware rewrite signals.");
+})();
 function isProductionEnvironment() {
   return typeof process !== "undefined" && process.env?.NODE_ENV === "production";
 }
@@ -164,7 +172,7 @@ function createI18nMiddleware(input) {
       return new NextResponse(null, { status: 421 });
     }
     const requestUrl = (path) => {
-      const url = new URL(normalizeLeadingSlashes(path), requestOrigin);
+      const url = new URL(normalizeLeadingSlashes(path), requestOrigin.origin);
       return url.origin === requestOrigin.origin ? url : new URL("/", requestOrigin);
     };
     const domain = domains?.find((item, index) => {
