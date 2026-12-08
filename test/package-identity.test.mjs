@@ -25,7 +25,7 @@ test('scoped package rename preserves the existing CLI executable', () => {
 
 test('installation docs and plugin virtual alias use the scoped package name', () => {
   assert.match(readme, /npm install @rustokrs\/next-fluent/);
-  assert.doesNotMatch(readme, /npm install next-fluent(?:\\s|$)/);
+  assert.doesNotMatch(readme, /npm install next-fluent(?:\s|$)/);
   assert.match(readme, /CLI command remains `next-fluent`/);
   assert.match(pluginSource, /'@rustokrs\/next-fluent\/config'/);
   assert.doesNotMatch(pluginSource, /['"]next-fluent\/config['"]/);
