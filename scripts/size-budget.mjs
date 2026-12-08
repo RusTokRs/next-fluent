@@ -40,7 +40,7 @@
  *     those exports, which makes the ceiling self-verifying rather than a
  *     second hand-kept list.
  *
- * `dist/` has to be current: both entries resolve `next-fluent/...` through the
+ * `dist/` has to be current: both entries resolve `@rustokrs/next-fluent/...` through the
  * package's own exports map (that is the point), so `npm run size` builds first.
  *
  * Run with `npm run size`; wired into `npm run ci`.
@@ -63,13 +63,13 @@ const consumerFixture = path.join(root, 'test/fixtures/size/client-consumer.ts')
  * app entries (see `scripts/build.mjs`).
  */
 const CLIENT_ENTRIES = [
-  'next-fluent',
-  'next-fluent/client',
-  'next-fluent/navigation',
-  'next-fluent/routing',
-  'next-fluent/formatter',
-  'next-fluent/utils',
-  'next-fluent/catalog',
+  '@rustokrs/next-fluent',
+  '@rustokrs/next-fluent/client',
+  '@rustokrs/next-fluent/navigation',
+  '@rustokrs/next-fluent/routing',
+  '@rustokrs/next-fluent/formatter',
+  '@rustokrs/next-fluent/utils',
+  '@rustokrs/next-fluent/catalog',
 ];
 
 /**
