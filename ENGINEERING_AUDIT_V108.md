@@ -19,10 +19,10 @@ The repository owner confirmed the public package identity:
 
 ## Release requirements still outstanding
 
-- Rebuild and synchronize tracked `dist/` from the updated source; generated files must not be edited by hand.
 - Confirm the npm account or organization controls the `@rustokrs` scope.
 - Configure npm Trusted Publishing for the exact package `@rustokrs/next-fluent` (or provide an authorized token).
-- Run the full CI and the publish workflow dry-run against the scoped package.
+- Complete a fresh full CI matrix on the synchronized `main` commit.
+- Run the publish workflow dry-run against the scoped package.
 
 ## Verification
 

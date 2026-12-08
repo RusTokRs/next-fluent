@@ -4,6 +4,7 @@ import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
+import { collectLocalClosure, relativeModuleSpecifiers } from './build-graph.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const dist = resolve(root, 'dist');
@@ -75,18 +76,7 @@ for (const name of entryNames) {
 // from the app runtime, so nothing that shares per-realm state is copied.
 const cjsEntries = ['plugin'];
 
-/** Local modules reachable from `entry`, so the CJS build stays as small as possible. */
-async function localClosure(entry, seen = new Set()) {
-  if (seen.has(entry)) return seen;
-  seen.add(entry);
-  const code = await readFile(resolve(srcDir, `${entry}.ts`), 'utf8');
-  for (const [, spec] of code.matchAll(/from\s+['"](\.\/[^'"]+)['"]/g)) {
-    await localClosure(spec.slice(2), seen);
-  }
-  return seen;
-}
-
-const cjsNames = [...(await localClosure(cjsEntries[0])).keys()].sort();
+const cjsNames = [...(await collectLocalClosure(cjsEntries[0], srcDir)).keys()].sort();
 const cjsDir = resolve(dist, 'cjs');
 await mkdir(cjsDir, { recursive: true });
 await build({
@@ -149,19 +139,17 @@ module.exports = Object.assign(module.exports.default, module.exports);
 `
 );
 
-// Every relative import in the built output must point at a file that exists.
-// The CJS closure is derived by scanning `src/plugin.ts` for `from './x'`, which
-// cannot see an `export … from './x'` or a dynamic `import('./x')`; without this
-// check such a module would be missing from `dist/cjs/` and the failure would
-// surface as a `MODULE_NOT_FOUND` inside a consumer's `next.config.js`, one
-// release away from the edit that caused it.
+// The CJS closure and emitted-output validation share one scanner for relative
+// imports, re-exports, side-effect imports, dynamic imports and require() calls.
+// A newly added local dependency must be emitted before a consumer's
+// `next.config.js` can attempt to load it.
 const emitted = [
   ...entryNames.map((name) => resolve(dist, `${name}.js`)),
   ...cjsNames.map((name) => resolve(cjsDir, `${name}.cjs`)),
 ];
 for (const file of emitted) {
   const code = await readFile(file, 'utf8');
-  for (const [, spec] of code.matchAll(/(?:from|require\()\s*['"](\.\.?\/[^'"]+)['"]/g)) {
+  for (const spec of relativeModuleSpecifiers(code)) {
     const target = resolve(dirname(file), spec);
     if (!existsSync(target)) {
       throw new Error(

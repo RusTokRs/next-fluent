@@ -1,12 +1,13 @@
 # Индекс аудитов
 
-Сто восемь проходов независимого инженерного аудита. Документы лежат в корне
+Сто девять проходов независимого инженерного аудита. Документы лежат в корне
 репозитория; этот файл — только навигация и статус, чтобы не перечитывать
 историю целиком.
 
 | Проход | Документ | Дата | Объём | Статус |
 | --- | --- | --- | --- | --- |
-| V108-01 | [`ENGINEERING_AUDIT_V108.md`](../ENGINEERING_AUDIT_V108.md) | 08.12.2026 | Rename npm package and all consumer-facing imports to `@rustokrs/next-fluent` | Source, analyzer, size budget, regression fixtures, metadata, docs, consumer tests, release guard and CI-generated dist updated; final matrix and npm scope setup pending |
+| V109-01 | [`ENGINEERING_AUDIT_V109.md`](../ENGINEERING_AUDIT_V109.md) | 08.12.2026 | Include side-effect, dynamic and CommonJS imports in the plugin's CommonJS dependency graph and output validation | Source and regression tests committed; local tests not run per owner; CI pending |
+| V108-01 | [`ENGINEERING_AUDIT_V108.md`](../ENGINEERING_AUDIT_V108.md) | 08.12.2026 | Rename npm package and all consumer-facing imports to `@rustokrs/next-fluent` | Source, analyzer, size budget, regression fixtures, metadata, docs, consumer tests, release guard and CI-generated dist updated; fresh CI matrix and npm scope/Trusted Publishing setup pending |
 | V107-01 | [`ENGINEERING_AUDIT_V107.md`](../ENGINEERING_AUDIT_V107.md) | 08.12.2026 | Record existing npm package-name collision as a release blocker; preserve name until owner chooses | External registry identity checked; no rename or publish without owner decision |
 | V106-01 | [`ENGINEERING_AUDIT_V106.md`](../ENGINEERING_AUDIT_V106.md) | 08.12.2026 | Require GitHub release tags to point to commits reachable from main | Source, workflow and regression test committed; CI pending; local tests not run per owner |
 | V105-01 | [`ENGINEERING_AUDIT_V105.md`](../ENGINEERING_AUDIT_V105.md) | 08.12.2026 | Verify explicit server subpaths are rejected from Client Components by real Next.js builds | Negative integration checks added; CI result pending; local tests not run per owner |
