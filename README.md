@@ -216,6 +216,8 @@ omitted port.
 
 ### 3. Server Configuration (`src/i18n/request.ts`)
 
+The `@rustokrs/next-fluent/server` and `@rustokrs/next-fluent/server-provider` entry points are server-only. Next.js rejects them when imported from a Client Component; keep these imports in Server Components, route handlers, and server-side configuration. Client Components should use the package root or `/client` entry.
+
 Configure message catalogs and request-level settings:
 
 ```typescript

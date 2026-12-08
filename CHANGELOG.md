@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Server/client boundary)
+
+- Mark the `/server` and `/server-provider` entry points as server-only so Next.js rejects them when imported into Client Components, rather than allowing request APIs and async Server Components into the browser module graph.
+
 ### Changed (Package identity)
 
 - The public npm package is now scoped as `@rustokrs/next-fluent`. Install and import it using the scoped name; the `next-fluent` CLI command and GitHub repository name remain unchanged.

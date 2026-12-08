@@ -1,3 +1,4 @@
+import 'server-only';
 import type { FluentBundle, FluentFunction } from '@fluent/bundle';
 import type {
   DefaultKey,

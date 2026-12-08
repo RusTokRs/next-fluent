@@ -1,3 +1,4 @@
+import 'server-only';
 import React from 'react';
 import { FluentProvider } from './client.js';
 import { getRequestConfigSnapshot } from './server.js';
