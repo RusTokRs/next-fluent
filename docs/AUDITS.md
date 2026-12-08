@@ -1,11 +1,12 @@
 # Индекс аудитов
 
-Сто восемнадцать проходов независимого инженерного аудита. Документы лежат в корне
+Сто девятнадцать проходов независимого инженерного аудита. Документы лежат в корне
 репозитория; этот файл — только навигация и статус, чтобы не перечитывать
 историю целиком.
 
 | Проход | Документ | Дата | Объём | Статус |
 | --- | --- | --- | --- | --- |
+| V119-01–V119-02 | [`ENGINEERING_AUDIT_V119.md`](../ENGINEERING_AUDIT_V119.md) | 08.12.2026 | Enforce configured locale boundaries on instance fallback loads and reject blocking special catalog files | Source and regression tests committed; generated dist synchronization and CI verification pending |
 | V118-01–V118-02 | [`ENGINEERING_AUDIT_V118.md`](../ENGINEERING_AUDIT_V118.md) | 08.12.2026 | Flush large piped CLI reports and distinguish the main branch from a same-named tag during manual publication | Fixes and regression tests committed; local tests not run per owner; CI verification pending |
 | V117-01–V117-03 | [`ENGINEERING_AUDIT_V117.md`](../ENGINEERING_AUDIT_V117.md) | 08.12.2026 | Enforce the createI18n configured locale allow-list for explicit API calls and canonicalize aliases before loaders and formatters run | All 8 matrix jobs passed lint, tests and coverage in #48134419471; dist synced from artifact #16200582777 in 0b7af; post-sync CI pending |
 | V116-01–V116-04 | [`ENGINEERING_AUDIT_V116.md`](../ENGINEERING_AUDIT_V116.md) | 08.12.2026 | Add a root-confined catalog reader for untrusted path components and symlink targets; document and consumer-test the safe loading path | All 8 matrix jobs passed lint, tests and coverage in #48134419471; dist synced from artifact #16200582777 in 0b7af; post-sync CI pending |

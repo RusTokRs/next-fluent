@@ -178,3 +178,27 @@ test('createI18n forwards a namespace to loadMessages for translations and fallb
     { locale: 'en', namespace: 'checkout' },
   ]);
 });
+
+test('createI18n validates and resolves locales at the fallback loader boundary', async () => {
+  const calls = [];
+  const runtime = createI18n({
+    locales: ['en', 'fr-CA'],
+    defaultLocale: 'en',
+    loadMessages: (locale, namespace) => {
+      calls.push({ locale, namespace });
+      return locale === 'en' ? 'checkout-title = Checkout' : 'checkout-fallback = Secours';
+    },
+  });
+  const t = await runtime.forLocale('en', { namespace: 'checkout', fallbackLocale: 'fr_ca' });
+  assert.equal(t('fallback'), 'Secours');
+  assert.deepEqual(calls, [
+    { locale: 'en', namespace: 'checkout' },
+    { locale: 'fr-CA', namespace: 'checkout' },
+  ]);
+
+  for (const options of [{ fallbackLocale: 'de' }, { fallbackLocales: ['de'] }]) {
+    calls.length = 0;
+    await assert.rejects(runtime.forLocale('en', options), /Unsupported request locale: de/);
+    assert.deepEqual(calls, [{ locale: 'en', namespace: undefined }]);
+  }
+});

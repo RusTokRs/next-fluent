@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Fallback locale loading and catalog file safety)
+
+- Validate fallback locale requests at the instance-scoped `createI18n` loader boundary and resolve aliases to the configured locale spelling.
+- Reject special catalog files before opening them and use nonblocking reads on supported POSIX platforms to prevent a named pipe from indefinitely blocking a request.
+
 ### Fixed (CLI output and release preflight)
 
 - Flush complete `next-fluent check` reports before exiting, including large JSON reports redirected to pipes, while preserving the success/failure exit code.

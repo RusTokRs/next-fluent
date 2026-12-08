@@ -113,10 +113,15 @@ export async function readCatalogFromRoot(root: string, ...segments: string[]): 
 
   let descriptor: Awaited<ReturnType<typeof fs.promises.open>> | undefined;
   try {
+    // Reject special files before opening them: opening a FIFO for blocking
+    // reads can hang indefinitely before descriptor.stat() ever runs.
+    if (!(await fs.promises.stat(realPath)).isFile()) throw new Error('not a regular file');
     // Open the resolved target, not the original symlink. O_NOFOLLOW closes
-    // the final-component swap window on platforms that support it.
+    // the final-component symlink swap window on platforms that support it.
+    // O_NONBLOCK also prevents a FIFO substituted after stat() from hanging.
     const noFollow = process.platform === 'win32' ? 0 : (fs.constants.O_NOFOLLOW ?? 0);
-    descriptor = await fs.promises.open(realPath, fs.constants.O_RDONLY | noFollow);
+    const nonBlock = process.platform === 'win32' ? 0 : (fs.constants.O_NONBLOCK ?? 0);
+    descriptor = await fs.promises.open(realPath, fs.constants.O_RDONLY | noFollow | nonBlock);
     if (!(await descriptor.stat()).isFile()) throw new Error('not a regular file');
     const content = await descriptor.readFile({ encoding: 'utf8' });
     // Match readCatalog(): the requested path extension determines whether

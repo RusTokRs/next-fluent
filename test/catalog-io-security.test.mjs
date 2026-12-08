@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 
 import { readCatalogFromRoot } from '../dist/catalog-reader.js';
 import { readCatalogFromRoot as readCatalogFromIo } from '../dist/catalog-io.js';
@@ -96,4 +97,37 @@ test('readCatalogFromRoot allows in-root symlinks and rejects external symlinks'
     () => readCatalogFromRoot(root, 'external-directory', 'secret.ftl'),
     /outside the catalog root/
   );
+});
+
+test('readCatalogFromRoot rejects a named pipe without waiting for a writer', (t) => {
+  if (process.platform === 'win32') {
+    t.skip('POSIX named pipes are not available on Windows');
+    return;
+  }
+  const root = temporaryDirectory('next-fluent-safe-catalog-fifo-');
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const fifo = spawnSync('mkfifo', [path.join(root, 'pipe.ftl')], { encoding: 'utf8' });
+  if (fifo.error?.code === 'ENOENT') {
+    t.skip('mkfifo is not installed');
+    return;
+  }
+  assert.ifError(fifo.error);
+  assert.equal(fifo.status, 0, fifo.stderr);
+
+  // Isolate the call so a regression cannot hang the main test runner.
+  const readerUrl = new URL('../dist/catalog-reader.js', import.meta.url).href;
+  const program = `
+    import assert from 'node:assert/strict';
+    import { readCatalogFromRoot } from ${JSON.stringify(readerUrl)};
+    await assert.rejects(
+      readCatalogFromRoot(process.argv[1], 'pipe.ftl'),
+      /Cannot read catalog file/
+    );
+  `;
+  const result = spawnSync(process.execPath, ['--input-type=module', '-e', program, root], {
+    encoding: 'utf8',
+    timeout: 5000,
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
 });
