@@ -57,8 +57,8 @@ const consumerFixture = path.join(root, 'test/fixtures/size/client-consumer.ts')
 /**
  * Public entry points a browser bundle can import: the package root plus the
  * pure-logic subpaths. Everything else is server-, edge- or build-time by
- * design — `catalog-io` and `usage` reach for `node:*`, and `check`,
- * `pick-messages`, `pseudo` and `typegen` pull in `@fluent/syntax`, a full FTL
+ * design — `catalog-io`, `catalog-reader` and `usage` reach for `node:*`, and
+ * `check`, `pick-messages`, `pseudo` and `typegen` pull in `@fluent/syntax`, a full FTL
  * parser, which is why they are published under their own paths instead of the
  * app entries (see `scripts/build.mjs`).
  */

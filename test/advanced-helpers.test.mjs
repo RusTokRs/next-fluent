@@ -110,7 +110,7 @@ test('createI18n rejects unsupported explicit locales before invoking instance l
 
   await assert.rejects(runtime.getMessages('fr'), /Unsupported request locale: fr/);
   await assert.rejects(runtime.getTranslations({ locale: 'fr' }), /Unsupported request locale: fr/);
-  await assert.rejects(runtime.forLocale('fr'), /Unsupported request locale: fr/);
+  assert.throws(() => runtime.forLocale('fr'), /Unsupported request locale: fr/);
   await assert.rejects(runtime.getFormatter({ locale: 'fr' }), /Unsupported request locale: fr/);
   await assert.rejects(runtime.getMessages(null), /Invalid request locale/);
   await assert.rejects(runtime.getTranslations({ locale: null }), /Invalid request locale/);

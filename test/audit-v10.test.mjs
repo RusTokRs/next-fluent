@@ -167,6 +167,7 @@ test('the size gate enumerates every browser-reachable entry point', async () =>
     '@rustokrs/next-fluent/check',
     '@rustokrs/next-fluent/usage',
     '@rustokrs/next-fluent/catalog-io',
+    '@rustokrs/next-fluent/catalog-reader',
     '@rustokrs/next-fluent/messages',
     '@rustokrs/next-fluent/pseudo',
     '@rustokrs/next-fluent/factory',
