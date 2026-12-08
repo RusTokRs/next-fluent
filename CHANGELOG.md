@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed (CLI)
 
+- Reject command-incompatible flags instead of returning success after ignoring them. Catalog collection and usage-source reads report filesystem failures through the CLI error path; non-regular input paths are rejected. Directory-mode pseudo generation rejects an output ending in `.ftl` regardless of case.
+- Deduplicate usage scans by real path across all default source roots, so a symlinked root cannot inflate dynamic or missing-key diagnostics.
+
 - `check --usage` now honors `next-fluent-ignore` only inside JavaScript/TypeScript comments; matching text in strings and JSX no longer suppresses diagnostics. The usage lexer also distinguishes regex literals after control conditions from division and handles postfix `++`/`--` correctly.
 - Pseudo-localization preflights physical paths and file identities for all inputs and outputs, rejecting symlink/hard-link aliases that would overwrite catalogs or collapse multiple outputs. Typegen rejects catalog output extensions and input aliases at CLI startup. Empty option values and usage-specific flags without `check --usage` now fail explicitly.
 - Pseudo-localization now revalidates the complete output set at each write boundary and atomically replaces each catalog through a temporary file staged under the destination directory on the same filesystem, so a late symlink/hard-link swap cannot truncate an input catalog.

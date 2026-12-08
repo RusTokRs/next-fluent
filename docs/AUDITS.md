@@ -1,11 +1,12 @@
 # Индекс аудитов
 
-Шестьдесят проходов независимого инженерного аудита. Документы лежат в корне
+Шестьдесят один проход независимого инженерного аудита. Документы лежат в корне
 репозитория; этот файл — только навигация и статус, чтобы не перечитывать
 историю целиком.
 
 | Проход | Документ | Дата | Объём | Статус |
 | --- | --- | --- | --- | --- |
+| V61-01–V61-04 | [`ENGINEERING_AUDIT_V61.md`](../ENGINEERING_AUDIT_V61.md) | 08.12.2026 | CLI: несовместимые флаги, повторный обход исходников, файловые ошибки и регрессии форматирования/каталогов | Исправлены CLI-дефекты, добавлены тесты; runtime src/dist в этом проходе не менялись; новый CI не проверен |
 | V60-01–V60-02 | [`ENGINEERING_AUDIT_V60.md`](../ENGINEERING_AUDIT_V60.md) | 08.12.2026 | Ложные `next-fluent-ignore` срабатывания вне комментариев; ошибочная классификация regex/division в usage lexer | Исправлены comment-only directives и контекст regex; добавлены регрессии; локальные build/tests оставлены владельцу, CI ожидается |
 | V59-01–V59-03 | [`ENGINEERING_AUDIT_V59.md`](../ENGINEERING_AUDIT_V59.md) | 08.12.2026 | Зацикливание canonical redirect при переходе локализованного маршрута на корень; криптографическая стойкость rewrite-token fallback; пробелы root-route coverage | Исправлены URL-base и token fallback; добавлены регрессии и root-path probes; пороги coverage не снижены; локальные тесты оставлены владельцу, CI после push ожидается |
 | V58-01–V58-06 | [`ENGINEERING_AUDIT_V58.md`](../ENGINEERING_AUDIT_V58.md) | 04.12.2026 | 6 исправлений: coverage runner, hash-collision memoization, locale redirects, URL traversal, cookie semantics, mutable Date snapshots | Исправления и регрессии добавлены; dist синхронизирован с CI artifact; build/lint/typecheck/tests/edge проходят; coverage gate открыт: 94.01% lines, 90.83% branches, 96.54% functions при порогах 97/93/96.5 |

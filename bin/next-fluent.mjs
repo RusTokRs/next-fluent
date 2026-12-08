@@ -147,19 +147,33 @@ if ((!options.usage || command !== 'check') &&
   process.exit(1);
 }
 
-const inputPath = resolveInputPath(options.input);
+// Reject flags that this command would otherwise silently ignore. A successful
+// exit must mean that the requested operation was actually performed.
+const invalidOptions = [];
+if (command !== 'typegen' && options.watch) invalidOptions.push('--watch');
+if (command !== 'check' && options.reference) invalidOptions.push('--reference');
+if (command !== 'check' && options.json) invalidOptions.push('--json');
+if (command !== 'check' && options.usage) invalidOptions.push('--usage');
+if (command === 'check' && options.output) invalidOptions.push('--output');
+if (invalidOptions.length > 0) {
+  console.error(`Error: ${invalidOptions.join(', ')} cannot be used with "${command}".`);
+  process.exit(1);
+}
 
-/**
- * Resolve aliases even when the leaf does not exist yet. A dangling symlink
- * must fail rather than be mistaken for an ordinary missing output path.
- */
+const inputPath = resolveInputPath(options.input);
+const inputStats = runGuarded(() => fs.statSync(inputPath));
+if (!inputStats.isDirectory() && !inputStats.isFile()) {
+  console.error(`Error: Input must be a regular file or directory: ${inputPath}`);
+  process.exit(1);
+}
+
 // ---------------------------------------------------------------------------
 // typegen
 // ---------------------------------------------------------------------------
 
 if (command === 'typegen') {
   const output = path.resolve(process.cwd(), options.output || DEFAULT_TYPEGEN_OUTPUT);
-  const files = collectCatalogFiles(inputPath);
+  const files = runGuarded(() => collectCatalogFiles(inputPath));
   if (files.length === 0) {
     console.error(`Error: No catalogs found in ${inputPath}.`);
     process.exit(1);
@@ -204,7 +218,7 @@ if (command === 'typegen') {
 // ---------------------------------------------------------------------------
 
 if (command === 'check') {
-  if (!fs.statSync(inputPath).isDirectory()) {
+  if (!inputStats.isDirectory()) {
     console.error('Error: "check" needs a directory with one catalog per locale.');
     process.exit(1);
   }
@@ -235,9 +249,11 @@ if (command === 'check') {
 
   let usageReport = null;
   if (options.usage) {
-    const sourceDirs = (options.src ? [options.src] : ['app', 'src', 'pages', 'components'])
-      .map((candidate) => path.resolve(process.cwd(), candidate))
-      .filter((candidate) => fs.existsSync(candidate) && fs.statSync(candidate).isDirectory());
+    const sourceDirs = runGuarded(() =>
+      (options.src ? [options.src] : ['app', 'src', 'pages', 'components'])
+        .map((candidate) => path.resolve(process.cwd(), candidate))
+        .filter((candidate) => fs.existsSync(candidate) && fs.statSync(candidate).isDirectory())
+    );
     if (sourceDirs.length === 0) {
       console.error(
         'Error: --usage needs a source directory to scan. Pass --src <dir> ' +
@@ -245,15 +261,25 @@ if (command === 'check') {
       );
       process.exit(1);
     }
-    const files = sourceDirs.flatMap((dir) => collectSourceFiles(dir));
-    const sources = files.map((file) => {
-      const relative = path.relative(process.cwd(), file);
-      return {
-        // Outside the working directory a relative path would be all `..`;
-        // the absolute one is more readable in a report.
-        path: relative.startsWith('..') ? file : relative,
-        content: fs.readFileSync(file, 'utf8'),
-      };
+    const sources = runGuarded(() => {
+      // collectSourceFiles deduplicates within one root. The CLI can walk
+      // several roots, including aliases of one another, so share a real-path
+      // set across all of them as well.
+      const seen = new Set();
+      const result = [];
+      for (const dir of sourceDirs) {
+        for (const file of collectSourceFiles(dir)) {
+          const real = fs.realpathSync(file);
+          if (seen.has(real)) continue;
+          seen.add(real);
+          const relative = path.relative(process.cwd(), file);
+          result.push({
+            path: relative === '..' || relative.startsWith(`..${path.sep}`) ? file : relative,
+            content: fs.readFileSync(file, 'utf8'),
+          });
+        }
+      }
+      return result;
     });
     usageReport = runGuarded(() =>
       analyzeUsage(catalogs, sources, {
@@ -303,7 +329,7 @@ if (command === 'pseudo') {
   }
 
   const resolvedOutput = path.resolve(process.cwd(), outputArg);
-  const files = collectCatalogFiles(inputPath);
+  const files = runGuarded(() => collectCatalogFiles(inputPath));
   if (files.length === 0) {
     console.error(`Error: No catalogs found in ${inputPath}.`);
     process.exit(1);
@@ -312,8 +338,8 @@ if (command === 'pseudo') {
   // Generate every catalog before touching outputs, then stage the full set.
   // The commit phase keeps backups and rolls back earlier replacements if a
   // later filesystem operation fails.
-  const isDirectoryInput = fs.statSync(inputPath).isDirectory();
-  if (isDirectoryInput && resolvedOutput.endsWith('.ftl')) {
+  const isDirectoryInput = inputStats.isDirectory();
+  if (isDirectoryInput && /\.ftl$/i.test(resolvedOutput)) {
     console.error('Error: --output must be a directory when --input is a directory.');
     process.exit(1);
   }

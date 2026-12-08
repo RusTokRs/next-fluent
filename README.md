@@ -759,6 +759,11 @@ npx next-fluent check --input messages --src app --usage
 | `dynamic` | `t(key)` or `` t(`x-${id}`) `` — unverifiable statically, listed for review | advisory |
 | `unused` | a catalog key no call site references — a safe-delete candidate | advisory |
 
+CLI options are command-specific: `--watch` belongs to `typegen`, `--reference`,
+`--json` and `--usage` belong to `check`, and `--output` belongs to
+`typegen` or `pseudo`. Incompatible options fail explicitly instead of being
+silently ignored.
+
 Advisories never fail the build; pass `--strict-usage` to make them fail, or
 `--allow-unused` to skip the dead-key report entirely. Because a false "unused"
 is the classic way to lose trust in such a tool, the analyzer is deliberately
