@@ -382,6 +382,12 @@ function isCurrentRequestLocale(locale: string): boolean {
 }
 
 async function loadConfig(locale: string, override?: RequestConfigFn): Promise<RequestConfigResult> {
+  // Locale values may originate in route params or explicit public API options.
+  // Validate them before invoking application code: request configs commonly
+  // use the locale to construct a catalog file path.
+  if (!canonicalizeLocale(locale)) {
+    throw new Error('[next-fluent] Invalid request locale.');
+  }
   const configFn = override ?? await resolveConfigFn();
   if (!configFn) return { locale, messages: '' };
   const result = await runConfigFn(configFn, locale);
