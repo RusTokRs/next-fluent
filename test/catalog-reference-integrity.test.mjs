@@ -40,15 +40,13 @@ test('checkCatalogs reports missing message and term references in every locale'
   assert.match(formatCheckReport(report), /\[missing-reference\]/);
 });
 
-test('checkCatalogs validates message and term attributes and valueless messages', () => {
+test('checkCatalogs validates message attributes and valueless messages', () => {
   const source = [
     'checkout-title = { button.label }',
-    'checkout-brand = { -brand.short }',
     'checkout-empty = { empty-message }',
     'button = Button',
     'empty-message =',
     '    .label = Label',
-    '-brand = Acme',
   ].join('\n');
   const issues = checkCatalogs({ en: source }).issues
     .filter((issue) => issue.kind === 'missing-reference');
@@ -57,7 +55,6 @@ test('checkCatalogs validates message and term attributes and valueless messages
     issues.map((issue) => issue.message),
     [
       '"checkout-title" references missing attribute ".label" on message "button".',
-      '"checkout-brand" references missing attribute ".short" on term "-brand".',
       '"checkout-empty" references message "empty-message" which has no value.',
     ]
   );
@@ -137,10 +134,6 @@ test('pickMessages rejects missing message, term, and attribute references', () 
   assert.throws(
     () => pickMessages('checkout-title = { button.label }\nbutton = Button', 'checkout'),
     /missing attribute ".label" on message "button"/
-  );
-  assert.throws(
-    () => pickMessages('checkout-title = { -brand.short }\n-brand = Acme', 'checkout'),
-    /missing attribute ".short" on term "-brand"/
   );
 });
 

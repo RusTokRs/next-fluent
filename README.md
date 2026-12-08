@@ -757,7 +757,7 @@ available programmatically as `checkCatalogs()` from
 `@rustokrs/next-fluent/check`.
 
 The `missing-reference` issue kind covers an absent message or term, an absent
-referenced attribute, or a message reference whose target has no value.
+referenced message attribute, or a message reference whose target has no value.
 Duplicate term IDs are reported alongside duplicate message IDs.
 
 The server runtime reports the same class of problem from the other side: Fluent's

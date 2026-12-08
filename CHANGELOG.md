@@ -18,7 +18,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed (Fluent reference integrity)
 
-- Report missing Fluent message and term references, missing referenced attributes, and message references whose target has no value in `next-fluent check`.
+- Report missing Fluent message and term references, missing referenced message attributes, and message references whose target has no value in `next-fluent check`.
 - Make `pickMessages` reject unresolved references in selected namespaces and their transitive dependencies instead of serializing client catalogs that cannot format.
 - Validate against final effective definitions across resource arrays, suppress cascaded missing-reference reports for already-unparsable targets, and report duplicate term IDs.
 - Normalize dotted namespace names to the same kebab prefix used by translator resolution when pruning catalogs (for example, `app.nav` selects `app-nav-*`).
