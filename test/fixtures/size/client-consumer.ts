@@ -17,14 +17,14 @@
  * It is type-checked by neither `tsc` nor eslint (see the ignore list in
  * `eslint.config.js`): esbuild only has to resolve and bundle it.
  */
-import { defineRouting } from 'next-fluent/routing';
+import { defineRouting } from '@rustokrs/next-fluent/routing';
 import {
   assertSafeHref,
   createNavigation,
   formatUrlObject,
   isExternalUrl,
   resolveLocalizedPathname,
-} from 'next-fluent/navigation';
+} from '@rustokrs/next-fluent/navigation';
 import {
   FluentProvider,
   FormattedMessage,
@@ -37,7 +37,7 @@ import {
   useNow,
   useMessages,
   hasLocale,
-} from 'next-fluent';
+} from '@rustokrs/next-fluent';
 
 export const routing = defineRouting({
   locales: ['en', 'ru'],
