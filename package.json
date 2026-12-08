@@ -1,5 +1,5 @@
 {
-  "name": "next-fluent",
+  "name": "@rustokrs/next-fluent",
   "version": "0.1.0",
   "description": "Modern, lightweight Project Fluent (Mozilla) localization library for Next.js App Router (RSC + Client Components)",
   "type": "module",
