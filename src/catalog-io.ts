@@ -102,6 +102,10 @@ export function readCatalogFromRoot(root: string, ...segments: string[]): string
     segment === '..' ||
     segment.includes('/') ||
     segment.includes('\\') ||
+    segment.includes(':') ||
+    segment.endsWith('.') ||
+    segment.endsWith(' ') ||
+    /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(segment) ||
     path.isAbsolute(segment) ||
     path.win32.isAbsolute(segment) ||
     path.win32.parse(segment).root !== '' ||
@@ -160,7 +164,9 @@ export function readCatalogFromRoot(root: string, ...segments: string[]): string
     descriptor = fs.openSync(realPath, fs.constants.O_RDONLY | noFollow);
     if (!fs.fstatSync(descriptor).isFile()) throw new Error('not a regular file');
     const content = fs.readFileSync(descriptor, 'utf8');
-    return parseCatalogContent(realPath, content);
+    // Match readCatalog(): the requested path extension determines whether
+    // content is FTL or JSON, even when an in-root symlink has another name.
+    return parseCatalogContent(candidate, content);
   } catch (error) {
     throw new Error(
       '[next-fluent] Cannot read catalog file "' + segments.join('/') + '" safely beneath "' + root + '".',

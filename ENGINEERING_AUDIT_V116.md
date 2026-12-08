@@ -11,7 +11,8 @@
 
 - Add \`readCatalogFromRoot(root, ...segments)\` to the existing Node-only \`catalog-io\` entry. It validates every raw component before path resolution, rejects absolute/drive-qualified paths, separators, empty and dot segments, control characters, and unsupported extensions.
 - Resolve the trusted root and target with \`realpath\`; reject any target outside the root, while continuing to allow symlinks whose resolved target remains inside it.
-- Require the target to be a regular file and open the resolved target with \`O_NOFOLLOW\` where the platform supports it, then parse FTL/JSON through the same shared content parser as \`readCatalog\`.
+- Require the target to be a regular file and open the resolved target with \`O_NOFOLLOW\` where the platform supports it, then parse FTL/JSON through the same shared content parser as \`readCatalog\`, using the requested filename extension for compatibility with in-root aliases.
+- Reject Windows drive/alternate-stream syntax, trailing dot/space aliases and reserved device-name components in addition to POSIX traversal forms.
 - Update the documented server loader to use the root-confined API and extend the installed-consumer contract.
 - Add adversarial tests for traversal, absolute and Windows paths, invalid extensions, missing roots, JSON conversion, BOM handling, and internal/external symlinks.
 

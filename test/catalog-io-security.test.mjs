@@ -33,6 +33,9 @@ test('readCatalogFromRoot rejects traversal, absolute paths and non-catalog exte
     ['/tmp/outside.ftl'],
     ['C:\\outside.ftl'],
     ['nested\\en.ftl'],
+    ['locale:stream', 'en.ftl'],
+    ['.. ', 'en.ftl'],
+    ['con', 'en.ftl'],
     [''],
     ['bad\u0000name.ftl'],
     ['notes.md'],
@@ -66,6 +69,7 @@ test('readCatalogFromRoot allows in-root symlinks and rejects external symlinks'
   try {
     fs.symlinkSync(internal, path.join(root, 'internal-link.ftl'), 'file');
     fs.symlinkSync(external, path.join(root, 'external-link.ftl'), 'file');
+    fs.symlinkSync(outside, path.join(root, 'external-directory'), 'dir');
   } catch (error) {
     if (['EPERM', 'EACCES', 'ENOTSUP', 'UNKNOWN'].includes(error?.code)) {
       t.skip('this platform does not permit creating file symlinks');
@@ -77,6 +81,10 @@ test('readCatalogFromRoot allows in-root symlinks and rejects external symlinks'
   assert.equal(readCatalogFromRoot(root, 'internal-link.ftl'), 'inside = Safe\n');
   assert.throws(
     () => readCatalogFromRoot(root, 'external-link.ftl'),
+    /outside the catalog root/
+  );
+  assert.throws(
+    () => readCatalogFromRoot(root, 'external-directory', 'secret.ftl'),
     /outside the catalog root/
   );
 });
