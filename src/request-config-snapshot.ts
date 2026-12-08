@@ -49,7 +49,14 @@ function snapshotFormatGroup<T>(group: T): T {
   if (!isRecord(group)) return group;
   const clone: Record<string, unknown> = {};
   for (const [name, options] of Object.entries(group)) {
-    clone[name] = isRecord(options) ? { ...options } : options;
+    // Named formats are user keys; define them as data properties so `__proto__`
+    // remains a valid own key instead of invoking Object.prototype's setter.
+    Object.defineProperty(clone, name, {
+      value: isRecord(options) ? { ...options } : options,
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    });
   }
   return clone as T;
 }

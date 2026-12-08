@@ -11,6 +11,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Return independent, validated FTL-array and JSON catalog copies from `createI18n().getMessages()` so callers cannot mutate the loader-owned source used by later translations.
 - Align the Next.js integration fixture with request-config snapshot isolation while retaining explicit-source bundle-cache mutation coverage.
 - Preserve same-named search parameters when optional catch-all route segments are absent, correctly prioritize localized public static routes over internal fallbacks, and avoid inherited Object.prototype values when resolving route parameters.
+- Preserve special named Intl format keys during defensive cloning, including own `__proto__` keys, without changing the cloned format group's prototype.
 
 ### Fixed (Request-config snapshot isolation)
 

@@ -450,3 +450,12 @@ test('global formatter snapshots timeZone before asynchronous locale resolution'
     server.configureServerI18n(BASELINE);
   }
 });
+
+
+test('request config snapshots preserve special named Intl format keys', () => {
+  const formats = JSON.parse('{"dateTime":{"__proto__":{"dateStyle":"short"}}}');
+  const snapshot = snapshotRequestConfigResult({ messages: '', formats });
+
+  assert.equal(Object.hasOwn(snapshot.formats.dateTime, '__proto__'), true);
+  assert.deepEqual(snapshot.formats.dateTime['__proto__'], { dateStyle: 'short' });
+});

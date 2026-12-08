@@ -16,6 +16,7 @@ Reviewed the current `main` request-config, server formatter, instance factory, 
 - **V122-08 (P2, absent optional catch-all consumed search query):** route matching represented an absent optional catch-all as an empty array, but the consumed-query list still included its name. String hrefs therefore lost a same-named query parameter even though it was not used as a path segment. Only mark non-empty route parameter values as consumed.
 - **V122-09 (P1, static paths bypassed localized-template precedence):** `parameter()` returns `null` for static segments, but the explicit-template check compared its result with `undefined`. This treated every exact static path as an explicit parameterized template and returned the first route in declaration order, potentially choosing an internal fallback over another route's localized public path. Compare against `null` so only actual parameter templates take the shortcut.
 - **V122-10 (P2, prototype property names broke route parameter lookup):** route parameter names such as `constructor` are valid, but `renderTemplate()` read from a normal object without checking ownership. A missing parameter therefore resolved to `Object.prototype.constructor` and caused a secondary TypeError instead of the documented missing-parameter error. Read route parameter values only when the params object owns the key.
+- **V122-11 (P2, special named Intl formats were lost during snapshotting):** `snapshotFormatGroup()` copied user-defined format names with assignment to a plain object. An own `__proto__` format name invoked the legacy prototype setter, disappeared from the group and could change its prototype. Define own data properties so all supported named formats survive defensive snapshots.
 
 ## Regression coverage
 
@@ -24,7 +25,7 @@ Reviewed the current `main` request-config, server formatter, instance factory, 
 - Mutate the time-zone option after starting global and instance `getFormatter()`; verify both formatters use the invocation-time zone.
 - Update the real Next.js integration fixture to verify public request-snapshot isolation and explicit-source bundle-cache invalidation independently.
 - Keep tests that import the Next middleware/factory entry out of the request-storage harness file so Next 16 captures the intended AsyncLocalStorage implementation.
-- Verify optional catch-all query preservation, localized public-route precedence over internal fallbacks, and safe handling of parameter names that collide with Object.prototype properties.
+- Verify optional catch-all query preservation, localized public-route precedence over internal fallbacks, safe handling of parameter names that collide with Object.prototype properties, and preservation of special named Intl format keys during request-config cloning.
 
 ## Verification
 
