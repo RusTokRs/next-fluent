@@ -3,7 +3,7 @@ import {
   collectFluentReferences,
   effectiveTerms,
   findCatalogReferenceProblems,
-  unresolvedCatalogReferencesError
+  invalidCatalogReferencesError
 } from "./catalog-references.js";
 import { effectiveMessages, junkEntries, parseFtlSources, unparsableCatalogError } from "./ftl-parse.js";
 import { stripCatalogBom, toFluentSource } from "./catalog.js";
@@ -82,7 +82,7 @@ function pickMessages(messages, namespace, options = {}) {
   });
   if (referenceProblems.length > 0) {
     const label = namespaces.length === 1 ? 'The "' + namespaces[0] + '" namespace' : "The selected namespaces";
-    throw unresolvedCatalogReferencesError(referenceProblems, label);
+    throw invalidCatalogReferencesError(referenceProblems, label);
   }
   const output = [];
   for (const entry of resource.body) {

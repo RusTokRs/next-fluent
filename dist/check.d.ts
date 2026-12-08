@@ -4,10 +4,10 @@ import { type MessageSource } from './catalog';
  *
  * Missing translations usually surface as runtime fallbacks in production. This
  * compares every locale against a reference catalog and reports keys that are
- * missing, unexpected, duplicated or unparsable, as well as unresolved Fluent
- * message and term references — before the app ships.
+ * missing, unexpected, duplicated or unparsable, as well as unresolved or
+ * cyclic Fluent message and term references — before the app ships.
  */
-export type CatalogIssueKind = 'missing' | 'extra' | 'duplicate' | 'parse-error' | 'missing-reference';
+export type CatalogIssueKind = 'missing' | 'extra' | 'duplicate' | 'parse-error' | 'missing-reference' | 'cyclic-reference';
 export interface CatalogIssue {
     kind: CatalogIssueKind;
     locale: string;

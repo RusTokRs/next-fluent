@@ -84,7 +84,7 @@ function checkCatalogs(catalogs, options = {}) {
     }
     for (const problem of current.referenceProblems) {
       issues.push({
-        kind: "missing-reference",
+        kind: problem.kind,
         locale,
         key: problem.sourceId,
         message: problem.message
