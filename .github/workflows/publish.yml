@@ -38,8 +38,12 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22.x
-          cache: npm
           registry-url: https://registry.npmjs.org
+
+      # Match CI and packageManager; OIDC requires npm >= 11.5.1.
+      # Do not restore shared caches in the release job.
+      - name: Pin npm for reproducible lockfile installs and OIDC
+        run: npm install --global npm@11.6.2
 
       - name: Install dependencies
         run: npm ci

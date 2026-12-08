@@ -1,11 +1,12 @@
 # Индекс аудитов
 
-Восемьдесят восемь проходов независимого инженерного аудита. Документы лежат в корне
+Восемьдесят девять проходов независимого инженерного аудита. Документы лежат в корне
 репозитория; этот файл — только навигация и статус, чтобы не перечитывать
 историю целиком.
 
 | Проход | Документ | Дата | Объём | Статус |
 | --- | --- | --- | --- | --- |
+| V89-01 | [`ENGINEERING_AUDIT_V89.md`](../ENGINEERING_AUDIT_V89.md) | 08.12.2026 | Align release npm version with CI and avoid shared release cache | Workflow updated; live publication not verified |
 | V88-01 | [`ENGINEERING_AUDIT_V88.md`](../ENGINEERING_AUDIT_V88.md) | 08.12.2026 | Exercise the actual npm tarball and consumer ESM resolution | Consumer contract updated; CI pending |
 | V87-01 | [`ENGINEERING_AUDIT_V87.md`](../ENGINEERING_AUDIT_V87.md) | 08.12.2026 | Restore reserved query-key semantics for empty optional catch-all parameters | Reverted incompatible V82 behavior and its test; original consumed-name contract restored |
 | V86-01 | [`ENGINEERING_AUDIT_V86.md`](../ENGINEERING_AUDIT_V86.md) | 08.12.2026 | Detect explicit route templates despite trailing or repeated separators | Source and regression cases committed; CI pending |
