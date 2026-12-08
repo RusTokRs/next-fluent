@@ -1,0 +1,49 @@
+function isSafeNamespaceName(namespace) {
+  return namespace.length > 0 && namespace !== "." && namespace !== ".." && !namespace.includes("/") && !namespace.includes("\\") && !namespace.includes("\0");
+}
+const INVALID_NAMESPACE = '[next-fluent] "namespace" must contain non-empty, path-safe namespace names.';
+function normalizeNamespaceSelection(value) {
+  if (value === void 0) return void 0;
+  if (typeof value === "string") {
+    if (value === "") return void 0;
+    if (!isSafeNamespaceName(value)) throw new TypeError(INVALID_NAMESPACE);
+    return value;
+  }
+  if (!Array.isArray(value) || value.length === 0) throw new TypeError(INVALID_NAMESPACE);
+  const entries = value;
+  const snapshot = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (let index = 0; index < entries.length; index++) {
+    if (!Object.hasOwn(entries, index)) {
+      throw new TypeError('[next-fluent] "namespace" must not be a sparse array.');
+    }
+    const namespace = entries[index];
+    if (typeof namespace !== "string" || !isSafeNamespaceName(namespace)) {
+      throw new TypeError(INVALID_NAMESPACE);
+    }
+    if (!seen.has(namespace)) {
+      seen.add(namespace);
+      snapshot.push(namespace);
+    }
+  }
+  return Object.freeze(snapshot);
+}
+function namespaceSelectionCacheKey(value) {
+  const normalized = normalizeNamespaceSelection(value);
+  return normalized === void 0 ? "" : JSON.stringify(normalized);
+}
+function namespaceSelectionFromCacheKey(key) {
+  if (key === "") return void 0;
+  return normalizeNamespaceSelection(JSON.parse(key));
+}
+function namespaceSelectionToArray(value) {
+  const normalized = normalizeNamespaceSelection(value);
+  if (normalized === void 0) return void 0;
+  return typeof normalized === "string" ? [normalized] : normalized;
+}
+export {
+  namespaceSelectionCacheKey,
+  namespaceSelectionFromCacheKey,
+  namespaceSelectionToArray,
+  normalizeNamespaceSelection
+};
