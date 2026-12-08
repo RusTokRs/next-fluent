@@ -13,7 +13,8 @@ The repository owner confirmed the public package identity:
 - Update `package.json` and both package-name fields in lockfile v3.
 - Change all current consumer-facing import examples and integration fixtures to `@rustokrs/next-fluent` and its subpaths.
 - Change the plugin's virtual self-reference from `next-fluent/config` to `@rustokrs/next-fluent/config` for Webpack and Turbopack.
-- Update the installed-consumer contract, Server/Client negative-build checks, scoped fixture symlink, README, migration guide, contributor instructions, and changelog.
+- Update the installed-consumer contract, Server/Client negative-build checks, both Next.js fixture symlinks, README, migration guide, contributor instructions, and changelog.
+- Add a package-identity regression test and make release preflight reject any manifest name other than `@rustokrs/next-fluent` or a non-public scoped publish configuration.
 - Preserve the executable name `next-fluent`, GitHub repository URL, product branding, and existing routing/header names. They are not npm package specifiers.
 
 ## Release requirements still outstanding
