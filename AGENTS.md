@@ -4,7 +4,7 @@ Repository-wide instructions for contributors and coding agents. These rules app
 
 ## Project at a glance
 
-- Package: `next-fluent`, an i18n library built on Mozilla Project Fluent for the Next.js App Router.
+- Package: `@rustokrs/next-fluent` (project name: `next-fluent`), an i18n library built on Mozilla Project Fluent for the Next.js App Router.
 - Runtime targets: Node.js 22+, React 19+, Next.js 15.3–16.x.
 - The library has separate browser/client, React Server Component/server, middleware/edge, and build-time tooling entry points. Keeping those boundaries intact is a release requirement.
 - The package is ESM-first. The Next.js config plugin also ships a CommonJS build for `next.config.js`.
@@ -25,9 +25,9 @@ Before making a change, read the relevant sections of `README.md`, `package.json
 
 - `src/index-browser.ts` is the browser-safe package facade. The package root's normal/default and browser exports resolve to its build.
 - `src/index-server.ts` extends the browser facade with server-only exports and is selected by the `react-server` export condition. Keep server-only modules out of the browser graph.
-- `next-fluent/server` is for Server Components and server request APIs; `next-fluent/client` is for Client Components and React hooks.
+- `@rustokrs/next-fluent/server` is for Server Components and server request APIs; `@rustokrs/next-fluent/client` is for Client Components and React hooks.
 - `src/middleware.ts` must remain safe for the Next.js edge runtime. Do not introduce Node built-ins, `require()`, `__dirname`, `__filename`, React, or `next/headers` into its dependency graph. The edge check bundles and executes the middleware, not just typechecks it.
-- `next-fluent/plugin` runs in the Node.js Next config process and intentionally has ESM and CommonJS outputs. Preserve both `next.config.mjs` and `next.config.js` consumer behavior.
+- `@rustokrs/next-fluent/plugin` runs in the Node.js Next config process and intentionally has ESM and CommonJS outputs. Preserve both `next.config.mjs` and `next.config.js` consumer behavior.
 - When adding or changing a public entry point, update the `exports` map in `package.json`, the source facade/build as appropriate, README documentation, and the consumer contract checks in `scripts/test-consumer.mjs`.
 
 ## TypeScript 7 and public type contracts
