@@ -355,9 +355,9 @@ test('request-config snapshots isolate FTL arrays and nested JSON catalogs', () 
   const ftlSnapshot = snapshotRequestConfigResult({ locale: 'en', messages: ftlMessages });
   ftlMessages[0] = 'hello = Mutated by loader';
   assert.equal(ftlSnapshot.messages[0], 'hello = Original array');
-  ftlSnapshot.messages[0] = 'hello = Mutated by consumer';
   const ftlConsumerSnapshot = snapshotRequestConfigResult(ftlSnapshot);
-  assert.equal(ftlConsumerSnapshot.messages[0], 'hello = Original array');
+  ftlConsumerSnapshot.messages[0] = 'hello = Mutated by consumer';
+  assert.equal(ftlSnapshot.messages[0], 'hello = Original array');
 
   const jsonMessages = { greeting: { title: 'Original JSON' } };
   const jsonSnapshot = snapshotRequestConfigResult({ locale: 'en', messages: jsonMessages });
