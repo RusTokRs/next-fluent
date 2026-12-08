@@ -4,12 +4,12 @@
  *
  * Two rules keep the measurement honest:
  *
- * 1. Import through the published specifiers (`next-fluent`,
- *    `next-fluent/navigation`, `next-fluent/routing`), never through `src/`
+ * 1. Import through the published specifiers (`@rustokrs/next-fluent`,
+ *    `@rustokrs/next-fluent/navigation`, `@rustokrs/next-fluent/routing`), never through `src/`
  *    relative paths: the exports map decides the module graph, and the fixture
  *    must see exactly what a consumer sees.
- * 2. List every runtime export of the client entries (`next-fluent/client`,
- *    `next-fluent/navigation`). Unused exports are the one thing a bundler
+ * 2. List every runtime export of the client entries (`@rustokrs/next-fluent/client`,
+ *    `@rustokrs/next-fluent/navigation`). Unused exports are the one thing a bundler
  *    removes, so this file is the definition of "the client bundle"; a newly
  *    exported client API that is missing here would silently stop being
  *    measured. `test/audit-v8.test.mjs` fails if an export is missing.
