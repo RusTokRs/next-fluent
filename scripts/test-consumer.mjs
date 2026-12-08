@@ -62,7 +62,7 @@ console.log('\n[next-fluent] declared dependencies');
   }
   for (const file of files) {
     // Strip whole-line and block comments first: prose such as
-    // "a `next.config.js` calls `require('next-fluent/plugin')`" is not an
+    // "a `next.config.js` calls `require('@rustokrs/next-fluent/plugin')`" is not an
     // import. Only full-line comments are removed, so strings stay intact.
     const code = (await readFile(file, 'utf8'))
       .replace(/\/\*[\s\S]*?\*\//g, '')
@@ -84,7 +84,7 @@ console.log('\n[next-fluent] declared dependencies');
       bare.get(name).add(path.basename(file));
     }
   }
-  // The package refers to itself through `next-fluent/config`, a virtual module
+  // The package refers to itself through `@rustokrs/next-fluent/config`, a virtual module
   // the plugin aliases to the app's request config. Anything else self-imported
   // would be a mistake, so only that one specifier is allowed.
   for (const key of [...bare.keys()].filter((k) => k === pkg.name || k.startsWith(`${pkg.name}/`))) {
@@ -105,7 +105,7 @@ console.log('\n[next-fluent] declared dependencies');
 // ---------------------------------------------------------------------------
 // Build the throwaway consumer
 // ---------------------------------------------------------------------------
-const consumer = await mkdtemp(path.join(tmpdir(), 'next-fluent-consumer-'));
+const consumer = await mkdtemp(path.join(tmpdir(), '@rustokrs/next-fluent-consumer-'));
 const modules = path.join(consumer, 'node_modules');
 
 function runNpm(args, cwd) {
@@ -204,7 +204,7 @@ try {
     const configPath = path.join(consumer, 'next.config.js');
     await writeFile(
       configPath,
-      `const createNextFluentPlugin = require('next-fluent/plugin');\n` +
+      `const createNextFluentPlugin = require('@rustokrs/next-fluent/plugin');\n` +
         `const withNextFluent = createNextFluentPlugin();\n` +
         `module.exports = withNextFluent({ reactStrictMode: true });\n`
     );
@@ -212,11 +212,11 @@ try {
       process.execPath,
       ['-e', `const c = require(${JSON.stringify(configPath)});
 const out = c.webpack({ resolve: { alias: {} }, plugins: [] }, { isServer: true, dev: false, dir: ${JSON.stringify(consumer)}, nextRuntime: 'nodejs' });
-console.log(JSON.stringify({ keys: Object.keys(c), alias: out.resolve.alias['next-fluent/config'] }));`],
+console.log(JSON.stringify({ keys: Object.keys(c), alias: out.resolve.alias['@rustokrs/next-fluent/config'] }));`],
       { cwd: consumer, encoding: 'utf8' }
     );
     if (result.status !== 0) {
-      bad('require(\'next-fluent/plugin\') is callable', result.stderr.trim().split('\n').slice(0, 4).join(' | '));
+      bad('require(\'@rustokrs/next-fluent/plugin\') is callable', result.stderr.trim().split('\n').slice(0, 4).join(' | '));
     } else {
       const parsed = JSON.parse(result.stdout.trim());
       if (!parsed.keys.includes('webpack') || !parsed.keys.includes('turbopack')) {
@@ -226,7 +226,7 @@ console.log(JSON.stringify({ keys: Object.keys(c), alias: out.resolve.alias['nex
         // what the `import.meta.url` -> `__filename` shim is for.
         bad('alias points at the consumer project', `got ${parsed.alias}`);
       } else {
-        ok('require(\'next-fluent/plugin\') is callable');
+        ok('require(\'@rustokrs/next-fluent/plugin\') is callable');
         ok('webpack + turbopack wired', parsed.keys.join(', '));
         ok('alias resolves inside the consumer', parsed.alias);
       }
@@ -241,7 +241,7 @@ console.log(JSON.stringify({ keys: Object.keys(c), alias: out.resolve.alias['nex
     const configPath = path.join(consumer, 'next.config.mjs');
     await writeFile(
       configPath,
-      `import createNextFluentPlugin from 'next-fluent/plugin';\n` +
+      `import createNextFluentPlugin from '@rustokrs/next-fluent/plugin';\n` +
         `export default createNextFluentPlugin()({ reactStrictMode: true });\n`
     );
     const result = spawnSync(
@@ -266,12 +266,12 @@ console.log(JSON.stringify(Object.keys(c)));`],
   {
     await writeFile(
       path.join(consumer, 'app.mts'),
-      `import createNextFluentPlugin from 'next-fluent/plugin';\n` +
-        `import { defineRouting } from 'next-fluent/routing';\n` +
-        `import { createI18nMiddleware } from 'next-fluent/middleware';\n` +
-        `import { getTranslations } from 'next-fluent/server';\n` +
+      `import createNextFluentPlugin from '@rustokrs/next-fluent/plugin';\n` +
+        `import { defineRouting } from '@rustokrs/next-fluent/routing';\n` +
+        `import { createI18nMiddleware } from '@rustokrs/next-fluent/middleware';\n` +
+        `import { getTranslations } from '@rustokrs/next-fluent/server';\n` +
         `// @ts-expect-error The default root entry must not expose server-only APIs.\n` +
-        `import { getMessages as getMessagesFromDefaultRoot } from 'next-fluent';\n\n` +
+        `import { getMessages as getMessagesFromDefaultRoot } from '@rustokrs/next-fluent';\n\n` +
         `const routing = defineRouting({ locales: ['en', 'ru'], defaultLocale: 'en' });\n` +
         `const middleware = createI18nMiddleware(routing);\n` +
         `const withNextFluent: ReturnType<typeof createNextFluentPlugin> = createNextFluentPlugin();\n\n` +
@@ -286,7 +286,7 @@ console.log(JSON.stringify(Object.keys(c)));`],
     // plugin.d.cts is present and uses `export =`.
     await writeFile(
       path.join(consumer, 'config.cts'),
-      `import createNextFluentPlugin = require('next-fluent/plugin');\n\n` +
+      `import createNextFluentPlugin = require('@rustokrs/next-fluent/plugin');\n\n` +
         `const withNextFluent = createNextFluentPlugin('./src/i18n/request.ts', {\n` +
         `  typegen: { watch: false },\n` +
         `});\n\n` +
@@ -339,7 +339,7 @@ console.log(JSON.stringify(Object.keys(c)));`],
         );
     }
 
-    await writeFile(path.join(consumer, 'server-condition.mts'), "import {\n  FluentServerProvider,\n  getMessages,\n  getTranslations,\n} from 'next-fluent';\n\nexport async function renderOnServer() {\n  const [t, messages] = await Promise.all([getTranslations(), getMessages()]);\n  return { greeting: t('greeting'), messages };\n}\n\nvoid FluentServerProvider;\n");
+    await writeFile(path.join(consumer, 'server-condition.mts'), "import {\n  FluentServerProvider,\n  getMessages,\n  getTranslations,\n} from '@rustokrs/next-fluent';\n\nexport async function renderOnServer() {\n  const [t, messages] = await Promise.all([getTranslations(), getMessages()]);\n  return { greeting: t('greeting'), messages };\n}\n\nvoid FluentServerProvider;\n");
     const reactServerMode = {
       compilerOptions: {
         strict: true,
@@ -420,7 +420,7 @@ console.log(JSON.stringify(Object.keys(c)));`],
     // green run proves nothing.
     await writeFile(
       path.join(consumer, 'broken.mts'),
-      `import { defineRouting } from 'next-fluent/routing';\n` +
+      `import { defineRouting } from '@rustokrs/next-fluent/routing';\n` +
         `defineRouting({ locales: ['en'], defaultLocale: 'de' });\n`
     );
     const negative = spawnSync(
