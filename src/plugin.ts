@@ -163,7 +163,7 @@ export function createNextFluentPlugin(
         // Apply the internal alias after the user's hook so returning a fresh
         // config cannot accidentally remove it. Both Webpack alias shapes are
         // supported: an object map and an ordered array of alias entries.
-        addWebpackAlias(finalConfig, 'next-fluent/config', resolvedPath);
+        addWebpackAlias(finalConfig, '@rustokrs/next-fluent/config', resolvedPath);
         return finalConfig;
       },
       // Top-level `turbopack` is the supported location since Next 15.3; the
@@ -173,7 +173,7 @@ export function createNextFluentPlugin(
         ...nextConfig.turbopack,
         resolveAlias: {
           ...nextConfig.turbopack?.resolveAlias,
-          'next-fluent/config': turbopackPath,
+          '@rustokrs/next-fluent/config': turbopackPath,
         },
       },
     };
