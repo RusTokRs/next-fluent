@@ -2,7 +2,7 @@ import { isJsonCatalog } from './catalog';
 import type { Formats, RichTranslationValues } from './types';
 import { snapshotRichTranslationValues } from './translation-options';
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+function isRecord<T>(value: T): value is T & Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
