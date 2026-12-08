@@ -59,7 +59,7 @@ function junkEntries(resource) {
   for (const entry of resource.body) {
     if (entry.type !== "Junk") continue;
     const firstLine = entry.content.split("\n")[0] ?? "";
-    const match = /^\s*([A-Za-z][A-Za-z0-9_-]*)\s*=/.exec(firstLine);
+    const match = /^\s*(-?[A-Za-z][A-Za-z0-9_-]*)\s*=/.exec(firstLine);
     entries.push({ id: match?.[1], snippet: firstLine.trim().slice(0, 120) });
   }
   return entries;
