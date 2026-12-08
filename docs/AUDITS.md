@@ -6,9 +6,9 @@
 
 | Проход | Документ | Дата | Объём | Статус |
 | --- | --- | --- | --- | --- |
-| V114-01 | [`ENGINEERING_AUDIT_V114.md`](../ENGINEERING_AUDIT_V114.md) | 08.12.2026 | Snapshot mutable namespace arrays before asynchronous provider loading and pruning | Source and regression test committed; CI pending |
-| V113-01 | [`ENGINEERING_AUDIT_V113.md`](../ENGINEERING_AUDIT_V113.md) | 08.12.2026 | Fail closed on malformed transitive namespace dependencies during catalog pruning | Source and regression tests committed; CI pending |
-| V112-01 | [`ENGINEERING_AUDIT_V112.md`](../ENGINEERING_AUDIT_V112.md) | 08.12.2026 | Namespace-aware message loading and lean RSC payloads | Loader namespace hint, multi-namespace pruning and server-provider selection added; CI pending |
+| V114-01 | [`ENGINEERING_AUDIT_V114.md`](../ENGINEERING_AUDIT_V114.md) | 08.12.2026 | Snapshot mutable namespace arrays before asynchronous provider loading and pruning | All 8 CI jobs passed in run #48112911728; 929/929 tests on Ubuntu; dist sync verified |
+| V113-01 | [`ENGINEERING_AUDIT_V113.md`](../ENGINEERING_AUDIT_V113.md) | 08.12.2026 | Fail closed on malformed transitive namespace dependencies during catalog pruning | All 8 CI jobs passed in run #48112911728; 929/929 tests on Ubuntu; dist sync verified |
+| V112-01 | [`ENGINEERING_AUDIT_V112.md`](../ENGINEERING_AUDIT_V112.md) | 08.12.2026 | Namespace-aware message loading and lean RSC payloads | All 8 CI jobs passed in run #48105788825; generated dist sync verified |
 | V111-01 | [`ENGINEERING_AUDIT_V111.md`](../ENGINEERING_AUDIT_V111.md) | 08.12.2026 | Guard server/edge subpaths from Client Components without breaking direct Node imports | Browser-conditional guard modules for `/server`, `/server-provider`, `/factory`, `/middleware`; negative Next integration coverage expanded; CI pending |
 | V110-01 | [`ENGINEERING_AUDIT_V110.md`](../ENGINEERING_AUDIT_V110.md) | 08.12.2026 | Enforce server-only boundaries on `/server` and `/server-provider` exports | Initial direct-source marker approach superseded by browser-conditional guards in V111 to preserve Node imports |
 | V109-01 | [`ENGINEERING_AUDIT_V109.md`](../ENGINEERING_AUDIT_V109.md) | 08.12.2026 | Include side-effect, dynamic and CommonJS imports in the plugin's CommonJS dependency graph and output validation | Source and regression tests committed; local tests not run per owner; CI pending |

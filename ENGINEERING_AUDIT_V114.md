@@ -13,4 +13,4 @@
 ## Verification
 
 - Source, regression test, generated output, changelog and audit index committed.
-- No local tests were run; the repository owner runs tests. CI must verify build, dist freshness, lint, type declarations, unit tests, Edge Runtime, consumer contract, coverage, bundle size and Next.js 15/16 integration.
+- Local tests were not run per the repository owner's instruction. GitHub Actions run `48112911728` passed all 8 Node 22/24 × Next 15/16 × Ubuntu/Windows matrix jobs, including the deferred-loader regression, 929/929 tests on Ubuntu and generated `dist/` synchronization.

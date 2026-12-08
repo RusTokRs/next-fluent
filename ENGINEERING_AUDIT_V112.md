@@ -16,4 +16,4 @@
 ## Verification
 
 - Added unit coverage for multiple namespace selection, duplicate/sparse/empty namespace inputs, transitive references, primary and fallback loader arguments, provider payload pruning, and `createI18n` loader propagation.
-- No local tests were run; the repository owner runs tests. CI must verify build, type declarations, unit tests, Edge Runtime, consumer contract, Next 15/16 integration, and synchronized `dist/`.
+- Local tests were not run per the repository owner's instruction. GitHub Actions run `48105788825` passed all 8 Node 22/24 × Next 15/16 × Ubuntu/Windows matrix jobs; generated `dist/` synchronization passed.
