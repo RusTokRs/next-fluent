@@ -1,4 +1,4 @@
-import { defineRouting } from 'next-fluent/routing';
+import { defineRouting } from '@rustokrs/next-fluent/routing';
 
 export const routing = defineRouting({
   locales: ['en', 'ru'] as const,
