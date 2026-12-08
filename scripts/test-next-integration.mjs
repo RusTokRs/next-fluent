@@ -1,4 +1,4 @@
-import { cp, mkdir, rm, symlink, unlink, rename } from 'node:fs/promises';
+import { cp, mkdir, rm, symlink, unlink, rename, writeFile } from 'node:fs/promises';
 import { existsSync, realpathSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
