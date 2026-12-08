@@ -10,6 +10,7 @@
 - Add a second negative integration build for `next-fluent/server-provider` imported from a Client Component.
 - Require the build to fail for a Server/Client boundary diagnostic, not merely for an arbitrary build error.
 - Run the additional negative builds once per CI run (Ubuntu, Node 22, Next.js 16) to avoid multiplying integration-build time across the full matrix.
+- Enable the same check in `npm run check` through the Next.js 16 integration wrapper, so the publish workflow cannot bypass this boundary gate.
 - Restore the original valid fixture source after the negative checks.
 
 ## Verification
