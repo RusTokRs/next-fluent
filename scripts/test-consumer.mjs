@@ -105,7 +105,7 @@ console.log('\n[next-fluent] declared dependencies');
 // ---------------------------------------------------------------------------
 // Build the throwaway consumer
 // ---------------------------------------------------------------------------
-const consumer = await mkdtemp(path.join(tmpdir(), '@rustokrs/next-fluent-consumer-'));
+const consumer = await mkdtemp(path.join(tmpdir(), 'next-fluent-consumer-'));
 const modules = path.join(consumer, 'node_modules');
 
 function runNpm(args, cwd) {
