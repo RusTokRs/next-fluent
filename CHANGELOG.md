@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Usage scanning)
+
+- Fail `check --usage` when a source directory or symlink cannot be inspected, rather than silently omitting call sites and misreporting live catalog keys as unused.
+
 ### Fixed (Pseudo-localization CLI)
 
 - Require a `.ftl` output path for single-catalog `pseudo` runs, preventing Fluent text from being written under a misleading `.json` or other extension.
