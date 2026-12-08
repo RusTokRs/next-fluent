@@ -1,11 +1,12 @@
 # Индекс аудитов
 
-Шестьдесят восемь проходов независимого инженерного аудита. Документы лежат в корне
+Шестьдесят девять проходов независимого инженерного аудита. Документы лежат в корне
 репозитория; этот файл — только навигация и статус, чтобы не перечитывать
 историю целиком.
 
 | Проход | Документ | Дата | Объём | Статус |
 | --- | --- | --- | --- | --- |
+| V69-01–V69-03 | [`ENGINEERING_AUDIT_V69.md`](../ENGINEERING_AUDIT_V69.md) | 08.12.2026 | Name-aware exclusion ranges for defaults, correct outer writes inside parameter/destructuring defaults, regression corrections | Source/tests updated; dist synchronization and CI still pending |
 | V68-01–V68-02 | [`ENGINEERING_AUDIT_V68.md`](../ENGINEERING_AUDIT_V68.md) | 08.12.2026 | Linear lookup for assignment exclusion ranges, template interpolation regex lexical boundaries | Source and regression tests added; dist synchronization and CI still pending |
 | V67-01–V67-02 | [`ENGINEERING_AUDIT_V67.md`](../ENGINEERING_AUDIT_V67.md) | 08.12.2026 | Object/array destructured local declarations, mutation exclusions for destructuring defaults | Source and regression tests added; dist synchronization and CI still pending |
 | V66-01–V66-02 | [`ENGINEERING_AUDIT_V66.md`](../ENGINEERING_AUDIT_V66.md) | 08.12.2026 | esbuild compatibility of assignment operator regex, equality/arrow false positives, regression assertion for destructured parameters | Source and tests corrected; build/CI still pending |

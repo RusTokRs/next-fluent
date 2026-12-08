@@ -22,7 +22,7 @@ test('nested template interpolation with a regex containing commas stays one cal
 test('many parameter/default ranges are indexed without changing binding results', () => {
   const lines = ["const t = useTranslations('nav');"];
   for (let index = 0; index < 250; index++) {
-    lines.push('function helper' + index + '(value' + index + ' = t = fallback' + index + ') { return value' + index + '; }');
+    lines.push('function helper' + index + '(t = fallback' + index + ') { return t; }');
   }
   lines.push("t('home');");
   const report = analyze(lines.join('\n'));

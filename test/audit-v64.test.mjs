@@ -78,10 +78,10 @@ test('typed object and array destructured parameters shadow outer translator nam
   assert.deepEqual(report.issues.filter((i) => i.kind === 'missing'), []);
 });
 
-test('assignment-like default parameter expressions do not invalidate an outer translator', () => {
+test('a parameter default assigning its own binding does not invalidate an outer translator', () => {
   const report = analyze([
     "const t = useTranslations('nav');",
-    'function helper(other = t = fallback) { return other; }',
+    'function helper(t = fallback) { return t; }',
     "t('home');",
   ].join('\n'));
   assert.deepEqual(report.usedKeys, ['nav-home']);

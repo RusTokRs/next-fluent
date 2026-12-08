@@ -1136,7 +1136,7 @@ export function collectCallSites(file: SourceFile): {
   const scopeAt = indexUsageScopes(masked);
   const declarations: { index: number; end: number; name: string; nameIndex: number; binding: UsageBinding }[] = [];
   const declarationNameIndexes = new Set<number>();
-  const assignmentExclusionRanges: Array<{ start: number; end: number }> = [];
+  const assignmentExclusionRanges: Array<{ start: number; end: number; names: Set<string> }> = [];
   const declarationPattern = /(?<![\w$])(const|let|var)\s+([A-Za-z_$][\w$]*)(?=\s*[=:;])/g;
   const factories = importedFactories(content, masked);
   // A bounded, simple qualified type annotation (optionally with a
@@ -1179,12 +1179,15 @@ export function collectCallSites(file: SourceFile): {
     }
     if (masked[assignmentIndex] !== '=') continue;
     const immutable = /^\s*const\b/.test(masked.slice(declarationIndex, openIndex));
-    for (const name of bindingPatternNames(masked.slice(openIndex, closeIndex + 1))) {
+    const names = bindingPatternNames(masked.slice(openIndex, closeIndex + 1));
+    for (const name of names) {
       touched.add(addUsageBinding(scopeAt(declarationIndex), name, {
         index: declarationIndex, known: false, translator: false, immutable,
       }));
     }
-    assignmentExclusionRanges.push({ start: openIndex, end: assignmentIndex + 1 });
+    assignmentExclusionRanges.push({
+      start: openIndex, end: assignmentIndex + 1, names: new Set(names),
+    });
   }
 
   // Track simple identifiers, typed parameters and object/array destructuring.
@@ -1199,30 +1202,24 @@ export function collectCallSites(file: SourceFile): {
     for (const match of masked.matchAll(pattern)) {
       const index = match.index + match[0].length - 1;
       const parameterStart = match.index + match[0].indexOf(match[1]);
+      const names = parameterBindingNames(match[1]);
       if (match[1].length > 0) {
-        parameterRanges.push({ start: parameterStart, end: parameterStart + match[1].length });
+        parameterRanges.push({
+          start: parameterStart, end: parameterStart + match[1].length, names: new Set(names),
+        });
       }
       const scope = scopeAt(index + 1);
-      for (const name of parameterBindingNames(match[1])) {
+      for (const name of names) {
         touched.add(addUsageBinding(scope, name, {
           index, known: false, translator: false, immutable: false, parameter: true,
         }));
       }
     }
   }
-  // Merge overlapping parameter/destructuring ranges once. The reassignment
-  // scan can then test membership with binary search instead of O(n) per write.
+  // Keep ranges sorted for a binary search. Ranges can overlap (for example
+  // a nested destructuring default), so retain each binding-name set instead
+  // of merging them and accidentally hiding writes to an outer variable.
   parameterRanges.sort((a, b) => a.start - b.start);
-  const mergedRanges: Array<{ start: number; end: number }> = [];
-  for (const range of parameterRanges) {
-    const previous = mergedRanges[mergedRanges.length - 1];
-    if (previous && range.start <= previous.end) {
-      previous.end = Math.max(previous.end, range.end);
-    } else {
-      mergedRanges.push({ ...range });
-    }
-  }
-  parameterRanges.splice(0, parameterRanges.length, ...mergedRanges);
   for (const entries of touched) entries.sort((a, b) => a.index - b.index);
 
   for (const { index, end, name, binding } of declarations) {
@@ -1271,8 +1268,16 @@ export function collectCallSites(file: SourceFile): {
       if (parameterRanges[middle].start <= nameIndex) rangeLow = middle + 1;
       else rangeHigh = middle;
     }
-    const containingRange = parameterRanges[rangeLow - 1];
-    if (containingRange && nameIndex < containingRange.end) continue;
+    let isParameterBindingWrite = false;
+    for (let rangeIndex = rangeLow - 1; rangeIndex >= 0; rangeIndex--) {
+      const range = parameterRanges[rangeIndex];
+      if (range.end <= nameIndex) break;
+      if (nameIndex < range.end && range.names.has(name)) {
+        isParameterBindingWrite = true;
+        break;
+      }
+    }
+    if (isParameterBindingWrite) continue;
     let before = nameIndex - 1;
     while (before >= 0 && /\s/.test(masked[before])) before--;
     if (masked[before] === '.' || masked[before] === '#') continue;

@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed (CLI)
 
+- Parameter/destructuring defaults now suppress only writes to their own bound names. An assignment to an enclosing mutable translator from a default expression remains visible to the reassignment scanner.
+
 - Merge parameter/default exclusion ranges and use binary search during reassignment analysis, avoiding a per-assignment linear scan as files grow. Correct template-interpolation expression boundaries for regex-literal detection.
 
 - Recognize simple object/array destructured local declarations as lexical shadows. This prevents a local `const { t } = props` or `const [t] = props` from being attributed to an enclosing translator; assignment-like defaults inside the pattern are excluded from mutation tracking.
