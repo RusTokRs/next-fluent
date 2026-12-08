@@ -1,5 +1,6 @@
 import { FluentSerializer, Resource, Visitor, type Message, type MessageReference, type Term, type TermReference } from '@fluent/syntax';
 import { effectiveMessages, junkEntries, parseFtlSources, unparsableCatalogError } from './ftl-parse';
+import { findCatalogReferenceProblems, invalidCatalogReferencesError } from './catalog-references';
 import { stripCatalogBom, toFluentSource, type MessageSource } from './catalog';
 import { withKebabKey } from './utils';
 import type { NamespaceSelection } from './types';
@@ -169,6 +170,16 @@ export function pickMessages(
       ? `A message or term referenced by the "${namespaces[0]}" namespace`
       : 'A message or term referenced by the selected namespaces';
     throw unparsableCatalogError([...brokenDependencies], label);
+  }
+
+  const referenceProblems = findCatalogReferenceProblems(resource, queue, {
+    includeTerms: options.keepTerms !== false,
+  });
+  if (referenceProblems.length > 0) {
+    const label = namespaces.length === 1
+      ? `The "${namespaces[0]}" namespace`
+      : 'The selected namespaces';
+    throw invalidCatalogReferencesError(referenceProblems, label);
   }
 
   // Source order is preserved for both kinds, so the output stays diffable

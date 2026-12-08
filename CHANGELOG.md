@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Fluent reference integrity)
+
+- Report missing Fluent message/term references, missing referenced message attributes, and message references whose target has no value in `next-fluent check`.
+- Detect cyclic message/term dependency graphs, including self-references, before formatting instead of deferring `Cyclic reference` failures to runtime.
+- Make `pickMessages` fail closed on missing references and reachable cycles while continuing to prune unrelated malformed namespaces and honoring `keepTerms: false`.
+- Report duplicate Fluent term IDs in catalog checks.
+
 ### Fixed (Namespace selection and request validation)
 
 - Match dotted namespace paths against the same kebab-case FTL ids used by translators, and ignore malformed declarations when a complete definition with the same ID remains effective.
