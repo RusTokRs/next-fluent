@@ -4,7 +4,7 @@ import test from 'node:test';
 import { createNextFluentPlugin } from '../dist/plugin.js';
 
 const requestConfigPath = path.resolve(process.cwd(), './src/i18n/request.ts');
-const internalAlias = { name: 'next-fluent/config', alias: requestConfigPath };
+const internalAlias = { name: '@rustokrs/next-fluent/config', alias: requestConfigPath };
 
 test('adds the internal alias after a custom hook returns a new config', () => {
   const withNextFluent = createNextFluentPlugin()({
@@ -29,7 +29,7 @@ test('adds the internal alias after a custom hook returns a new config', () => {
 test('updates an existing array alias instead of adding a duplicate', () => {
   const withNextFluent = createNextFluentPlugin()({});
   const result = withNextFluent.webpack({
-    resolve: { alias: [{ name: 'next-fluent/config', alias: '/stale' }] },
+    resolve: { alias: [{ name: '@rustokrs/next-fluent/config', alias: '/stale' }] },
   }, {});
 
   assert.deepEqual(result.resolve.alias, [internalAlias]);
@@ -47,6 +47,6 @@ test('preserves an in-place custom config when the hook returns void', () => {
   assert.equal(result, initial);
   assert.deepEqual(result.resolve.alias, {
     custom: '/custom',
-    'next-fluent/config': requestConfigPath,
+    '@rustokrs/next-fluent/config': requestConfigPath,
   });
 });
