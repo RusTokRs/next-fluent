@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Catalog discovery)
+
+- Report unreadable catalog symlink targets instead of silently omitting them from catalog checks and declaration generation.
+
 ### Fixed (Usage scanning)
 
 - Fail `check --usage` when a source directory or symlink cannot be inspected, rather than silently omitting call sites and misreporting live catalog keys as unused.
