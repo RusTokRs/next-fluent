@@ -73,14 +73,6 @@ export function effectiveTerms(resource: Resource): Map<string, Term> {
   return terms;
 }
 
-function effectiveTerms(resource: Resource): Map<string, Term> {
-  const terms = new Map<string, Term>();
-  for (const entry of resource.body) {
-    if (entry.type === 'Term') terms.set(entry.id.name, entry);
-  }
-  return terms;
-}
-
 function sourceId(entry: Message | Term): string {
   return entry.type === 'Term' ? '-' + entry.id.name : entry.id.name;
 }

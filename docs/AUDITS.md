@@ -6,7 +6,7 @@
 
 | Проход | Документ | Дата | Объём | Статус |
 | --- | --- | --- | --- | --- |
-| V116-01–V116-03 | [`ENGINEERING_AUDIT_V116.md`](../ENGINEERING_AUDIT_V116.md) | 08.12.2026 | Validate missing/cyclic Fluent references, referenced message attributes and duplicate term IDs in checks and namespace pruning | Source and regression tests committed on an isolated branch; CI pending |
+| V116-01–V116-04 | [`ENGINEERING_AUDIT_V116.md`](../ENGINEERING_AUDIT_V116.md) | 08.12.2026 | Validate missing/cyclic Fluent references, referenced message attributes and duplicate term IDs in checks and namespace pruning | Source and regression tests committed on an isolated branch; CI pending |
 | V115-01–V115-05 | [`ENGINEERING_AUDIT_V115.md`](../ENGINEERING_AUDIT_V115.md) | 08.12.2026 | Validate createI18n message loading, align namespace pruning with translator IDs and effective FTL overrides, and snapshot async locale options | All 8 test/coverage steps passed in run #48126079723 (935/935 tests on Ubuntu Node 24 / Next 15); generated dist synced from artifact #16197017625 in 4aa0d1d; post-sync CI rerun pending |
 | V114-01 | [`ENGINEERING_AUDIT_V114.md`](../ENGINEERING_AUDIT_V114.md) | 08.12.2026 | Snapshot mutable namespace arrays before asynchronous provider loading and pruning | All 8 CI jobs passed in run #48112911728; 929/929 tests on Ubuntu; dist sync verified |
 | V113-01 | [`ENGINEERING_AUDIT_V113.md`](../ENGINEERING_AUDIT_V113.md) | 08.12.2026 | Fail closed on malformed transitive namespace dependencies during catalog pruning | All 8 CI jobs passed in run #48112911728; 929/929 tests on Ubuntu; dist sync verified |
