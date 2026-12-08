@@ -114,7 +114,7 @@ async function checkServerClientBoundary(nextCli) {
           `Client boundary regression: importing ${item.specifier} from a Client Component unexpectedly built successfully.`
         );
       }
-      if (!/(next\\/headers|Server Component|server-only|Client Component|async.*client)/i.test(output)) {
+      if (!/(next\/headers|Server Component|server-only|Client Component|async.*client)/i.test(output)) {
         throw new Error(
           `The ${item.specifier} negative build failed for an unrelated reason.\n${output.slice(-6000)}`
         );
