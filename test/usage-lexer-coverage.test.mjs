@@ -88,6 +88,29 @@ test('namespace object parsing handles nested values, computed keys, locales ove
   assert.equal(report.issues.filter((issue) => issue.kind === 'dynamic').length, 1);
 });
 
+test('regex literals after control conditions cannot masquerade as translator calls', () => {
+  const source = [
+    'const t = useTranslations();',
+    "if (ready) /t('orphan-key')/.test(value);",
+    "t('hello');",
+  ].join('\n');
+
+  const report = analyzeUsage({ en: CATALOG }, [file('app/page.tsx', source)], { referenceLocale: 'en' });
+  assert.deepEqual(report.usedKeys, ['hello']);
+  assert.ok(report.issues.some((issue) => issue.kind === 'unused' && issue.key === 'orphan-key'));
+});
+
+test('division after postfix increment is not mistaken for a regex literal', () => {
+  const source = [
+    'const t = useTranslations();',
+    'let count = 0;',
+    "const ratio = count++ / t('hello').length / total;",
+  ].join('\n');
+
+  const report = analyzeUsage({ en: CATALOG }, [file('app/page.tsx', source)], { referenceLocale: 'en' });
+  assert.deepEqual(report.usedKeys, ['hello']);
+  assert.ok(!report.issues.some((issue) => issue.kind === 'unused' && issue.key === 'hello'));
+});
 test('regex literals and regex character classes cannot masquerade as translator calls', () => {
   const source = [
     'const t = useTranslations();',

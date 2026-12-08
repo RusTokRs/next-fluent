@@ -553,7 +553,7 @@ function factoryNamespace(name: string, args: readonly string[]): { namespace?: 
  */
 function ignoredLines(content: string): Set<number> {
   const ignored = new Set<number>();
-  const lines = content.split('\n');
+  const lines = maskNonCode(content, { commentsOnly: true }).split('\n');
   lines.forEach((line, index) => {
     if (!line.includes(IGNORE_MARKER)) return;
     ignored.add(index + 1);
@@ -621,11 +621,39 @@ const REGEX_PRECEDING_KEYWORDS = new Set([
   'return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void',
   'case', 'do', 'else', 'yield', 'await', 'throw',
 ]);
+const CONTROL_PAREN_KEYWORDS = new Set(['if', 'while', 'for', 'with']);
+
+/** Whether an opening parenthesis belongs to a control-statement condition. */
+function isControlParenOpening(source: string, index: number): boolean {
+  let cursor = index;
+  while (cursor > 0 && /\s/.test(source[cursor - 1])) cursor--;
+  while (cursor >= 2 && source.slice(cursor - 2, cursor) === '*/') {
+    const commentStart = source.lastIndexOf('/*', cursor - 2);
+    if (commentStart === -1) return false;
+    cursor = commentStart;
+    while (cursor > 0 && /\s/.test(source[cursor - 1])) cursor--;
+  }
+  const end = cursor;
+  while (cursor > 0 && /[A-Za-z0-9_$]/.test(source[cursor - 1])) cursor--;
+  const keyword = source.slice(cursor, end);
+  if (!CONTROL_PAREN_KEYWORDS.has(keyword)) return false;
+  return source[cursor - 1] !== '.' && source[cursor - 1] !== '#';
+}
 
 /** Whether a `/` at this point starts a regex rather than a division. */
-function regexAllowed(source: string, index: number, lastSignificant: string): boolean {
+function regexAllowed(
+  source: string,
+  index: number,
+  lastSignificant: string,
+  lastClosedParenWasControl: boolean
+): boolean {
   if (lastSignificant === '') return true;
-  if (lastSignificant === ')') return false;
+  if (lastSignificant === ')') return lastClosedParenWasControl;
+  if (lastSignificant === '+' || lastSignificant === '-') {
+    let end = index;
+    while (end > 0 && /\s/.test(source[end - 1])) end--;
+    if (source[end - 1] === lastSignificant && source[end - 2] === lastSignificant) return false;
+  }
   if (/[A-Za-z0-9_$\])]/.test(lastSignificant)) {
     // Could be `x / y`, or `return /re/`. Look at the preceding word.
     let end = index;
@@ -650,7 +678,8 @@ function regexAllowed(source: string, index: number, lastSignificant: string): b
  * but the code inside `${…}` stays visible, because that is where real call
  * sites live.
  */
-function maskNonCode(source: string): string {
+function maskNonCode(source: string, options: { commentsOnly?: boolean } = {}): string {
+  const commentsOnly = options.commentsOnly ?? false;
   const out = source.split('');
   const blank = (from: number, to: number): void => {
     for (let i = from; i < to && i < out.length; i++) {
@@ -660,9 +689,11 @@ function maskNonCode(source: string): string {
 
   /** `'template'` inside template text, a number inside a `${…}` expression. */
   const stack: ('template' | number)[] = [];
+  const parenStack: boolean[] = [];
 
   let i = 0;
   let lastSignificant = '';
+  let lastClosedParenWasControl = false;
   while (i < source.length) {
     const ch = source[i];
     const top = stack[stack.length - 1];
@@ -681,6 +712,7 @@ function maskNonCode(source: string): string {
         out[i] = ' ';
         stack.pop();
         lastSignificant = ')';
+        lastClosedParenWasControl = false;
         i++;
         continue;
       }
@@ -719,20 +751,21 @@ function maskNonCode(source: string): string {
 
     if (ch === '/' && source[i + 1] === '/') {
       const end = source.indexOf('\n', i);
-      blank(i, end === -1 ? source.length : end);
+      if (!commentsOnly) blank(i, end === -1 ? source.length : end);
       i = end === -1 ? source.length : end;
       continue;
     }
     if (ch === '/' && source[i + 1] === '*') {
       const close = source.indexOf('*/', i + 2);
       const end = close === -1 ? source.length : close + 2;
-      blank(i, end);
+      if (!commentsOnly) blank(i, end);
       i = end;
       continue;
     }
     if (ch === '`') {
       out[i] = ' ';
       stack.push('template');
+      lastClosedParenWasControl = false;
       i++;
       continue;
     }
@@ -741,18 +774,36 @@ function maskNonCode(source: string): string {
       blank(i, end);
       i = end;
       lastSignificant = ')';
+      lastClosedParenWasControl = false;
       continue;
     }
-    if (ch === '/' && regexAllowed(source, i, lastSignificant)) {
+    if (ch === '/' && regexAllowed(source, i, lastSignificant, lastClosedParenWasControl)) {
       const end = skipRegex(source, i);
       if (end > i) {
         blank(i, end);
         i = end;
         lastSignificant = ')';
+        lastClosedParenWasControl = false;
         continue;
       }
     }
+    if (ch === '(') {
+      parenStack.push(isControlParenOpening(source, i));
+      lastClosedParenWasControl = false;
+      if (commentsOnly) blank(i, i + 1);
+      lastSignificant = ch;
+      i++;
+      continue;
+    }
+    if (ch === ')') {
+      lastClosedParenWasControl = parenStack.pop() ?? false;
+      if (commentsOnly) blank(i, i + 1);
+      lastSignificant = ch;
+      i++;
+      continue;
+    }
 
+    if (commentsOnly) blank(i, i + 1);
     if (!/\s/.test(ch)) lastSignificant = ch;
     i++;
   }

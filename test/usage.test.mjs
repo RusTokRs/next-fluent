@@ -158,6 +158,25 @@ test('next-fluent-ignore suppresses one call site', () => {
   assert.deepEqual(report.usedKeys, ['hello']);
 });
 
+test('ignore marker text outside comments does not suppress usage diagnostics', () => {
+  const marker = IGNORE_MARKER;
+  const report = analyze([
+    file(
+      'app/page.tsx',
+      [
+        'const t = useTranslations();',
+        'const label = "' + marker + '";',
+        "t('does-not-exist');",
+        '<p>' + marker + '</p>',
+        "t('still-missing');",
+      ].join('\n')
+    ),
+  ]);
+  assert.deepEqual(
+    report.issues.filter((issue) => issue.kind === 'missing').map((issue) => issue.key),
+    ['does-not-exist', 'still-missing']
+  );
+});
 test('formatUsageReport groups findings by severity', () => {
   const report = analyze([
     file(
