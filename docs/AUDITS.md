@@ -1,11 +1,12 @@
 # Индекс аудитов
 
-Сто два прохода независимого инженерного аудита. Документы лежат в корне
+Сто три прохода независимого инженерного аудита. Документы лежат в корне
 репозитория; этот файл — только навигация и статус, чтобы не перечитывать
 историю целиком.
 
 | Проход | Документ | Дата | Объём | Статус |
 | --- | --- | --- | --- | --- |
+| V103-01 | [`ENGINEERING_AUDIT_V103.md`](../ENGINEERING_AUDIT_V103.md) | 08.12.2026 | Report inaccessible catalog symlink targets instead of silently omitting catalog input | Source, regression test and docs committed; local tests not run per owner; CI/dist sync pending |
 | V102-01 | [`ENGINEERING_AUDIT_V102.md`](../ENGINEERING_AUDIT_V102.md) | 08.12.2026 | Fail closed on incomplete source scans to protect usage reports from false unused-key findings | Source, regression test and docs committed; local tests not run per owner; CI/dist sync pending |
 | V101-01 | [`ENGINEERING_AUDIT_V101.md`](../ENGINEERING_AUDIT_V101.md) | 08.12.2026 | Require Fluent `.ftl` output for single-file pseudo-localization | Source, regression test and docs committed; local tests not run per owner; CI pending |
 | V100-01 | [`ENGINEERING_AUDIT_V100.md`](../ENGINEERING_AUDIT_V100.md) | 08.12.2026 | Validate explicit locales before invoking application request-config loaders | Source and regression test committed; local tests not run per owner; CI/dist sync pending |
