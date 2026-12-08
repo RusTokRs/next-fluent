@@ -28,7 +28,8 @@ The repository owner confirmed the public package identity:
 
 - Manifest, lockfile, source alias, consumer contract, README, migration guide, and all current Next.js fixture imports were inspected after the rename.
 - No current unscoped package import specifiers remain in the inspected source, scripts, tests, docs, consumer harness, or fixtures. Historical changelog and audit entries retain the package name that was in use when those records were written.
-- The first GitHub CI pass exposed two rename omissions: the server's virtual-config dynamic import and the consumer harness temp-directory prefix. It also exposed old package specifiers in the usage analyzer and its regression fixtures. These source and fixture references have now been updated; the latest CI run must confirm them.
+- The first GitHub CI pass exposed two rename omissions: the server's virtual-config dynamic import and the consumer harness temp-directory prefix. It also exposed old package specifiers in the usage analyzer, size budget, and historical regression fixtures. These have now been updated.
+- On Node 24 / Next.js 15 / Ubuntu, the scoped consumer contract, full unit suite, coverage floor, Edge Runtime check, real Next.js consumer build, and client bundle budgets all passed. The only failure in that run was the expected stale generated `dist/` check; its exact CI-generated diff was applied to the tracked files. A fresh CI run after that sync is pending.
 - No local tests were run, per the repository owner's instruction.
 - No npm package was published and no release was created.
-- CI must regenerate and verify the tracked `dist/` output before this rename is considered release-ready.
+- The tracked `dist/` files were synchronized from the exact output diff produced by the successful CI build for the scoped source. A fresh full CI run on the synchronized commit must still pass `check-dist` and the complete matrix.
