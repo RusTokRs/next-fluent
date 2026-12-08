@@ -88,8 +88,9 @@ export default async function Probe() {
       fallbackConfig.functions && Object.isFrozen(fallbackConfig.functions)
     ));
     if (fallbackConfig.functions) {
-      fallbackConfig.functions.MARKER = () => 'second';
-      fallbackFunctionSnapshotMutation = fallbackConfig.functions.MARKER();
+      const replacementFunction = () => 'second';
+      fallbackConfig.functions.MARKER = replacementFunction;
+      fallbackFunctionSnapshotMutation = fallbackConfig.functions.MARKER === replacementFunction ? 'second' : 'first';
     }
     fallbackFunctionAfter = (await getTranslations({ locale: 'ru-x-cache' }))('computed');
   }
