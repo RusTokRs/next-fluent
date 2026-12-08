@@ -20,6 +20,25 @@ function analyze(sources, options) {
   return analyzeUsage({ en: CATALOG }, sources, { referenceLocale: 'en', ...options });
 }
 
+test('recognizes translator factories from scoped package entry points', () => {
+  const report = analyze([
+    file(
+      'app/page.tsx',
+      [
+        "import { useTranslations as useClientTranslations } from '@rustokrs/next-fluent/client';",
+        "import { getTranslations as getServerTranslations } from '@rustokrs/next-fluent/server';",
+        "const clientT = useClientTranslations('checkout');",
+        "const serverT = await getServerTranslations({ namespace: 'checkout' });",
+        "clientT('title');",
+        "serverT('total');",
+      ].join('\\n')
+    ),
+  ]);
+
+  assert.deepEqual(report.usedKeys, ['checkout-title', 'checkout-total']);
+  assert.deepEqual(report.issues.filter((issue) => issue.kind === 'missing'), []);
+});
+
 test('resolves namespaced keys exactly like the runtime does', () => {
   // `useTranslations('checkout')` + t('title') must find `checkout-title`
   // (the kebab alias buildKeyCandidates produces), not report it missing.
