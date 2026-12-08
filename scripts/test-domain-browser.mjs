@@ -37,9 +37,10 @@ try {
   await cp(join(root, 'test/fixtures/next-app'), target, { recursive: true });
   await cp(join(root, 'test/fixtures/domain-app'), target, { recursive: true });
   await mkdir(join(target, 'node_modules'), { recursive: true });
+  await mkdir(join(target, 'node_modules', '@rustokrs'), { recursive: true });
   const nextVersion = process.env.NEXT_FLUENT_NEXT_VERSION;
   if (nextVersion) run('npm', ['install', '--no-save', '--no-audit', '--no-fund', `next@${nextVersion}`, 'react@19', 'react-dom@19']);
-  await symlink(root, join(target, 'node_modules/next-fluent'), process.platform === 'win32' ? 'junction' : 'dir');
+  await symlink(root, join(target, 'node_modules/@rustokrs/next-fluent'), process.platform === 'win32' ? 'junction' : 'dir');
   const nextRoot = join(nextVersion ? target : root, 'node_modules/next');
   const version = JSON.parse(await readFile(join(nextRoot, 'package.json'), 'utf8')).version;
   if (parseInt(version, 10) >= 16) await rename(join(target, 'middleware.ts'), join(target, 'proxy.ts'));
