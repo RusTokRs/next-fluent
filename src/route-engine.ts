@@ -152,7 +152,7 @@ function assertValidRouteParameterSegment(value: string, name: string): void {
   // URL parsers normalize literal dot segments even after encodeURIComponent:
   // "." and ".." can therefore collapse or escape the generated route.
   // eslint-disable-next-line no-control-regex -- reject control bytes in URL path segments
-  if (value === '' || value === '.' || value === '..' || /[\u0000-\u001f\u007f]/.test(value)) {
+  if (value === '' || value === '.' || value === '..' || value.includes('\\') || /[\u0000-\u001f\u007f]/.test(value)) {
     throw new Error(`[next-fluent] Invalid route parameter segment "${name}".`);
   }
 }

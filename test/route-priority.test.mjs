@@ -87,6 +87,16 @@ test('public matches use the localized template priority, not the internal key p
   }
 });
 
+test('route parameters reject decoded backslashes before URL encoding', () => {
+  const nav = createNavigation(config(Object.fromEntries(routes)));
+  assert.throws(() => nav.getPathname({ locale: 'ru', href: {
+    pathname: '/docs/[id]', query: { id: 'a\\b' },
+  } }), /Invalid route parameter segment "id"/);
+  assert.throws(() => nav.getPathname({ locale: 'ru', href: {
+    pathname: '/docs/[...slug]', query: { slug: ['safe', 'a\\b'] },
+  } }), /Invalid route parameter segment "slug"/);
+});
+
 test('explicit route templates are not swallowed by more-specific dynamic siblings', () => {
   const nav = createNavigation(config(Object.fromEntries(routes)));
   assert.equal(nav.getPathname({ locale: 'ru', href: {
