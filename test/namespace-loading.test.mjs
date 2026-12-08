@@ -260,3 +260,44 @@ test('createI18n snapshots nested translation options before awaiting locale det
   assert.equal(t('hello'), 'Hello Original');
   assert.equal(t('fallback'), 'Original');
 });
+
+test('createI18n.getMessages returns isolated FTL-array and JSON catalog snapshots', async () => {
+  const ftlCatalog = ['hello = Original FTL'];
+  const ftlRuntime = createI18n({
+    locales: ['en'],
+    defaultLocale: 'en',
+    loadMessages: () => ftlCatalog,
+  });
+  const ftlSnapshot = await ftlRuntime.getMessages('en');
+  assert.notEqual(ftlSnapshot, ftlCatalog);
+  assert.deepEqual(ftlSnapshot, ['hello = Original FTL']);
+  ftlSnapshot[0] = 'hello = Mutated FTL';
+  assert.equal(ftlCatalog[0], 'hello = Original FTL');
+  assert.equal((await ftlRuntime.forLocale('en'))('hello'), 'Original FTL');
+
+  const jsonCatalog = { greeting: { title: 'Original JSON' } };
+  const jsonRuntime = createI18n({
+    locales: ['en'],
+    defaultLocale: 'en',
+    loadMessages: () => jsonCatalog,
+  });
+  const jsonSnapshot = await jsonRuntime.getMessages('en');
+  assert.notEqual(jsonSnapshot, jsonCatalog);
+  jsonSnapshot.greeting.title = 'Mutated JSON';
+  assert.equal(jsonCatalog.greeting.title, 'Original JSON');
+  assert.equal((await jsonRuntime.forLocale('en'))('greeting.title'), 'Original JSON');
+});
+
+
+test('createI18n.getFormatter snapshots timeZone before asynchronous locale resolution', async () => {
+  const runtime = createI18n({
+    locales: ['en'],
+    defaultLocale: 'en',
+    loadMessages: () => 'hello = Hello',
+  });
+  const options = { timeZone: 'UTC' };
+  const pending = runtime.getFormatter(options);
+  options.timeZone = 'Pacific/Kiritimati';
+  const formatter = await pending;
+  assert.equal(formatter.timeZone, 'UTC');
+});
