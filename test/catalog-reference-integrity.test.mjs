@@ -116,7 +116,7 @@ test('pickMessages normalizes dotted namespaces like translator key resolution',
     'app-nav-title = Title',
     'app-nav-item = Item',
     'app-navigation-title = Not part of app.nav',
-  ].join('\\n');
+  ].join('\n');
   const selected = pickMessages(source, 'app.nav');
   assert.deepEqual(listMessageKeys(selected).sort(), [
     'app-nav',
