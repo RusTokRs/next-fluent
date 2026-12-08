@@ -747,7 +747,7 @@ npx next-fluent check --input messages --reference en
 ```
 
 Missing, extra, duplicated and unparsable keys are reported per locale. The
-check also validates Fluent message and term references, including referenced
+check also validates Fluent message and term references, including referenced message
 attributes and messages without values. It resolves references against the
 final definition after resource overrides and avoids a second missing-reference
 warning when the target declaration is already reported as unparsable. Any such
