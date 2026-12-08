@@ -25,4 +25,7 @@ test('coverage runner parses and keeps middleware under the same independent cov
   assert.ok(!focusedRun.includes("'--test'"));
   assert.ok(focusedRun.includes('--experimental-test-coverage'));
   assert.ok(source.includes("'test/000-middleware-coverage.test.mjs'"));
+  assert.ok(source.includes('root redirects resolve against the origin'));
+  assert.ok(source.includes('root paths cover locale-prefix strategies'));
+  assert.ok(source.includes('rewrite signal token uses Web Crypto fallback'));
 });

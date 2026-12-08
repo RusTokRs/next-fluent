@@ -155,6 +155,9 @@ const middlewareProbeNames = [
   'middleware supports basePath',
   'middleware supports entries-only headers',
   'middleware covers cross-locale route mapping',
+  'root redirects resolve against the origin',
+  'root paths cover locale-prefix strategies',
+  'rewrite signal token uses Web Crypto fallback',
 ];
 const middlewareProbes = middlewareProbeNames.filter((name) => focusedMiddlewareReport.includes(name));
 const skippedMiddlewareProbes = middlewareProbes.filter((name) =>

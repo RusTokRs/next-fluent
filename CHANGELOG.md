@@ -22,6 +22,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Internal navigation hrefs reject decoded traversal, encoded backslashes, malformed percent escapes and controls before locale or basePath rewriting. Direct URL-object pathnames also reject encoded separators; percent-encoded slashes remain supported inside string route parameters.
 - localeCookie: false now disables cookie reads as well as writes; detected responses no longer vary on Cookie when it cannot affect locale selection.
 - useNow() clones Date snapshots per consumer and returns a defensive Date copy, so mutating one component's value cannot change a sibling's instant.
+- Middleware canonical redirects to localized root routes now resolve from the request origin instead of inheriting the current pathname; rewrite-pass tokens use Web Crypto when UUID generation is unavailable.
 - Repaired the coverage runner's middleware matcher and newline-delimited aggregate suite; added a syntax and generated-import regression test.
 
 - `check --usage` now recognizes the `locales` property in `createTranslator` fallback-bundle options and correctly applies the optional third namespace argument.

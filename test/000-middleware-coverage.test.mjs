@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { createI18nMiddleware, normalizeHostForMatching } from '../dist/middleware.js';
 
 const BASE = {
@@ -804,3 +805,104 @@ test('foreign locale prefixes without a configured target domain do not invent a
   assert.equal(response.headers.get('location'), 'https://en.example.test/en/ru/docs');
 });
 
+
+
+test('root redirects resolve against the origin rather than the current request path', async () => {
+  const never = createI18nMiddleware({
+    ...BASE,
+    localePrefix: 'never',
+    localeDetection: true,
+    pathnames: {
+      '/home': { en: '/welcome', ru: '/' },
+    },
+  });
+  const neverRoot = await never(makeRequest('/welcome?tab=1', {
+    headers: { 'accept-language': 'ru' },
+  }));
+  assert.equal(neverRoot.status, 307);
+  assert.equal(neverRoot.headers.get('location'), 'https://example.test/?tab=1');
+
+  const asNeeded = createI18nMiddleware({
+    ...BASE,
+    localePrefix: 'as-needed',
+    localeDetection: true,
+    pathnames: {
+      '/home': { en: '/', ru: '/welcome' },
+    },
+  });
+  const asNeededRoot = await asNeeded(makeRequest('/welcome?tab=1', {
+    cookies: { NEXT_LOCALE: 'en' },
+    headers: { 'accept-language': 'ru' },
+  }));
+  assert.equal(asNeededRoot.status, 307);
+  assert.equal(asNeededRoot.headers.get('location'), 'https://example.test/?tab=1');
+});
+
+test('root paths cover locale-prefix strategies and domain redirects', async () => {
+  const never = createI18nMiddleware({ ...BASE, localePrefix: 'never', localeDetection: true });
+  const neverRoot = await never(makeRequest('/', { headers: { 'accept-language': 'ru' } }));
+  assert.equal(neverRoot.headers.get('x-middleware-rewrite'), 'https://example.test/ru');
+
+  const asNeeded = createI18nMiddleware({ ...BASE, localePrefix: 'as-needed' });
+  const asNeededRoot = await asNeeded(makeRequest('/'));
+  assert.equal(asNeededRoot.headers.get('x-middleware-rewrite'), 'https://example.test/en');
+  const defaultPrefix = await asNeeded(makeRequest('/en'));
+  assert.equal(defaultPrefix.headers.get('location'), 'https://example.test/');
+  const nonDefaultPrefix = await asNeeded(makeRequest('/ru'));
+  assert.equal(nonDefaultPrefix.status, 200);
+  assert.equal(nonDefaultPrefix.headers.get('x-middleware-rewrite'), null);
+
+  const detectedAsNeeded = createI18nMiddleware({ ...BASE, localePrefix: 'as-needed', localeDetection: true });
+  const nonDefaultRoot = await detectedAsNeeded(makeRequest('/', { headers: { 'accept-language': 'ru' } }));
+  assert.equal(nonDefaultRoot.headers.get('location'), 'https://example.test/ru');
+
+  const customAsNeeded = createI18nMiddleware({
+    ...BASE,
+    localePrefix: { mode: 'as-needed', prefixes: { ru: '/russian' } },
+  });
+  const internalCustomPrefix = await customAsNeeded(makeRequest('/ru'));
+  assert.equal(internalCustomPrefix.headers.get('location'), 'https://example.test/russian');
+  const publicCustomPrefix = await customAsNeeded(makeRequest('/russian'));
+  assert.equal(publicCustomPrefix.headers.get('x-middleware-rewrite'), 'https://example.test/ru');
+
+  const always = createI18nMiddleware(BASE);
+  const alwaysRoot = await always(makeRequest('/'));
+  assert.equal(alwaysRoot.headers.get('location'), 'https://example.test/en');
+  const prefixedAlwaysRoot = await always(makeRequest('/en'));
+  assert.equal(prefixedAlwaysRoot.status, 200);
+  assert.equal(prefixedAlwaysRoot.headers.get('x-middleware-rewrite'), null);
+
+  const customAlways = createI18nMiddleware({
+    ...BASE,
+    localePrefix: { mode: 'always', prefixes: { en: '/english', ru: '/russian' } },
+  });
+  const internalAlwaysPrefix = await customAlways(makeRequest('/en'));
+  assert.equal(internalAlwaysPrefix.headers.get('location'), 'https://example.test/english');
+  const publicAlwaysPrefix = await customAlways(makeRequest('/english'));
+  assert.equal(publicAlwaysPrefix.headers.get('x-middleware-rewrite'), 'https://example.test/en');
+
+  const domains = createI18nMiddleware({
+    ...BASE,
+    domains: [
+      { domain: 'en.example.test', defaultLocale: 'en', locales: ['en'], localePrefix: 'always' },
+      { domain: 'public.example.test', defaultLocale: 'en', locales: ['en', 'ru'], localePrefix: 'as-needed' },
+    ],
+  });
+  const foreignDomainRoot = await domains(makeRequest('/ru', {
+    origin: 'https://internal.test',
+    host: 'en.example.test',
+  }));
+  assert.equal(foreignDomainRoot.headers.get('location'), 'https://public.example.test/ru');
+});
+
+test('rewrite signal token uses Web Crypto fallback when randomUUID is unavailable', () => {
+  const moduleUrl = new URL('../dist/middleware.js', import.meta.url).href;
+  const script = [
+    'const webCrypto = globalThis.crypto;',
+    "if (!webCrypto || typeof webCrypto.getRandomValues !== 'function') throw new Error('Web Crypto getRandomValues is unavailable');",
+    "Object.defineProperty(globalThis, 'crypto', { configurable: true, value: { getRandomValues: webCrypto.getRandomValues.bind(webCrypto) } });",
+    `await import(${JSON.stringify(moduleUrl)});`,
+  ].join('\\n');
+  const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+});
