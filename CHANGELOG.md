@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed (CLI)
 
+- Use explicit hexadecimal character escapes for destructuring declaration openers so ESLint's `no-useless-escape` rule accepts the scanner without changing its matching behavior.
+
 - Run the generated-dist freshness gate after lint, typecheck, unit, coverage and integration checks in CI. A stale dist tree remains a failing gate but no longer masks independent failures. Keep the package `ci` script in the same order.
 
 - Parameter/destructuring defaults now suppress only writes to their own bound names. An assignment to an enclosing mutable translator from a default expression remains visible to the reassignment scanner.

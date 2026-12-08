@@ -1162,7 +1162,7 @@ export function collectCallSites(file: SourceFile): {
 
   // Track simple destructured local declarations as lexical shadows. The range
   // is excluded from reassignment detection because defaults may contain "=".
-  const destructuringDeclarations = /(?<![\w$])(?:const|let|var)\s+([{\[])/g;
+  const destructuringDeclarations = /(?<![\w$])(?:const|let|var)\s+([\x7B\x5B])/g;
   for (const match of masked.matchAll(destructuringDeclarations)) {
     const declarationIndex = match.index;
     const openIndex = declarationIndex + match[0].length - 1;
