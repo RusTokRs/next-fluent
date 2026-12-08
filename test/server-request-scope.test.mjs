@@ -106,3 +106,30 @@ test('forLocale rejects malformed fallback locale lists before loading config', 
   );
   assert.equal(called, false);
 });
+
+test('server APIs reject invalid locales before invoking request configuration', async () => {
+  const calls = [];
+  const requestConfig = async ({ locale }) => {
+    calls.push(locale);
+    return { messages: '' };
+  };
+
+  await assert.rejects(
+    () => server.forLocale('../../outside', { requestConfig }),
+    /Invalid request locale/
+  );
+  assert.deepEqual(calls, [], 'forLocale must validate before calling its loader');
+
+  const previousConfig = server.getRequestConfig();
+  try {
+    server.setRequestConfig(requestConfig);
+    await assert.rejects(
+      () => server.getMessages('../../outside'),
+      /Invalid request locale/
+    );
+    assert.deepEqual(calls, [], 'getMessages must use the same validation boundary');
+  } finally {
+    if (previousConfig) server.setRequestConfig(previousConfig);
+    else server.setRequestConfig(undefined);
+  }
+});
