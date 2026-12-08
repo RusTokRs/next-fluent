@@ -2,7 +2,16 @@ import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 
 const packagePath = new URL('../package.json', import.meta.url);
-const { version } = JSON.parse(await readFile(packagePath, 'utf8'));
+const { name, version, publishConfig } = JSON.parse(await readFile(packagePath, 'utf8'));
+const expectedPackageName = '@rustokrs/next-fluent';
+if (name !== expectedPackageName) {
+  throw new Error(
+    `[next-fluent] Refusing to publish unexpected package "${name}". Expected "${expectedPackageName}".`
+  );
+}
+if (publishConfig?.access !== 'public') {
+  throw new Error('[next-fluent] Scoped package must declare publishConfig.access as "public".');
+}
 const eventName = process.env.GITHUB_EVENT_NAME;
 const refName = process.env.GITHUB_REF_NAME;
 const releaseTag = process.env.RELEASE_TAG;
