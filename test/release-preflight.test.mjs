@@ -36,19 +36,19 @@ async function createReleaseRepo(t, { featureTag = false } = {}) {
   git('config', 'user.name', 'next-fluent release test');
   git('config', 'user.email', 'next-fluent-release-test@example.invalid');
 
-  await writeFile(join(cwd, 'README.md'), 'main release base\\n');
+  await writeFile(join(cwd, 'README.md'), 'main release base\n');
   git('add', 'README.md');
   git('commit', '-m', 'main release base');
   const releaseCommit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd, encoding: 'utf8' }).trim();
 
-  await writeFile(join(cwd, 'README.md'), 'main branch tip\\n');
+  await writeFile(join(cwd, 'README.md'), 'main branch tip\n');
   git('commit', '-am', 'main branch tip');
   const mainTip = execFileSync('git', ['rev-parse', 'HEAD'], { cwd, encoding: 'utf8' }).trim();
   git('update-ref', 'refs/remotes/origin/main', mainTip);
 
   if (featureTag) {
     git('checkout', '-b', 'feature/release', releaseCommit);
-    await writeFile(join(cwd, 'feature.txt'), 'unmerged feature\\n');
+    await writeFile(join(cwd, 'feature.txt'), 'unmerged feature\n');
     git('add', 'feature.txt');
     git('commit', '-m', 'unmerged feature');
   }
@@ -84,7 +84,7 @@ test('release tag on an unmerged feature branch is rejected', async (t) => {
     RELEASE_TAG: releaseTag,
   }, cwd);
   assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /must point to a commit reachable from origin\\/main/);
+  assert.match(result.stderr, /must point to a commit reachable from origin\/main/);
 });
 
 test('manual publication requires main but a dry-run can use another ref', () => {
