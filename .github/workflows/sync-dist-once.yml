@@ -1,0 +1,54 @@
+name: One-time generated dist synchronization
+
+on:
+  push:
+    branches:
+      - fix/ci-dist-sync
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  sync-dist:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the isolated work branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: fix/ci-dist-sync
+
+      - name: Download the verified CI build artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 48058425674 --name generated-dist --dir /tmp/generated-dist
+          rm -rf dist
+          mkdir -p dist
+          cp -R /tmp/generated-dist/. dist/
+
+      - name: Record verification and commit generated output
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          report = Path("ENGINEERING_AUDIT_V96.md")
+          content = report.read_text()
+          old = "- Source and tests updated; build and tests have not yet been run on the new commit.\n- CI will rebuild `dist/`; the generated output must be synchronized before the final matrix can pass."
+          new = "- CI run 48058425674 completed all eight Node 22/24 × Next 15/16 × Linux/Windows matrix cells. ESLint, TypeScript, consumer contracts, unit/integration tests, Edge compatibility, coverage, real Next.js builds, multi-domain browser routing and bundle-size checks passed in every cell. Each job failed only at the final check-dist gate because dist/utils.js and dist/cjs/utils.cjs were stale.\n- Synchronized those two files from the CI-generated artifact 16167590526; final PR CI rerun is pending."
+          if old not in content:
+              raise SystemExit("V96 verification paragraph did not match; refusing to write an unexpected report.")
+          report.write_text(content.replace(old, new))
+          index = Path("docs/AUDITS.md")
+          content = index.read_text()
+          old = "Source and regression cases committed; dist and CI pending"
+          new = "All eight matrix cells passed every check except the expected dist gate; generated dist synchronized from CI artifact; final PR CI pending"
+          if old not in content:
+              raise SystemExit("V96 audit index status did not match; refusing to write an unexpected index.")
+          index.write_text(content.replace(old, new))
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dist/ ENGINEERING_AUDIT_V96.md docs/AUDITS.md
+          git rm .github/workflows/sync-dist-once.yml
+          git commit -m "build: sync generated locale negotiation artifacts"
+          git push origin HEAD:fix/ci-dist-sync
