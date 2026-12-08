@@ -1,11 +1,12 @@
 # Индекс аудитов
 
-Семьдесят пять проходов независимого инженерного аудита. Документы лежат в корне
+Семьдесят шесть проходов независимого инженерного аудита. Документы лежат в корне
 репозитория; этот файл — только навигация и статус, чтобы не перечитывать
 историю целиком.
 
 | Проход | Документ | Дата | Объём | Статус |
 | --- | --- | --- | --- | --- |
+| V76-01–V76-02 | [`ENGINEERING_AUDIT_V76.md`](../ENGINEERING_AUDIT_V76.md) | 08.12.2026 | esbuild size diagnostics from outputs.inputs; run integration and dist checks despite size-gate failure | Diagnostics fixed; all independent gates remain mandatory |
 | V75-01 | [`ENGINEERING_AUDIT_V75.md`](../ENGINEERING_AUDIT_V75.md) | 08.12.2026 | Диагностика client bundle size budget через esbuild metafile | Пороги не менялись; при превышении выводятся крупнейшие модули |
 | V74-01–V74-02 | [`ENGINEERING_AUDIT_V74.md`](../ENGINEERING_AUDIT_V74.md) | 08.12.2026 | Local namespace-shadow factory result invalidation; prop translator literal key expectations | Исправлены две регрессии V73 CI |
 | V73-01 | [`ENGINEERING_AUDIT_V73.md`](../ENGINEERING_AUDIT_V73.md) | 08.12.2026 | Regression expectation for static literal prop-translator calls under local destructuring | Test now reflects the preserved any-namespace literal behavior |

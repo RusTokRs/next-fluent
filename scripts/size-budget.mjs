@@ -245,14 +245,22 @@ for (const budget of BUDGETS) {
     gzip,
     minBudget: budget.maxMinified,
     gzipBudget: budget.maxGzip,
-    topInputs: Object.entries(result.metafile.inputs)
-      .map(([input, details]) => ({
-        input,
-        bytes: Object.values(details.bytesInOutput ?? {}).reduce((sum, bytes) => sum + bytes, 0),
-      }))
-      .filter((entry) => entry.bytes > 0)
-      .sort((a, b) => b.bytes - a.bytes)
-      .slice(0, 12),
+    topInputs: (() => {
+      const contributions = new Map();
+      for (const output of Object.values(result.metafile.outputs)) {
+        for (const [input, details] of Object.entries(output.inputs ?? {})) {
+          contributions.set(
+            input,
+            (contributions.get(input) ?? 0) + (details.bytesInOutput ?? 0)
+          );
+        }
+      }
+      return [...contributions]
+        .map(([input, bytes]) => ({ input, bytes }))
+        .filter((entry) => entry.bytes > 0)
+        .sort((a, b) => b.bytes - a.bytes)
+        .slice(0, 12);
+    })(),
   });
 
   if (minified > budget.maxMinified) {

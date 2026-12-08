@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed (CLI)
 
+- Read size-budget contributors from esbuild's output-level `inputs[].bytesInOutput` metadata (not the input table), so over-budget reports actually list the responsible modules.
+- Run the size gate after browser integration and always execute the final dist-freshness check, even if an earlier independent gate fails.
+
 - When the client bundle size budget is exceeded, print the largest minified input contributors from esbuild's metafile. This makes stale size baselines and unexpectedly retained modules actionable without relaxing any budget.
 
 - Mark a factory-shaped initializer invalid when its recognized namespace import is shadowed by a local parameter/value. Its result is no longer treated as a translator merely because the member name matches.
