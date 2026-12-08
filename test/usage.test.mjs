@@ -31,7 +31,7 @@ test('recognizes translator factories from scoped package entry points', () => {
         "const serverT = await getServerTranslations({ namespace: 'checkout' });",
         "clientT('title');",
         "serverT('total');",
-      ].join('\\n')
+      ].join('\n')
     ),
   ]);
 
