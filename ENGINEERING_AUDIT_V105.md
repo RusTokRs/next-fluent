@@ -9,6 +9,7 @@
 - Add a negative integration build for `next-fluent/server` imported from a Client Component.
 - Add a second negative integration build for `next-fluent/server-provider` imported from a Client Component.
 - Require the build to fail for a Server/Client boundary diagnostic, not merely for an arbitrary build error.
+- When the first CI run showed that both subpaths still built successfully, add browser-conditional guard entry points containing the Next.js `server-only` marker. Keep the marker out of the default Node server modules so direct Node server consumers and the library's own Node tests remain usable. See V111.
 - When the first CI run showed that both subpaths still built successfully, add the Next.js `server-only` marker to `src/server.ts` and `src/server-provider.ts`. See V110.
 - Run the additional negative builds once per CI run (Ubuntu, Node 22, Next.js 16) to avoid multiplying integration-build time across the full matrix.
 - Enable the same check in `npm run check` through the Next.js 16 integration wrapper, so the publish workflow cannot bypass this boundary gate.

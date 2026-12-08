@@ -21,14 +21,17 @@
     },
     "./server": {
       "types": "./dist/server.d.ts",
+      "browser": "./dist/server-client-boundary.js",
       "default": "./dist/server.js"
     },
     "./server-provider": {
       "types": "./dist/server-provider.d.ts",
+      "browser": "./dist/server-provider-client-boundary.js",
       "default": "./dist/server-provider.js"
     },
     "./middleware": {
       "types": "./dist/middleware.d.ts",
+      "browser": "./dist/middleware-client-boundary.js",
       "default": "./dist/middleware.js"
     },
     "./navigation": {
@@ -52,6 +55,7 @@
     },
     "./factory": {
       "types": "./dist/factory.d.ts",
+      "browser": "./dist/factory-client-boundary.js",
       "default": "./dist/factory.js"
     },
     "./typegen": {
@@ -92,7 +96,12 @@
     },
     "./package.json": "./package.json"
   },
-  "sideEffects": false,
+  "sideEffects": [
+    "./dist/server-client-boundary.js",
+    "./dist/server-provider-client-boundary.js",
+    "./dist/factory-client-boundary.js",
+    "./dist/middleware-client-boundary.js"
+  ],
   "engines": {
     "node": ">=22.0.0"
   },

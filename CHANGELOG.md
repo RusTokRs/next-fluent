@@ -7,7 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed (Server/client boundary)
 
-- Mark the `/server` and `/server-provider` entry points as server-only so Next.js rejects them when imported into Client Components, rather than allowing request APIs and async Server Components into the browser module graph.
+- Route `/server`, `/server-provider`, `/factory`, and `/middleware` through browser-only guard entries carrying Next.js's `server-only` marker. This preserves normal Node/Edge server imports while making Next.js reject accidental Client Component imports.
 
 ### Changed (Package identity)
 

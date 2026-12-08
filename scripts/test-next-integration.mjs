@@ -80,6 +80,22 @@ async function checkServerClientBoundary(nextCli) {
   const original = readFileSync(clientFile, 'utf8');
   const cases = [
     {
+      specifier: '@rustokrs/next-fluent/factory',
+      source: [
+        "'use client';",
+        "import { createI18n } from '@rustokrs/next-fluent/factory';",
+        'export default function ClientMessage() { return <p>{String(createI18n)}</p>; }',
+      ].join('\n'),
+    },
+    {
+      specifier: '@rustokrs/next-fluent/middleware',
+      source: [
+        "'use client';",
+        "import { createI18nMiddleware } from '@rustokrs/next-fluent/middleware';",
+        'export default function ClientMessage() { return <p>{String(createI18nMiddleware)}</p>; }',
+      ].join('\n'),
+    },
+    {
       specifier: '@rustokrs/next-fluent/server',
       source: [
         "'use client';",
