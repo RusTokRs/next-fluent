@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import * as server from '../dist/server.js';
+import { resolveStoredRequestLocale } from '../dist/request-locale.js';
+import { snapshotRequestConfigResult } from '../dist/request-config-snapshot.js';
 
 const BASELINE = { locales: ['en'], defaultLocale: 'en' };
 
@@ -267,56 +269,39 @@ test('getFormatter uses the effective locale returned by request config', async 
 });
 
 
-test('setRequestLocale wins when locale detection is already awaiting Next request APIs', async () => {
-  const resolved = await withNextRequest(
-    { 'x-next-locale': 'en' },
-    {},
-    async () => {
-      // getLocale() suspends at its dynamic import before it reads headers.
-      const pending = server.getLocale({ locales: ['en', 'ru'], defaultLocale: 'en' });
-      server.setRequestLocale('ru', ['en', 'ru']);
-      return pending;
-    }
+test('stored request locale resolution honours aliases and per-call allow-lists', () => {
+  assert.equal(resolveStoredRequestLocale('pt_BR', ['en', 'pt-BR']), 'pt-BR');
+  assert.equal(resolveStoredRequestLocale('ru', ['en', 'ru']), 'ru');
+  assert.equal(resolveStoredRequestLocale('ru', ['en', 'ru'], ['en', 'ru']), 'ru');
+  assert.equal(resolveStoredRequestLocale('ru', ['en']), 'ru');
+  assert.throws(
+    () => resolveStoredRequestLocale('ru', ['en'], ['en']),
+    /Unsupported request locale: ru/
   );
-  assert.equal(resolved, 'ru');
+  assert.equal(resolveStoredRequestLocale(undefined, ['en']), undefined);
 });
 
-test('getLocale does not swallow an unsupported concurrent setRequestLocale value', async () => {
-  await withNextRequest(
-    { 'x-next-locale': 'en' },
-    {},
-    async () => {
-      const pending = server.getLocale({ locales: ['en'], defaultLocale: 'en' });
-      server.setRequestLocale('ru', ['ru']);
-      await assert.rejects(pending, /Unsupported request locale: ru/);
-    }
-  );
-});
-
-test('request config snapshots Date-valued defaults on ingress and snapshot egress', async () => {
-  const previousConfig = server.getRequestConfig();
+test('request-config snapshots clone Date defaults and request instants', () => {
   const originalDate = new Date('1970-01-02T00:00:00.000Z');
-  server.setRequestConfig(async ({ locale }) => ({
-    locale,
+  const snapshot = snapshotRequestConfigResult({
+    locale: 'en',
     messages: 'date = { $when }',
     defaultTranslationValues: { when: originalDate },
-  }));
-  try {
-    await withNextRequest({}, {}, async () => {
-      server.setRequestLocale('en', ['en']);
-      const snapshot = await server.getRequestConfigSnapshot('en');
-      snapshot.defaultTranslationValues.when.setTime(0);
-      originalDate.setTime(Date.parse('2026-01-01T00:00:00.000Z'));
+    now: originalDate,
+  });
+  originalDate.setTime(Date.parse('2026-01-01T00:00:00.000Z'));
 
-      const t = await server.forLocale('en');
-      assert.equal(t('date'), new Intl.DateTimeFormat('en').format(new Date('1970-01-02T00:00:00.000Z')));
-    });
-  } finally {
-    server.setRequestConfig(previousConfig ?? undefined);
-  }
+  assert.equal(snapshot.defaultTranslationValues.when.getTime(), Date.parse('1970-01-02T00:00:00.000Z'));
+  assert.equal(snapshot.now.getTime(), Date.parse('1970-01-02T00:00:00.000Z'));
+  snapshot.defaultTranslationValues.when.setTime(0);
+  assert.equal(snapshot.now.getTime(), Date.parse('1970-01-02T00:00:00.000Z'));
+
+  const consumerSnapshot = snapshotRequestConfigResult(snapshot);
+  assert.notEqual(consumerSnapshot.defaultTranslationValues, snapshot.defaultTranslationValues);
+  assert.equal(consumerSnapshot.defaultTranslationValues.when.getTime(), Date.parse('1970-01-02T00:00:00.000Z'));
 });
 
-test('request config snapshots named formats and never exposes the request-store object', async () => {
+test('getFormats and request-config snapshots return defensive named-format copies', async () => {
   const previousConfig = server.getRequestConfig();
   const formats = {
     dateTime: { short: { dateStyle: 'short' } },
@@ -330,15 +315,13 @@ test('request config snapshots named formats and never exposes the request-store
   }));
 
   try {
-    await withNextRequest({}, {}, async () => {
-      server.setRequestLocale('en', ['en']);
+    await withNextRequest({ 'x-next-locale': 'en' }, {}, async () => {
       const snapshot = await server.getRequestConfigSnapshot('en');
       assert.notEqual(snapshot.formats, formats);
       assert.notEqual(snapshot.formats.dateTime, formats.dateTime);
       assert.notEqual(snapshot.formats.dateTime.short, formats.dateTime.short);
-
-      formats.dateTime.short.dateStyle = 'long';
       snapshot.formats.dateTime.short.dateStyle = 'full';
+
       const firstRead = await server.getFormats();
       assert.equal(firstRead.dateTime.short.dateStyle, 'short');
       firstRead.dateTime.short.dateStyle = 'medium';
@@ -356,59 +339,37 @@ test('request config snapshots named formats and never exposes the request-store
   }
 });
 
-test('request config catalog arrays and JSON objects are snapshotted before reuse', async () => {
-  const previousConfig = server.getRequestConfig();
+test('request-config snapshots isolate FTL arrays and nested JSON catalogs', () => {
   const ftlMessages = ['hello = Original array'];
-  server.setRequestConfig(() => ({ locale: 'en', messages: ftlMessages }));
+  const ftlSnapshot = snapshotRequestConfigResult({ locale: 'en', messages: ftlMessages });
+  ftlMessages[0] = 'hello = Mutated by loader';
+  assert.equal(ftlSnapshot.messages[0], 'hello = Original array');
+  ftlSnapshot.messages[0] = 'hello = Mutated by consumer';
+  const ftlConsumerSnapshot = snapshotRequestConfigResult(ftlSnapshot);
+  assert.equal(ftlConsumerSnapshot.messages[0], 'hello = Original array');
 
-  try {
-    await withNextRequest({}, {}, async () => {
-      server.setRequestLocale('en', ['en']);
-      const returned = await server.getMessages('en');
-      ftlMessages[0] = 'hello = Mutated by loader';
-      returned[0] = 'hello = Mutated by consumer';
-      const translator = await server.forLocale('en');
-      assert.equal(translator('hello'), 'Original array');
-    });
-
-    const jsonMessages = { greeting: { title: 'Original JSON' } };
-    server.setRequestConfig(() => ({ locale: 'en', messages: jsonMessages }));
-    await withNextRequest({}, {}, async () => {
-      server.setRequestLocale('en', ['en']);
-      const returned = await server.getMessages('en');
-      returned.greeting.title = 'Mutated by consumer';
-      jsonMessages.greeting.title = 'Mutated by loader';
-      const translator = await server.forLocale('en');
-      assert.equal(translator('greeting.title'), 'Original JSON');
-    });
-  } finally {
-    server.setRequestConfig(previousConfig ?? undefined);
-  }
+  const jsonMessages = { greeting: { title: 'Original JSON' } };
+  const jsonSnapshot = snapshotRequestConfigResult({ locale: 'en', messages: jsonMessages });
+  jsonMessages.greeting.title = 'Mutated by loader';
+  assert.equal(jsonSnapshot.messages.greeting.title, 'Original JSON');
+  const jsonConsumerSnapshot = snapshotRequestConfigResult(jsonSnapshot);
+  jsonConsumerSnapshot.messages.greeting.title = 'Mutated by consumer';
+  assert.equal(jsonSnapshot.messages.greeting.title, 'Original JSON');
 });
 
-test('request config snapshots custom Fluent function tables without changing cache identity', async () => {
-  const previousConfig = server.getRequestConfig();
+test('request-config snapshots custom Fluent function tables with stable cache identity', () => {
   const functions = { WORD: () => 'Original function' };
-  server.setRequestConfig(() => ({
+  const snapshot = snapshotRequestConfigResult({
     locale: 'en',
     messages: 'hello = { WORD() }',
     functions,
-    useIsolating: false,
-  }));
+  });
+  functions.WORD = () => 'Mutated function';
+  assert.equal(snapshot.functions.WORD(), 'Original function');
 
-  try {
-    await withNextRequest({}, {}, async () => {
-      server.setRequestLocale('en', ['en']);
-      const first = await server.forLocale('en');
-      assert.equal(first('hello'), 'Original function');
-      functions.WORD = () => 'Mutated function';
-
-      const second = await server.forLocale('en');
-      assert.equal(second('hello'), 'Original function');
-    });
-  } finally {
-    server.setRequestConfig(previousConfig ?? undefined);
-  }
+  const consumerSnapshot = snapshotRequestConfigResult(snapshot);
+  assert.equal(consumerSnapshot.functions, snapshot.functions);
+  assert.equal(consumerSnapshot.functions.WORD(), 'Original function');
 });
 
 test('getTranslations snapshots custom Fluent functions before async locale detection', async () => {

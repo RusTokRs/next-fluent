@@ -30,6 +30,7 @@ import { getRequestStore, isRequestScopeActive } from './request-store';
 import { namespaceSelectionCacheKey, namespaceSelectionFromCacheKey } from './namespace-selection';
 import { snapshotRichTranslationValues, snapshotTranslationOptions } from './translation-options';
 import { cloneFormats, snapshotRequestConfigResult } from './request-config-snapshot';
+import { resolveStoredRequestLocale } from './request-locale';
 
 let globalConfigFn: RequestConfigFn | null = null;
 let globalLocales: readonly string[] = ['en'];
@@ -250,15 +251,8 @@ export async function getLocale(options?: ServerI18nOptions): Promise<string> {
     : canonicalizeLocale(requestedDefaultLocale) ?? requestedDefaultLocale;
 
   const store = getRequestStore();
-  const resolveStoredLocale = (): string | undefined => {
-    if (!store.locale) return undefined;
-    const matched = matchSupportedLocale(store.locale, allowedLocales ?? globalLocales);
-    if (matched) return matched;
-    if (requestedLocales !== undefined) {
-      throw new Error(`[next-fluent] Unsupported request locale: ${store.locale}`);
-    }
-    return store.locale;
-  };
+  const resolveStoredLocale = (): string | undefined =>
+    resolveStoredRequestLocale(store.locale, allowedLocales ?? globalLocales, requestedLocales);
   const storedLocale = resolveStoredLocale();
   if (storedLocale !== undefined) return storedLocale;
 

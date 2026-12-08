@@ -8,8 +8,7 @@
 
 ## Regression coverage
 
-- Start `getLocale()` with an English request header, call `setRequestLocale('ru')` while the dynamic Next request import is pending, and verify that the explicit route locale wins.
-- Verify that a concurrently stored locale outside a per-call allow-list still rejects instead of being swallowed by the request-API fallback.
+- Unit-test stored-locale alias resolution and the fail-closed behavior for a stored locale outside a per-call allow-list; `getLocale()` invokes the same resolver both before and after awaiting Next request APIs.
 - Mutate a fallback FTL source array and default translation values while a request-config loader is suspended; verify that `forLocale()` uses the values present at invocation.
 - Repeat the mutation scenario through `createI18n().getTranslations()`, which first awaits locale detection.
 - Mutate both the original Date returned by request config and a Date in `getRequestConfigSnapshot()`; verify that the translator still formats the original request instant.

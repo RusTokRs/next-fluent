@@ -27,3 +27,8 @@ The V120 CI run exposed three ESLint errors in the new translation-options helpe
 
 
 A follow-up CI run then confirmed the V120 lint errors were gone and the V121 source build passed on Node 22 / Next 15 / Windows. ESLint identified two remaining unsafe-array/prototype flows in the new snapshot helper; those are now corrected without suppressions. The latest full CI rerun is pending.
+
+
+## Test-harness correction
+
+The repository's Node unit-test harness installs Next's request AsyncLocalStorage but does not install React's Server Component cache dispatcher. Consequently, `cache()` intentionally returns fresh request-store objects in these unit tests. Tests that asserted React request memoization or a shared request store were invalid outside a real RSC render. Replaced those tests with direct tests of the snapshot/resolver helpers and retained the real API-level test for per-call function snapshots before locale awaits. The Next consumer build remains the integration boundary for actual Next request rendering.

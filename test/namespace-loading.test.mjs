@@ -218,6 +218,7 @@ test('forLocale snapshots caller-owned fallback catalogs and default values befo
       fallbackLocale: 'fr',
       fallbackMessages,
       defaultTranslationValues,
+      useIsolating: false,
     });
     fallbackMessages[0] = 'fallback = Mutated';
     defaultTranslationValues.name = 'Mutated';
@@ -249,6 +250,7 @@ test('createI18n snapshots nested translation options before awaiting locale det
     fallbackLocale: 'fr',
     fallbackMessages,
     defaultTranslationValues,
+    useIsolating: false,
   });
   fallbackMessages[0] = 'fallback = Mutated';
   defaultTranslationValues.name = 'Mutated';
