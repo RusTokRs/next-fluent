@@ -17,6 +17,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Verify consumer imports and declarations against the actual npm tarball rather than a repository symlink; resolve ESM imports from the isolated consumer and retain the CI-selected peer versions.
 - Verify that the root `react-server` export condition exposes server-only declarations while the default root condition remains browser-safe.
+- Check the published declarations with the documented TypeScript 5.1 floor, in addition to the repository's internal TypeScript 7 compiler.
 
 ### Fixed (Navigation)
 

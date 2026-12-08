@@ -137,14 +137,14 @@ try {
     root
   ));
   runNpm([
-    'install', path.join(consumer, packed.filename), '--ignore-scripts',
-    '--legacy-peer-deps', '--no-save', '--no-package-lock', '--no-audit', '--no-fund',
+    'install', path.join(consumer, packed.filename), 'typescript@5.1.6', '@types/node@22.13.14',
+    '--ignore-scripts', '--legacy-peer-deps', '--no-save', '--no-package-lock', '--no-audit', '--no-fund',
   ], consumer);
 
   // Use the matrix's exact peer versions instead of letting npm pick a
   // different Next.js major. Junctions also work on Windows without requiring
   // permission to create directory symlinks.
-  for (const dep of ['next', 'react', 'react-dom', '@types/react', '@types/node']) {
+  for (const dep of ['next', 'react', 'react-dom', '@types/react']) {
     const from = path.join(root, 'node_modules', dep);
     await mkdir(path.dirname(path.join(modules, dep)), { recursive: true });
     await symlink(from, path.join(modules, dep), process.platform === 'win32' ? 'junction' : 'dir');
@@ -364,6 +364,57 @@ console.log(JSON.stringify(Object.keys(c)));`],
     });
     if (serverCondition.status === 0) ok('root react-server condition exposes server APIs');
     else bad('root react-server condition', (serverCondition.stdout + serverCondition.stderr).trim().split('\n').slice(0, 6).join('\n      '));
+
+
+    // The documented public compiler floor is TypeScript 5.1, not the
+    // repository's pinned TypeScript 7 compiler. Check the packed declarations
+    // with an actual 5.1 consumer under each supported module-resolution mode.
+    const ts51 = path.join(consumer, 'node_modules', 'typescript', 'bin', 'tsc');
+    const ts51Modes = [
+      {
+        name: 'TypeScript 5.1 / bundler',
+        file: 'tsconfig.ts51-bundler.json',
+        compilerOptions: { module: 'esnext', moduleResolution: 'bundler' },
+        include: ['app.mts'],
+      },
+      {
+        name: 'TypeScript 5.1 / nodenext',
+        file: 'tsconfig.ts51-nodenext.json',
+        compilerOptions: { module: 'nodenext', moduleResolution: 'nodenext' },
+        include: ['app.mts', 'config.cts'],
+      },
+      {
+        name: 'TypeScript 5.1 / react-server',
+        file: 'tsconfig.ts51-react-server.json',
+        compilerOptions: {
+          module: 'nodenext',
+          moduleResolution: 'nodenext',
+          customConditions: ['react-server'],
+        },
+        include: ['server-condition.mts'],
+      },
+    ];
+    for (const mode of ts51Modes) {
+      const config = {
+        compilerOptions: {
+          strict: true,
+          target: 'es2022',
+          jsx: 'preserve',
+          noEmit: true,
+          skipLibCheck: true,
+          types: ['node'],
+          ...mode.compilerOptions,
+        },
+        include: mode.include,
+      };
+      await writeFile(path.join(consumer, mode.file), JSON.stringify(config, null, 2));
+      const result = spawnSync(process.execPath, [ts51, '-p', mode.file], {
+        cwd: consumer,
+        encoding: 'utf8',
+      });
+      if (result.status === 0) ok(mode.name, mode.include.join(' + '));
+      else bad(mode.name, (result.stdout + result.stderr).trim().split('\n').slice(0, 6).join('\n      '));
+    }
 
     // Negative control: the harness above must actually be able to fail, or a
     // green run proves nothing.
