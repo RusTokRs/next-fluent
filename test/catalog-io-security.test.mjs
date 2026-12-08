@@ -11,18 +11,18 @@ function temporaryDirectory(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 }
 
-test('readCatalogFromRoot reads FTL and JSON catalogs beneath the trusted root', (t) => {
+test('readCatalogFromRoot asynchronously reads FTL and JSON catalogs beneath the trusted root', async (t) => {
   const root = temporaryDirectory('next-fluent-safe-catalog-');
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.writeFileSync(path.join(root, 'en.ftl'), '\uFEFFhello = Hello\n');
   fs.writeFileSync(path.join(root, 'de.json'), JSON.stringify({ hello: 'Hallo' }));
 
-  assert.equal(readCatalogFromRoot(root, 'en.ftl'), 'hello = Hello\n');
-  assert.equal(readCatalogFromRoot(root, 'de.json'), 'hello = Hallo\n');
-  assert.equal(readCatalogFromIo(root, 'en.ftl'), 'hello = Hello\n');
+  assert.equal(await readCatalogFromRoot(root, 'en.ftl'), 'hello = Hello\n');
+  assert.equal(await readCatalogFromRoot(root, 'de.json'), 'hello = Hallo\n');
+  assert.equal(await readCatalogFromIo(root, 'en.ftl'), 'hello = Hello\n');
 });
 
-test('readCatalogFromRoot rejects traversal, absolute paths and non-catalog extensions', (t) => {
+test('readCatalogFromRoot rejects traversal, absolute paths and non-catalog extensions', async (t) => {
   const root = temporaryDirectory('next-fluent-safe-catalog-path-');
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.writeFileSync(path.join(root, 'en.ftl'), 'hello = Hello\n');
@@ -43,19 +43,19 @@ test('readCatalogFromRoot rejects traversal, absolute paths and non-catalog exte
     ['notes.md'],
   ];
   for (const segments of invalidPaths) {
-    assert.throws(
+    await assert.rejects(
       () => readCatalogFromRoot(root, ...segments),
       /path components|\.ftl or \.json/
     );
   }
 
-  assert.throws(
+  await assert.rejects(
     () => readCatalogFromRoot(path.join(root, 'missing'), 'en.ftl'),
     /Catalog root is missing/
   );
 });
 
-test('readCatalogFromRoot allows in-root symlinks and rejects external symlinks', (t) => {
+test('readCatalogFromRoot allows in-root symlinks and rejects external symlinks', async (t) => {
   const root = temporaryDirectory('next-fluent-safe-catalog-links-');
   const outside = temporaryDirectory('next-fluent-safe-catalog-outside-');
   t.after(() => {
@@ -65,13 +65,16 @@ test('readCatalogFromRoot allows in-root symlinks and rejects external symlinks'
 
   const internal = path.join(root, 'internal.ftl');
   const external = path.join(outside, 'secret.ftl');
+  const ftlAliasSource = path.join(root, 'source.json');
   fs.writeFileSync(internal, 'inside = Safe\n');
   fs.writeFileSync(external, 'secret = Not for this root\n');
+  fs.writeFileSync(ftlAliasSource, 'alias = Parsed from requested FTL extension\n');
 
   try {
     fs.symlinkSync(internal, path.join(root, 'internal-link.ftl'), 'file');
     fs.symlinkSync(external, path.join(root, 'external-link.ftl'), 'file');
     fs.symlinkSync(outside, path.join(root, 'external-directory'), 'dir');
+    fs.symlinkSync(ftlAliasSource, path.join(root, 'ftl-alias.ftl'), 'file');
   } catch (error) {
     if (['EPERM', 'EACCES', 'ENOTSUP', 'UNKNOWN'].includes(error?.code)) {
       t.skip('this platform does not permit creating file symlinks');
@@ -80,12 +83,16 @@ test('readCatalogFromRoot allows in-root symlinks and rejects external symlinks'
     throw error;
   }
 
-  assert.equal(readCatalogFromRoot(root, 'internal-link.ftl'), 'inside = Safe\n');
-  assert.throws(
+  assert.equal(await readCatalogFromRoot(root, 'internal-link.ftl'), 'inside = Safe\n');
+  assert.equal(
+    await readCatalogFromRoot(root, 'ftl-alias.ftl'),
+    'alias = Parsed from requested FTL extension\n'
+  );
+  await assert.rejects(
     () => readCatalogFromRoot(root, 'external-link.ftl'),
     /outside the catalog root/
   );
-  assert.throws(
+  await assert.rejects(
     () => readCatalogFromRoot(root, 'external-directory', 'secret.ftl'),
     /outside the catalog root/
   );

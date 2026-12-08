@@ -11,7 +11,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added (Safe catalog file loading)
 
-- Add a lightweight Node-only `catalog-reader` entry with `readCatalogFromRoot(root, ...segments)` for root-confined `.ftl`/`.json` reads. It rejects traversal and absolute path components, validates regular files, and refuses symlinks whose resolved targets escape the configured catalog directory.
+- Add a lightweight Node-only `catalog-reader` entry with asynchronous `readCatalogFromRoot(root, ...segments)` for root-confined `.ftl`/`.json` reads. It rejects traversal and absolute path components, validates regular files, and refuses symlinks whose resolved targets escape the configured catalog directory.
 - Re-export the reader from `catalog-io`, use the lightweight entry in the documented server request-config example, and verify both public entry points in the installed-consumer contract.
 
 ### Fixed (Namespace selection and request validation)

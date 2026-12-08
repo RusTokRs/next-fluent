@@ -38,7 +38,7 @@ export function readCatalog(file: string): string {
  * by an earlier path.join(). Symlinks are supported only when their resolved
  * target remains inside the root; external symlinks are rejected.
  */
-export function readCatalogFromRoot(root: string, ...segments: string[]): string {
+export async function readCatalogFromRoot(root: string, ...segments: string[]): Promise<string> {
   if (typeof root !== 'string' || root.trim() === '') {
     throw new TypeError('[next-fluent] Catalog root must be a non-empty directory path.');
   }
@@ -70,8 +70,8 @@ export function readCatalogFromRoot(root: string, ...segments: string[]): string
 
   let rootRealPath: string;
   try {
-    rootRealPath = fs.realpathSync(root);
-    if (!fs.statSync(rootRealPath).isDirectory()) throw new Error('not a directory');
+    rootRealPath = await fs.promises.realpath(root);
+    if (!(await fs.promises.stat(rootRealPath)).isDirectory()) throw new Error('not a directory');
   } catch (error) {
     throw new Error('[next-fluent] Catalog root is missing, unreadable or not a directory: ' + root, {
       cause: error,
@@ -92,7 +92,7 @@ export function readCatalogFromRoot(root: string, ...segments: string[]): string
 
   let realPath: string;
   try {
-    realPath = fs.realpathSync(candidate);
+    realPath = await fs.promises.realpath(candidate);
   } catch (error) {
     throw new Error(
       '[next-fluent] Cannot resolve catalog file "' + segments.join('/') + '" under "' + root + '".',
@@ -103,14 +103,14 @@ export function readCatalogFromRoot(root: string, ...segments: string[]): string
     throw new Error('[next-fluent] Catalog symlink resolves outside the catalog root: ' + segments.join('/'));
   }
 
-  let descriptor: number | undefined;
+  let descriptor: Awaited<ReturnType<typeof fs.promises.open>> | undefined;
   try {
     // Open the resolved target, not the original symlink. O_NOFOLLOW closes
     // the final-component swap window on platforms that support it.
     const noFollow = process.platform === 'win32' ? 0 : (fs.constants.O_NOFOLLOW ?? 0);
-    descriptor = fs.openSync(realPath, fs.constants.O_RDONLY | noFollow);
-    if (!fs.fstatSync(descriptor).isFile()) throw new Error('not a regular file');
-    const content = fs.readFileSync(descriptor, 'utf8');
+    descriptor = await fs.promises.open(realPath, fs.constants.O_RDONLY | noFollow);
+    if (!(await descriptor.stat()).isFile()) throw new Error('not a regular file');
+    const content = await descriptor.readFile({ encoding: 'utf8' });
     // Match readCatalog(): the requested path extension determines whether
     // content is FTL or JSON, even when an in-root symlink has another name.
     return parseCatalogContent(candidate, content);
@@ -120,6 +120,6 @@ export function readCatalogFromRoot(root: string, ...segments: string[]): string
       { cause: error }
     );
   } finally {
-    if (descriptor !== undefined) fs.closeSync(descriptor);
+    if (descriptor !== undefined) await descriptor.close();
   }
 }

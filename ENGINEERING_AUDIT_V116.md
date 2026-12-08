@@ -9,20 +9,19 @@
 
 ## Fixes
 
-- Add \`readCatalogFromRoot(root, ...segments)\` to the existing Node-only \`catalog-io\` entry. It validates every raw component before path resolution, rejects absolute/drive-qualified paths, separators, empty and dot segments, control characters, and unsupported extensions.
-- Resolve the trusted root and target with \`realpath\`; reject any target outside the root, while continuing to allow symlinks whose resolved target remains inside it.
-- Require the target to be a regular file and open the resolved target with \`O_NOFOLLOW\` where the platform supports it, then parse FTL/JSON through the same shared content parser as \`readCatalog\`, using the requested filename extension for compatibility with in-root aliases.
+- Add asynchronous \`readCatalogFromRoot(root, ...segments)\` to the lightweight Node-only \`catalog-reader\` entry. It validates every raw component before path resolution, rejects absolute/drive-qualified paths, separators, empty and dot segments, control characters, and unsupported extensions.
+- Resolve and read files asynchronously, require a regular file, and open the resolved target with \`O_NOFOLLOW\` where the platform supports it. Parse FTL/JSON through the same shared content parser as \`readCatalog\`, using the requested filename extension for compatibility with in-root aliases.
 - Reject Windows drive/alternate-stream syntax, trailing dot/space aliases and reserved device-name components in addition to POSIX traversal forms.
-- Update the documented server loader to use the root-confined API and extend the installed-consumer contract.
-- Add adversarial tests for traversal, absolute and Windows paths, invalid extensions, missing roots, JSON conversion, BOM handling, and internal/external symlinks.
+- Re-export the reader from \`catalog-io\`, use the lightweight reader in the documented server request-config example, and extend the installed-consumer contract.
+- Add adversarial tests for traversal, absolute and Windows paths, invalid extensions, missing roots, JSON conversion, BOM handling, and internal/external file and directory symlinks.
 
 ## Compatibility
 
 - Existing \`readCatalog(file)\`, catalog discovery, and the documented support for symlinked catalogs remain unchanged. The new helper is opt-in and deliberately stricter for application request loaders.
-- The helper is exported from the lightweight Node-only \`@rustokrs/next-fluent/catalog-reader\` entry and re-exported from the existing \`catalog-io\` tooling entry. The request-loader path does not import typegen, CLI or plugin code.
+- The asynchronous helper is exported from the lightweight Node-only \`@rustokrs/next-fluent/catalog-reader\` entry and re-exported from the existing \`catalog-io\` tooling entry. It avoids blocking the request event loop and does not import typegen, CLI or plugin code.
 
 ## Verification
 
 - Tests were not run locally, per the repository owner's instruction.
-- The CI matrix for the previous V115 source and generated-dist state was in progress when this pass began; results will be recorded after the new commit.
-- Generated \`dist/\` must be rebuilt by CI and synchronized from its build artifact. No generated file is hand-edited.
+- The V116/V117 source and package-entry changes are being verified together by the current CI matrix; generated \`dist/\` will be synchronized from the build artifact after the matrix completes.
+- No generated file is hand-edited.

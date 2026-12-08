@@ -230,7 +230,7 @@ const messagesDirectory = path.resolve(process.cwd(), 'messages');
 
 export default setRequestConfig(async ({ locale }) => {
   const resolvedLocale = routing.locales.find((item) => item === locale) ?? routing.defaultLocale;
-  const messages = readCatalogFromRoot(messagesDirectory, `${resolvedLocale}.ftl`);
+  const messages = await readCatalogFromRoot(messagesDirectory, `${resolvedLocale}.ftl`);
 
   return {
     locale: resolvedLocale,
@@ -240,7 +240,7 @@ export default setRequestConfig(async ({ locale }) => {
   };
 });
 
-`readCatalogFromRoot(root, ...segments)` accepts path components separately,
+`readCatalogFromRoot(root, ...segments)` is asynchronous and accepts path components separately,
 rejects absolute paths, traversal segments and unsupported extensions, and
 checks the resolved target after following symlinks. A symlink to a catalog
 outside the configured root is rejected; an in-root symlink remains supported.
