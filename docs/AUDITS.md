@@ -1,11 +1,12 @@
 # Индекс аудитов
 
-Девяносто девять проходов независимого инженерного аудита. Документы лежат в корне
+Сто проходов независимого инженерного аудита. Документы лежат в корне
 репозитория; этот файл — только навигация и статус, чтобы не перечитывать
 историю целиком.
 
 | Проход | Документ | Дата | Объём | Статус |
 | --- | --- | --- | --- | --- |
+| V100-01 | [`ENGINEERING_AUDIT_V100.md`](../ENGINEERING_AUDIT_V100.md) | 08.12.2026 | Validate explicit locales before invoking application request-config loaders | Source and regression test committed; local tests not run per owner; CI/dist sync pending |
 | V99-01 | [`ENGINEERING_AUDIT_V99.md`](../ENGINEERING_AUDIT_V99.md) | 08.12.2026 | Snapshot and validate caller-owned `forLocale` fallback locale arrays before async config loading | Source and regression tests committed; CI pending; generated dist must be rebuilt from source |
 | V98-01 | [`ENGINEERING_AUDIT_V98.md`](../ENGINEERING_AUDIT_V98.md) | 08.12.2026 | Enforce non-empty getLocale allow-lists and snapshot caller-owned options before request awaits | Source, unit and live Next.js regression cases committed; CI pending |
 | V97-01 | [`ENGINEERING_AUDIT_V97.md`](../ENGINEERING_AUDIT_V97.md) | 08.12.2026 | Prevent formatter cache aliasing when Intl reads inherited option properties | Source and regression test committed; CI pending; generated dist to be rebuilt from source |
