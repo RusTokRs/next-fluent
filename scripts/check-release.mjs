@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 
 const packagePath = new URL('../package.json', import.meta.url);
@@ -6,6 +7,26 @@ const eventName = process.env.GITHUB_EVENT_NAME;
 const refName = process.env.GITHUB_REF_NAME;
 const releaseTag = process.env.RELEASE_TAG;
 const dryRun = process.env.PUBLISH_DRY_RUN === 'true';
+
+/**
+ * A GitHub Release event is attached to a tag, not to the branch from which
+ * the tag was created. Verify the checked-out tag commit is reachable from
+ * the current main branch before allowing an npm publish.
+ */
+function assertReleaseCommitIsOnMain() {
+  try {
+    execFileSync(
+      'git',
+      ['merge-base', '--is-ancestor', 'HEAD', 'refs/remotes/origin/main'],
+      { stdio: 'ignore' }
+    );
+  } catch {
+    throw new Error(
+      '[next-fluent] Release tag "' + releaseTag +
+      '" must point to a commit reachable from origin/main.'
+    );
+  }
+}
 
 if (eventName === 'release') {
   if (!releaseTag) {
@@ -17,6 +38,7 @@ if (eventName === 'release') {
       `[next-fluent] Release tag "${releaseTag}" must match package.json version "${version}" (expected "${expectedTag}").`
     );
   }
+  assertReleaseCommitIsOnMain();
 } else if (eventName === 'workflow_dispatch' && !dryRun && refName !== 'main') {
   throw new Error(
     `[next-fluent] A real manual publish must run from "main" (received "${refName ?? '<unknown>'}"). Use dry-run on other refs.`
