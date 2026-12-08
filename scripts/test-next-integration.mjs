@@ -194,7 +194,7 @@ async function checkLocaleDetection(base, output) {
   // A request-config result may resolve the requested tag to a different
   // effective locale. Its snapshot must not seed the active request's
   // time-zone/clock side channels.
-  const snapshotProbe = await fetch(`${base}/probe`, {
+  const snapshotProbe = await fetch(`${base}/probe/override`, {
     redirect: 'manual',
     headers: { 'x-probe-resolved-locale': 'snapshot' },
   });
@@ -216,7 +216,7 @@ async function checkLocaleDetection(base, output) {
 
   // Formatter and translator helpers must not borrow the active locale's
   // ambient defaults when the request config resolves to another locale.
-  const formatterProbe = await fetch(`${base}/probe`, {
+  const formatterProbe = await fetch(`${base}/probe/override`, {
     redirect: 'manual',
     headers: { 'x-probe-resolved-locale': 'formatter' },
   });

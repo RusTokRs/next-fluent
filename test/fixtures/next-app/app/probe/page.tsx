@@ -10,7 +10,6 @@ import {
   getRequestStore,
   getTimeZone,
   getTranslations,
-  setRequestLocale,
 } from 'next-fluent/server';
 
 // Nothing here pins the locale, so getLocale() has to resolve it the way an
@@ -24,41 +23,6 @@ export const dynamic = 'force-dynamic';
 
 export default async function Probe() {
   const requestHeaders = await headers();
-  const resolvedLocaleProbe = requestHeaders.get('x-probe-resolved-locale');
-  if (resolvedLocaleProbe === 'snapshot') {
-    setRequestLocale('en-x-snap', ['en-x-snap']);
-    const snapshot = await getRequestConfigSnapshot('en-x-snap');
-    return (
-      <main
-        data-probe-resolved-locale={snapshot.locale}
-        data-probe-snapshot-timezone={snapshot.timeZone}
-        data-probe-snapshot-now={snapshot.now.toISOString()}
-        data-probe-request-timezone={getTimeZone()}
-        data-probe-request-now={getNow().toISOString()}
-      >
-        locale snapshot isolation
-      </main>
-    );
-  }
-  if (resolvedLocaleProbe === 'formatter') {
-    setRequestLocale('en-x-fmt', ['en-x-fmt']);
-    const store = getRequestStore();
-    store.timeZone = 'Europe/London';
-    store.now = new Date('2001-02-03T04:05:06.000Z');
-    store.defaultTranslationValues = { appName: 'Active English' };
-    const formatter = await getFormatter({ locale: 'en-x-fmt' });
-    const translations = await getTranslations({ locale: 'en-x-fmt' });
-    return (
-      <main
-        data-probe-formatter-timezone={formatter.timeZone}
-        data-probe-request-timezone={getTimeZone()}
-        data-probe-request-now={getNow().toISOString()}
-        data-probe-translation={translations('hello')}
-      >
-        formatter locale isolation
-      </main>
-    );
-  }
   const formatsFirst = requestHeaders.get('x-probe-formats-first') === '1' ? await getFormats() : undefined;
   let cacheBefore = '';
   let cacheAfterMutation = '';
