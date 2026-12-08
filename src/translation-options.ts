@@ -28,12 +28,11 @@ export function snapshotRichTranslationValues(
   values: RichTranslationValues | undefined
 ): RichTranslationValues | undefined {
   if (values === undefined) return undefined;
-  return Object.fromEntries(
-    Object.entries(values).map(([key, value]) => [
-      key,
-      value instanceof Date ? new Date(value.getTime()) : value,
-    ])
-  ) as RichTranslationValues;
+  const entries = Object.entries(values).map(([key, value]) => [
+    key,
+    value instanceof Date ? new Date(value.getTime()) : value,
+  ] as const);
+  return Object.fromEntries<RichTranslationValues[string]>(entries);
 }
 
 /**
@@ -51,5 +50,5 @@ export function snapshotTranslationOptions<T extends TranslationOptions>(options
       ? options.fallbackLocales.slice()
       : options.fallbackLocales,
     defaultTranslationValues: snapshotRichTranslationValues(options.defaultTranslationValues),
-  } as T;
+  };
 }

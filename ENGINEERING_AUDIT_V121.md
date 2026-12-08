@@ -17,3 +17,8 @@
 - No local tests were run at the owner's request.
 - V120 CI was queued when this pass began; the dependency security audit was in progress. V120's generated distribution artifact and complete CI result remain pending.
 - V121 source and regression tests are committed. The generated `dist/` output must be produced by CI and synchronized before the dist freshness gate can pass.
+
+
+## CI follow-up
+
+The V120 CI run exposed three ESLint errors in the new translation-options helper (an inferred `any[]` return and two unnecessary assertions). Those are corrected in the V121 follow-up; no lint rule or CI gate was weakened.

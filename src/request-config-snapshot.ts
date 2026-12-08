@@ -15,13 +15,10 @@ function cloneCatalogValue(value: unknown, seen: WeakMap<object, unknown>): unkn
   if (Array.isArray(value)) {
     const clone: unknown[] = new Array(value.length);
     seen.set(value, clone);
-    for (const key of Object.keys(value)) {
-      Object.defineProperty(clone, key, {
-        value: cloneCatalogValue((value as unknown as Record<string, unknown>)[key], seen),
-        enumerable: true,
-        configurable: true,
-        writable: true,
-      });
+    for (let index = 0; index < value.length; index++) {
+      if (Object.hasOwn(value, index)) {
+        clone[index] = cloneCatalogValue(value[index], seen);
+      }
     }
     return clone;
   }
@@ -66,14 +63,19 @@ export function cloneFormats(formats: Formats | undefined): Formats | undefined 
     number: snapshotFormatGroup(formats.number),
     relativeTime: snapshotFormatGroup(formats.relativeTime),
     list: snapshotFormatGroup(formats.list),
-  } as Formats;
+  };
 }
+
+const functionSnapshots = new WeakSet<object>();
 
 function snapshotFunctionTable(value: unknown): unknown {
   if (!isRecord(value)) return value;
-  // A frozen table is the stable identity used by the Fluent bundle cache.
-  // Never expose the original caller-owned table to that cache.
-  return Object.isFrozen(value) ? value : Object.freeze({ ...value });
+  // Preserve the private snapshot's identity for the Fluent bundle cache, but
+  // never reuse even a caller-frozen object (which may still have accessors).
+  if (functionSnapshots.has(value)) return value;
+  const snapshot = Object.freeze({ ...value });
+  functionSnapshots.add(snapshot);
+  return snapshot;
 }
 
 /**
