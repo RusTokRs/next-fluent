@@ -354,7 +354,7 @@ test('usage scanning fails instead of silently omitting an unreadable source dir
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'next-fluent-usage-unreadable-'));
   const blocked = path.join(dir, 'blocked');
   fs.mkdirSync(blocked);
-  fs.writeFileSync(path.join(blocked, 'page.tsx'), "const t = useTranslations();\\nt('hello');\\n");
+  fs.writeFileSync(path.join(blocked, 'page.tsx'), "const t = useTranslations();\nt('hello');\n");
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
   const { collectSourceFiles } = await import('../dist/catalog-io.js');
