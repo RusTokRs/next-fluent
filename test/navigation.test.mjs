@@ -135,6 +135,9 @@ test('navigation rejects encoded traversal, separators and malformed path segmen
     '/%2e%2e/admin',
     '/shop/%2E%2E/admin',
     '/docs/%5cprivate',
+    '/docs/%2F..%2Fadmin',
+    '/docs/%2e%2e%2fadmin',
+    '/docs/%2F.%2Fadmin',
     '/docs/%0Aadmin',
     '/docs/%zz',
   ]) {

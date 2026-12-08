@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed (Navigation)
 
+- Reject encoded slash sequences that conceal `.` or `..` path segments even when ordinary encoded slashes are permitted in navigation hrefs. Harmless encoded slashes remain supported.
+
+### Fixed (Navigation)
+
 - Share one internal path-segment safety check across locale-prefix validation, URL resolution and localized route-template validation. This removes three copies of the same decode/traversal/control-byte loop while preserving each caller's distinct slash and delimiter policy.
 
 ### Fixed (CLI)

@@ -1,11 +1,12 @@
 # Индекс аудитов
 
-Семьдесят девять проходов независимого инженерного аудита. Документы лежат в корне
+Восемьдесят проходов независимого инженерного аудита. Документы лежат в корне
 репозитория; этот файл — только навигация и статус, чтобы не перечитывать
 историю целиком.
 
 | Проход | Документ | Дата | Объём | Статус |
 | --- | --- | --- | --- | --- |
+| V80-01 | [`ENGINEERING_AUDIT_V80.md`](../ENGINEERING_AUDIT_V80.md) | 08.12.2026 | Reject encoded slash segments that conceal decoded dot-segment traversal while preserving harmless encoded slashes | Source and regression cases committed; CI pending; bundle-size and dist-sync gates remain open |
 | V79-01 | [`ENGINEERING_AUDIT_V79.md`](../ENGINEERING_AUDIT_V79.md) | 08.12.2026 | Deduplicate encoded path-segment safety checks shared by navigation, route engine and locale-prefix validation | Refactor committed; CI will measure exact bundle delta and regression tests |
 | V78-01 | [`ENGINEERING_AUDIT_V78.md`](../ENGINEERING_AUDIT_V78.md) | 08.12.2026 | Remove duplicated JSDoc on collectCallSites to restore generated usage.d.ts | Источник исправлен; build output declaration should match committed dist |
 | V77-01 | [`ENGINEERING_AUDIT_V77.md`](../ENGINEERING_AUDIT_V77.md) | 08.12.2026 | Next integration harness: regex for bidi isolates must remove only U+2068/U+2069, not literal u/digits | Исправлена причина ложного падения fallback-function probe |
