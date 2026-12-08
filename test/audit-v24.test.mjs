@@ -141,12 +141,12 @@ test('V24-04: the plugin binds the request config for both bundlers', () => {
 
   const config = apply({});
   assert.equal(typeof config.webpack, 'function');
-  assert.equal(config.turbopack.resolveAlias['next-fluent/config'].endsWith('src/i18n/request.ts'), true);
+  assert.equal(config.turbopack.resolveAlias['@rustokrs/next-fluent/config'].endsWith('src/i18n/request.ts'), true);
 
   // A user's own turbopack aliases survive.
   const merged = apply({ turbopack: { resolveAlias: { other: './other.ts' } } });
   assert.equal(merged.turbopack.resolveAlias.other, './other.ts');
-  assert.ok(merged.turbopack.resolveAlias['next-fluent/config']);
+  assert.ok(merged.turbopack.resolveAlias['@rustokrs/next-fluent/config']);
 });
 
 test('V24-05: the webpack hook sets the alias and delegates to the user hook', () => {
@@ -156,7 +156,7 @@ test('V24-05: the webpack hook sets the alias and delegates to the user hook', (
   const plain = apply({});
   const bare = { resolve: {} };
   assert.equal(plain.webpack(bare, {}), bare, 'without a user hook the config comes back');
-  assert.ok(bare.resolve.alias['next-fluent/config'], 'the alias is set');
+  assert.ok(bare.resolve.alias['@rustokrs/next-fluent/config'], 'the alias is set');
 
   const userConfig = { resolve: { alias: { 'user-alias': './user.ts' } } };
   const withUser = apply({ webpack: (config) => { calls.push(config); return userConfig; } });
@@ -164,10 +164,10 @@ test('V24-05: the webpack hook sets the alias and delegates to the user hook', (
   const out = withUser.webpack(initial, { isServer: true });
   assert.equal(calls.length, 1, 'the custom hook is called once');
   assert.equal(calls[0], initial, 'the original Next.js config is passed to the custom hook');
-  assert.equal(initial.resolve.alias?.['next-fluent/config'], undefined, 'the internal alias is applied after the custom hook');
+  assert.equal(initial.resolve.alias?.['@rustokrs/next-fluent/config'], undefined, 'the internal alias is applied after the custom hook');
   assert.equal(out, userConfig, 'the custom hook may return a replacement config object');
   assert.equal(out.resolve.alias['user-alias'], './user.ts', 'the user alias survives');
-  assert.ok(out.resolve.alias['next-fluent/config'], 'the internal alias is applied to the returned config');
+  assert.ok(out.resolve.alias['@rustokrs/next-fluent/config'], 'the internal alias is applied to the returned config');
 
   assert.throws(
     () => apply({ webpack: () => 'user-result' }).webpack({ resolve: {} }, {}),
@@ -190,7 +190,7 @@ test('V24-06: typegen against a catalog directory generates types quietly', () =
       log.some((line) => line.includes('Generated message types')),
       `expected a generation notice, got ${JSON.stringify(log)}`
     );
-    assert.ok(result.turbopack.resolveAlias['next-fluent/config']);
+    assert.ok(result.turbopack.resolveAlias['@rustokrs/next-fluent/config']);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -229,7 +229,7 @@ test('V24-08: a typegen failure is reported and does not break the config', () =
       error.some((line) => /Type generation failed/.test(line)),
       `expected the failure to be reported, got ${JSON.stringify(error)}`
     );
-    assert.ok(result.turbopack.resolveAlias['next-fluent/config'], 'the config is still returned');
+    assert.ok(result.turbopack.resolveAlias['@rustokrs/next-fluent/config'], 'the config is still returned');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
