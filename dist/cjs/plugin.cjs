@@ -132,7 +132,7 @@ function createNextFluentPlugin(i18nRequestPath = "./src/i18n/request.ts", optio
             finalConfig = customized;
           }
         }
-        addWebpackAlias(finalConfig, "next-fluent/config", resolvedPath);
+        addWebpackAlias(finalConfig, "@rustokrs/next-fluent/config", resolvedPath);
         return finalConfig;
       },
       // Top-level `turbopack` is the supported location since Next 15.3; the
@@ -142,7 +142,7 @@ function createNextFluentPlugin(i18nRequestPath = "./src/i18n/request.ts", optio
         ...nextConfig.turbopack,
         resolveAlias: {
           ...nextConfig.turbopack?.resolveAlias,
-          "next-fluent/config": turbopackPath
+          "@rustokrs/next-fluent/config": turbopackPath
         }
       }
     };
@@ -154,7 +154,7 @@ var plugin_default = createNextFluentPlugin;
   createNextFluentPlugin
 });
 
-// A CommonJS `next.config.js` calls `require('next-fluent/plugin')(config)`, so
+// A CommonJS `next.config.js` calls `require('@rustokrs/next-fluent/plugin')(config)`, so
 // the module has to *be* the factory rather than a namespace holding it. Read
 // through `module.exports`: esbuild already reassigned it, and the `exports`
 // binding still points at the original empty object.

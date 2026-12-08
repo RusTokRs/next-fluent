@@ -193,7 +193,7 @@ function isRequestConfigFn(value) {
 async function resolveConfigFn() {
   if (globalConfigFn) return globalConfigFn;
   try {
-    const mod = await import("next-fluent/config");
+    const mod = await import("@rustokrs/next-fluent/config");
     const candidate = typeof mod === "object" && mod !== null && "default" in mod ? mod.default : void 0;
     if (!isRequestConfigFn(candidate)) {
       throw new TypeError(
@@ -205,7 +205,7 @@ async function resolveConfigFn() {
   } catch (error) {
     const message = error instanceof Error ? error.message : typeof error === "string" ? error : "Unknown error";
     const hasPackagePathErrorCode = typeof error === "object" && error !== null && "code" in error && error.code === "ERR_PACKAGE_PATH_NOT_EXPORTED";
-    const missingAlias = (/next-fluent\/config/.test(message) || message.includes("./config") && hasPackagePathErrorCode) && /not found|not exported|not defined|Cannot resolve|Can't resolve/i.test(message);
+    const missingAlias = (/@rustokrs\/next-fluent\/config/.test(message) || message.includes("./config") && hasPackagePathErrorCode) && /not found|not exported|not defined|Cannot resolve|Can't resolve/i.test(message);
     if (!missingAlias) {
       throw new Error("[next-fluent] Failed to load request configuration.", { cause: error });
     }

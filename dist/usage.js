@@ -703,7 +703,7 @@ function importModuleName(content, afterFrom) {
 }
 function importedFactories(content, masked) {
   const aliases = new Map(FACTORIES.map((name) => [name, name]));
-  const isAllowed = (moduleName, imported) => moduleName === "next-fluent" || moduleName === "next-fluent/client" && imported === "useTranslations" || moduleName === "next-fluent/server" && imported === "getTranslations" || moduleName === "next-fluent/factory" && imported === "createTranslator";
+  const isAllowed = (moduleName, imported) => moduleName === "@rustokrs/next-fluent" || moduleName === "@rustokrs/next-fluent/client" && imported === "useTranslations" || moduleName === "@rustokrs/next-fluent/server" && imported === "getTranslations" || moduleName === "@rustokrs/next-fluent/factory" && imported === "createTranslator";
   const imports = /\bimport\s*\{([^{}]*)\}\s*from\b/g;
   for (const match of masked.matchAll(imports)) {
     const moduleName = importModuleName(content, match.index + match[0].length);

@@ -98,7 +98,7 @@ function createNextFluentPlugin(i18nRequestPath = "./src/i18n/request.ts", optio
             finalConfig = customized;
           }
         }
-        addWebpackAlias(finalConfig, "next-fluent/config", resolvedPath);
+        addWebpackAlias(finalConfig, "@rustokrs/next-fluent/config", resolvedPath);
         return finalConfig;
       },
       // Top-level `turbopack` is the supported location since Next 15.3; the
@@ -108,7 +108,7 @@ function createNextFluentPlugin(i18nRequestPath = "./src/i18n/request.ts", optio
         ...nextConfig.turbopack,
         resolveAlias: {
           ...nextConfig.turbopack?.resolveAlias,
-          "next-fluent/config": turbopackPath
+          "@rustokrs/next-fluent/config": turbopackPath
         }
       }
     };
