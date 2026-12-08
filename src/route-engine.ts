@@ -127,15 +127,22 @@ export function findInternalPath(
   // not a concrete URL. Do not feed placeholder text such as "[id]" back as
   // the parameter value: the caller must supply it through the query object.
   const actualSegments = segments(pathname);
+  const isExplicitTemplate = (template: string): boolean => {
+    const templateSegments = segments(template);
+    return templateSegments.length === actualSegments.length &&
+      templateSegments.some((segment) => parameter(segment) !== null) &&
+      templateSegments.every((segment, index) => segment === actualSegments[index]);
+  };
+  // Match localized public templates before internal fallbacks, including
+  // explicit parameterized templates, so declaration order cannot shadow a
+  // public route with another route's internal key.
   for (const internal of entries) {
-    const templates = [internal, externalTemplate(internal, locale, pathnames)];
-    const isExplicitTemplate = templates.some((template) => {
-      const templateSegments = segments(template);
-      return templateSegments.length === actualSegments.length &&
-        templateSegments.some((segment) => parameter(segment) !== null) &&
-        templateSegments.every((segment, index) => segment === actualSegments[index]);
-    });
-    if (isExplicitTemplate) return { template: internal, params: {} };
+    if (isExplicitTemplate(externalTemplate(internal, locale, pathnames))) {
+      return { template: internal, params: {} };
+    }
+  }
+  for (const internal of entries) {
+    if (isExplicitTemplate(internal)) return { template: internal, params: {} };
   }
   // Public templates take precedence over internal fallbacks. Rank the actual
   // template being matched in each pass; a localized route may have a very

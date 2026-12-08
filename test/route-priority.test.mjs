@@ -212,3 +212,16 @@ test('route parameter names that exist on Object.prototype are handled as own va
     '/ru/docs/42?keep=1'
   );
 });
+
+
+test('localized public parameter templates outrank internal template fallbacks', () => {
+  const pathnames = {
+    '/docs/[id]': { en: '/posts/[slug]', ru: '/posts/[slug]' },
+    '/users/[id]': { en: '/docs/[id]', ru: '/users/[id]' },
+  };
+
+  assert.deepEqual(findInternalPath('/docs/[id]', 'en', pathnames), {
+    template: '/users/[id]',
+    params: {},
+  });
+});
