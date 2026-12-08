@@ -50,8 +50,10 @@ export function collectCatalogFiles(target: string): string[] {
       // treat it as a file, so a directory symlink cannot create a cycle.
       try {
         isFile = fs.statSync(full).isFile();
-      } catch {
-        continue;
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'ELOOP') continue;
+        throw new Error('[next-fluent] Cannot inspect catalog symlink: ' + full, { cause: error });
       }
       isDir = false;
     }
