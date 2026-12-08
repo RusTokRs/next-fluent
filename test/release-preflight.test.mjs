@@ -31,8 +31,7 @@ async function createReleaseRepo(t, { featureTag = false } = {}) {
   t.after(() => rm(cwd, { recursive: true, force: true }));
   const git = (...args) => execFileSync('git', args, { cwd, stdio: 'ignore' });
 
-  git('init');
-  git('checkout', '-b', 'main');
+  git('init', '-b', 'main');
   git('config', 'user.name', 'next-fluent release test');
   git('config', 'user.email', 'next-fluent-release-test@example.invalid');
 
