@@ -8,7 +8,8 @@ import { pickMessages } from '../../dist/pick-messages.js';
 import { jsonToFluent } from '../../dist/catalog.js';
 import { checkCatalogs } from '../../dist/check.js';
 import { analyzeUsage, formatUsageReport, type UsageReport } from '../../dist/usage.js';
-import { createElement, type ReactNode } from 'react';
+import { createElement, type ComponentProps, type ReactNode } from 'react';
+import { FluentServerProvider } from '../../dist/server-provider.js';
 import { createI18n } from '../../dist/factory.js';
 
 const t = useTranslations('app');
@@ -179,6 +180,23 @@ const domainRouting = defineRouting({
 const domainMiddleware: I18nMiddlewareOptions = domainRouting;
 const domainNavigation: NavigationConfig = domainRouting;
 const domainFactory: I18nConfig = domainRouting;
+const namespaceAwareFactory: I18nConfig = {
+  locales: ['en', 'ru'],
+  defaultLocale: 'en',
+  loadMessages: async (locale, namespace) => {
+    const selected = namespace === undefined
+      ? ['common']
+      : typeof namespace === 'string' ? [namespace] : namespace;
+    return selected.map((name) => `${name} = ${locale}`);
+  },
+};
+const namespaceProviderProps: ComponentProps<typeof FluentServerProvider> = {
+  children: null,
+  locale: 'en',
+  namespace: ['common', 'checkout'],
+};
+void namespaceAwareFactory;
+void namespaceProviderProps;
 createNavigation(domainNavigation);
 void domainMiddleware;
 void domainFactory;

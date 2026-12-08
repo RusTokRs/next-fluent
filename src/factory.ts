@@ -3,7 +3,6 @@ import type {
   GetTranslationsOptions,
   I18nConfig,
   Navigation,
-  NamespaceSelection,
   RequestConfigParams,
   Translations,
 } from './types';

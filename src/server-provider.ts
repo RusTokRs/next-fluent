@@ -11,6 +11,18 @@ export interface FluentServerProviderProps {
   namespace?: NamespaceSelection;
 }
 
+function selectNamespaceMessages(
+  messages: MessageSource,
+  namespace: NamespaceSelection | undefined
+): Promise<MessageSource>;
+function selectNamespaceMessages(
+  messages: undefined,
+  namespace: NamespaceSelection | undefined
+): Promise<undefined>;
+function selectNamespaceMessages(
+  messages: MessageSource | undefined,
+  namespace: NamespaceSelection | undefined
+): Promise<MessageSource | undefined>;
 async function selectNamespaceMessages(
   messages: MessageSource | undefined,
   namespace: NamespaceSelection | undefined
