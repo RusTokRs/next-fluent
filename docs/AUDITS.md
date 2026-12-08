@@ -6,7 +6,7 @@
 
 | Проход | Документ | Дата | Объём | Статус |
 | --- | --- | --- | --- | --- |
-| V91-01 | [`ENGINEERING_AUDIT_V91.md`](../ENGINEERING_AUDIT_V91.md) | 08.12.2026 | Isolate request-store side channels by the resolved request-config locale | Source and regression test committed; CI pending |
+| V91-01 | [`ENGINEERING_AUDIT_V91.md`](../ENGINEERING_AUDIT_V91.md) | 08.12.2026 | Isolate request-store side channels by the resolved request-config locale | Source and real Next request regression committed; CI pending |
 | V90-01 | [`ENGINEERING_AUDIT_V90.md`](../ENGINEERING_AUDIT_V90.md) | 08.12.2026 | Move all workflow actions to Node 24, immutable SHAs; pin npm in security audit | Workflow updates committed; CI pending |
 | V89-01 | [`ENGINEERING_AUDIT_V89.md`](../ENGINEERING_AUDIT_V89.md) | 08.12.2026 | Align release npm version with CI and avoid shared release cache | Workflow updated; live publication not verified |
 | V88-01 | [`ENGINEERING_AUDIT_V88.md`](../ENGINEERING_AUDIT_V88.md) | 08.12.2026 | Exercise the actual npm tarball and consumer ESM resolution | Consumer contract updated; CI pending |

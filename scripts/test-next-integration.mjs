@@ -190,6 +190,47 @@ async function checkLocaleDetection(base, output) {
     }
   }
 
+
+  // A request-config result may resolve the requested tag to a different
+  // effective locale. Its snapshot must not seed the active request's
+  // time-zone/clock side channels.
+  const snapshotProbe = await fetch(`${base}/probe`, {
+    redirect: 'manual',
+    headers: { 'x-probe-resolved-locale': 'snapshot' },
+  });
+  const snapshotHtml = await snapshotProbe.text();
+  const systemTimeZone = (() => {
+    try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; }
+    catch { return 'UTC'; }
+  })();
+  const snapshotMarkers = [
+    'data-probe-resolved-locale="fr"',
+    'data-probe-snapshot-timezone="Pacific/Kiritimati"',
+    'data-probe-snapshot-now="2001-02-03T04:05:06.000Z"',
+    `data-probe-request-timezone="${systemTimeZone}"`,
+  ];
+  if (snapshotProbe.status !== 200 || snapshotMarkers.some((marker) => !snapshotHtml.includes(marker)) ||
+      snapshotHtml.includes('data-probe-request-now="2001-02-03T04:05:06.000Z"')) {
+    throw new Error(`Resolved-locale snapshot leaked into the active request store.\n${snapshotHtml.slice(0, 1000)}\n${output}`);
+  }
+
+  // Formatter and translator helpers must not borrow the active locale's
+  // ambient defaults when the request config resolves to another locale.
+  const formatterProbe = await fetch(`${base}/probe`, {
+    redirect: 'manual',
+    headers: { 'x-probe-resolved-locale': 'formatter' },
+  });
+  const formatterHtml = await formatterProbe.text();
+  const formatterMarkers = [
+    `data-probe-formatter-timezone="${systemTimeZone}"`,
+    'data-probe-request-timezone="Europe/London"',
+    'data-probe-request-now="2001-02-03T04:05:06.000Z"',
+  ];
+  if (formatterProbe.status !== 200 || formatterMarkers.some((marker) => !formatterHtml.includes(marker)) ||
+      formatterHtml.includes('data-probe-translation="Bonjour Active English"')) {
+    throw new Error(`Resolved-locale formatter/translator borrowed active-locale defaults.\n${formatterHtml.slice(0, 1000)}\n${output}`);
+  }
+
   const cacheProbe = await fetch(`${base}/probe`, {
     redirect: 'manual',
     headers: { 'accept-language': 'ru', 'x-probe-cache-mutation': '1' },

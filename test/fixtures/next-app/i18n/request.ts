@@ -4,6 +4,20 @@ export default setRequestConfig(({ locale }) => {
   const resolvedLocale = locale ?? 'en';
   const isRussian = resolvedLocale === 'ru';
 
+  if (resolvedLocale === 'en-x-snap') {
+    return {
+      locale: 'fr',
+      messages: ['hello = French snapshot'],
+      timeZone: 'Pacific/Kiritimati',
+      now: new Date('2001-02-03T04:05:06.000Z'),
+    };
+  }
+  if (resolvedLocale === 'en-x-fmt') {
+    return {
+      locale: 'fr',
+      messages: ['hello = Bonjour { $appName }'],
+    };
+  }
   if (resolvedLocale === 'ru-x-cache') {
     return {
       locale: resolvedLocale,
