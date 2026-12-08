@@ -1,6 +1,7 @@
 import { FluentSerializer, Resource, Visitor } from "@fluent/syntax";
 import { effectiveMessages, junkEntries, parseFtlSources, unparsableCatalogError } from "./ftl-parse.js";
 import { stripCatalogBom, toFluentSource } from "./catalog.js";
+import { withKebabKey } from "./utils.js";
 import { namespaceSelectionToArray } from "./namespace-selection.js";
 class ReferenceCollector extends Visitor {
   terms = /* @__PURE__ */ new Set();
@@ -26,7 +27,8 @@ function referencedEntries(entry) {
   return { terms: collector.terms, messages: collector.messages };
 }
 function matchesNamespace(id, namespace) {
-  return id === namespace || id.startsWith(`${namespace}.`) || id.startsWith(`${namespace}-`);
+  const prefix = withKebabKey(namespace.trim());
+  return id === prefix || id.startsWith(`${prefix}-`);
 }
 function matchesAnyNamespace(id, namespaces) {
   return namespaces.some((namespace) => matchesNamespace(id, namespace));
@@ -37,9 +39,17 @@ function pickMessages(messages, namespace, options = {}) {
   if (!namespaces) return typeof source === "string" ? source : source.map(stripCatalogBom).join("\n");
   const resource = parseFtlSources(source, "The catalog");
   const junk = junkEntries(resource);
-  const broken = junk.filter(
-    (entry) => entry.id !== void 0 && matchesAnyNamespace(entry.id, namespaces)
-  );
+  const messagesById = /* @__PURE__ */ new Map();
+  const termsById = /* @__PURE__ */ new Map();
+  for (const entry of resource.body) {
+    if (entry.type === "Message") messagesById.set(entry.id.name, entry);
+    else if (entry.type === "Term") termsById.set(entry.id.name, entry);
+  }
+  const broken = junk.filter((entry) => {
+    if (entry.id === void 0 || !matchesAnyNamespace(entry.id, namespaces)) return false;
+    const hasCompleteDefinition = entry.id.startsWith("-") ? termsById.has(entry.id.slice(1)) : messagesById.has(entry.id);
+    return !hasCompleteDefinition;
+  });
   if (broken.length > 0) {
     const label = namespaces.length === 1 ? `The "${namespaces[0]}" namespace` : `The namespaces ${namespaces.map((item) => `"${item}"`).join(", ")}`;
     throw unparsableCatalogError(broken, label);
@@ -55,12 +65,6 @@ function pickMessages(messages, namespace, options = {}) {
   const collectBrokenDependency = (id) => {
     for (const entry of junkById.get(id) ?? []) brokenDependencies.add(entry);
   };
-  const messagesById = /* @__PURE__ */ new Map();
-  const termsById = /* @__PURE__ */ new Map();
-  for (const entry of resource.body) {
-    if (entry.type === "Message") messagesById.set(entry.id.name, entry);
-    else if (entry.type === "Term") termsById.set(entry.id.name, entry);
-  }
   const keptMessageIds = /* @__PURE__ */ new Set();
   const keptTermIds = /* @__PURE__ */ new Set();
   const queue = [];

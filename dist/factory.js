@@ -6,7 +6,7 @@ import {
   getLocale,
   getMessages as getServerMessages
 } from "./server.js";
-import { validateI18nConfig } from "./utils.js";
+import { canonicalizeLocale, validateI18nConfig } from "./utils.js";
 import { snapshotRoutingConfig } from "./routing.js";
 function createI18n(input) {
   const config = snapshotRoutingConfig(input);
@@ -42,15 +42,22 @@ function createI18n(input) {
     navigation: navigationInstance,
     getLocale: () => getLocale(serverOptions),
     getTranslations: async (options) => {
-      const explicitLocale = typeof options === "object" && options ? options.locale : void 0;
+      const snapshot = typeof options === "object" && options ? {
+        ...options,
+        fallbackLocales: Array.isArray(options.fallbackLocales) ? options.fallbackLocales.slice() : options.fallbackLocales
+      } : options;
+      const explicitLocale = typeof snapshot === "object" && snapshot ? snapshot.locale : void 0;
       const locale = explicitLocale ?? await getLocale(serverOptions);
-      return forLocale(locale, typeof options === "string" ? { namespace: options, requestConfig } : { ...options, requestConfig });
+      return forLocale(locale, typeof snapshot === "string" ? { namespace: snapshot, requestConfig } : { ...snapshot, requestConfig });
     },
     forLocale: (locale, options) => {
       return forLocale(locale, typeof options === "string" ? { namespace: options, requestConfig } : { ...options, requestConfig });
     },
     getMessages: async (locale) => {
       const targetLocale = locale ?? await getLocale(serverOptions);
+      if (!canonicalizeLocale(targetLocale)) {
+        throw new Error("[next-fluent] Invalid request locale.");
+      }
       if (loadMessages) {
         return loadMessages(targetLocale);
       }

@@ -5,9 +5,10 @@ const INVALID_NAMESPACE = '[next-fluent] "namespace" must contain non-empty, pat
 function normalizeNamespaceSelection(value) {
   if (value === void 0) return void 0;
   if (typeof value === "string") {
-    if (value === "") return void 0;
-    if (!isSafeNamespaceName(value)) throw new TypeError(INVALID_NAMESPACE);
-    return value;
+    const namespace = value.trim();
+    if (namespace === "") return void 0;
+    if (!isSafeNamespaceName(namespace)) throw new TypeError(INVALID_NAMESPACE);
+    return namespace;
   }
   if (!Array.isArray(value) || value.length === 0) throw new TypeError(INVALID_NAMESPACE);
   const entries = value;
@@ -17,8 +18,12 @@ function normalizeNamespaceSelection(value) {
     if (!Object.hasOwn(entries, index)) {
       throw new TypeError('[next-fluent] "namespace" must not be a sparse array.');
     }
-    const namespace = entries[index];
-    if (typeof namespace !== "string" || !isSafeNamespaceName(namespace)) {
+    const rawNamespace = entries[index];
+    if (typeof rawNamespace !== "string") {
+      throw new TypeError(INVALID_NAMESPACE);
+    }
+    const namespace = rawNamespace.trim();
+    if (!isSafeNamespaceName(namespace)) {
       throw new TypeError(INVALID_NAMESPACE);
     }
     if (!seen.has(namespace)) {

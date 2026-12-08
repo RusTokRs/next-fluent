@@ -117,7 +117,7 @@ async function getLocale(options) {
   const requestedLocales = snapshotServerLocales(suppliedLocales);
   const requestedCookieNames = snapshotServerCookieNames(suppliedCookieNames);
   const allowedLocales = requestedLocales ?? (globalLocalesConfigured && globalLocales.length > 0 ? globalLocales : void 0);
-  const requestedDefaultLocale = suppliedDefaultLocale ?? globalDefaultLocale;
+  const requestedDefaultLocale = suppliedDefaultLocale === void 0 ? globalDefaultLocale : suppliedDefaultLocale;
   if (options !== void 0) {
     validateI18nConfig({
       locales: allowedLocales ?? [requestedDefaultLocale],
@@ -427,9 +427,13 @@ async function forLocale(locale, options) {
   });
 }
 async function getTranslations(options) {
-  const explicitLocale = typeof options === "object" && options ? options.locale : void 0;
+  const snapshot = typeof options === "object" && options ? {
+    ...options,
+    fallbackLocales: Array.isArray(options.fallbackLocales) ? options.fallbackLocales.slice() : options.fallbackLocales
+  } : options;
+  const explicitLocale = typeof snapshot === "object" && snapshot ? snapshot.locale : void 0;
   const locale = explicitLocale ?? await getLocale();
-  return forLocale(locale, options);
+  return forLocale(locale, snapshot);
 }
 export {
   configureServerI18n,
