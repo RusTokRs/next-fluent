@@ -1,32 +1,17 @@
-import { FluentSerializer, Resource, Visitor } from "@fluent/syntax";
+import { FluentSerializer, Resource } from "@fluent/syntax";
+import {
+  collectFluentReferences,
+  effectiveTerms,
+  findCatalogReferenceProblems,
+  unresolvedCatalogReferencesError
+} from "./catalog-references.js";
 import { effectiveMessages, junkEntries, parseFtlSources, unparsableCatalogError } from "./ftl-parse.js";
 import { stripCatalogBom, toFluentSource } from "./catalog.js";
 import { namespaceSelectionToArray } from "./namespace-selection.js";
-class ReferenceCollector extends Visitor {
-  terms = /* @__PURE__ */ new Set();
-  messages = /* @__PURE__ */ new Set();
-  visitTermReference(node) {
-    if (node.id?.name) this.terms.add(node.id.name);
-    this.genericVisit(node);
-  }
-  /**
-   * Message references (`{ other-message }`) are part of the message's meaning,
-   * exactly like term references. Dropping the referenced message leaves a
-   * placeable that cannot be resolved, so the pruned catalog renders the key
-   * instead of the text.
-   */
-  visitMessageReference(node) {
-    if (node.id?.name) this.messages.add(node.id.name);
-    this.genericVisit(node);
-  }
-}
-function referencedEntries(entry) {
-  const collector = new ReferenceCollector();
-  collector.visit(entry);
-  return { terms: collector.terms, messages: collector.messages };
-}
+import { withKebabKey } from "./utils.js";
 function matchesNamespace(id, namespace) {
-  return id === namespace || id.startsWith(`${namespace}.`) || id.startsWith(`${namespace}-`);
+  const prefix = withKebabKey(namespace.trim());
+  return id === prefix || id.startsWith(`${prefix}.`) || id.startsWith(`${prefix}-`);
 }
 function matchesAnyNamespace(id, namespaces) {
   return namespaces.some((namespace) => matchesNamespace(id, namespace));
@@ -55,12 +40,8 @@ function pickMessages(messages, namespace, options = {}) {
   const collectBrokenDependency = (id) => {
     for (const entry of junkById.get(id) ?? []) brokenDependencies.add(entry);
   };
-  const messagesById = /* @__PURE__ */ new Map();
-  const termsById = /* @__PURE__ */ new Map();
-  for (const entry of resource.body) {
-    if (entry.type === "Message") messagesById.set(entry.id.name, entry);
-    else if (entry.type === "Term") termsById.set(entry.id.name, entry);
-  }
+  const messagesById = effectiveMessages(resource);
+  const termsById = effectiveTerms(resource);
   const keptMessageIds = /* @__PURE__ */ new Set();
   const keptTermIds = /* @__PURE__ */ new Set();
   const queue = [];
@@ -71,31 +52,37 @@ function pickMessages(messages, namespace, options = {}) {
     }
   }
   for (let index = 0; index < queue.length; index++) {
-    const { terms, messages: referencedMessages } = referencedEntries(queue[index]);
-    if (options.keepTerms !== false) {
-      for (const name of terms) {
-        const term = termsById.get(name);
-        if (term && !keptTermIds.has(name)) {
-          keptTermIds.add(name);
+    for (const reference of collectFluentReferences(queue[index])) {
+      if (reference.kind === "term") {
+        if (options.keepTerms === false) continue;
+        const term = termsById.get(reference.id);
+        if (term && !keptTermIds.has(reference.id)) {
+          keptTermIds.add(reference.id);
           queue.push(term);
         } else if (!term) {
-          collectBrokenDependency(`-${name}`);
+          collectBrokenDependency("-" + reference.id);
         }
+        continue;
       }
-    }
-    for (const name of referencedMessages) {
-      const referenced = messagesById.get(name);
-      if (referenced && !keptMessageIds.has(name)) {
-        keptMessageIds.add(name);
+      const referenced = messagesById.get(reference.id);
+      if (referenced && !keptMessageIds.has(reference.id)) {
+        keptMessageIds.add(reference.id);
         queue.push(referenced);
       } else if (!referenced) {
-        collectBrokenDependency(name);
+        collectBrokenDependency(reference.id);
       }
     }
   }
   if (brokenDependencies.size > 0) {
     const label = namespaces.length === 1 ? `A message or term referenced by the "${namespaces[0]}" namespace` : "A message or term referenced by the selected namespaces";
     throw unparsableCatalogError([...brokenDependencies], label);
+  }
+  const referenceProblems = findCatalogReferenceProblems(resource, queue, {
+    includeTerms: options.keepTerms !== false
+  });
+  if (referenceProblems.length > 0) {
+    const label = namespaces.length === 1 ? 'The "' + namespaces[0] + '" namespace' : "The selected namespaces";
+    throw unresolvedCatalogReferencesError(referenceProblems, label);
   }
   const output = [];
   for (const entry of resource.body) {

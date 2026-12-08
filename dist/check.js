@@ -1,10 +1,12 @@
 import { effectiveMessages, parseFtlSources } from "./ftl-parse.js";
+import { findCatalogReferenceProblems } from "./catalog-references.js";
 import { toFluentSource } from "./catalog.js";
 function collectKeys(source) {
   const resource = parseFtlSources(source, "The catalog");
   const keys = /* @__PURE__ */ new Set();
   const duplicates = /* @__PURE__ */ new Set();
   const declaredIds = /* @__PURE__ */ new Set();
+  const declaredTermIds = /* @__PURE__ */ new Set();
   const declaredKeys = /* @__PURE__ */ new Set();
   const parseErrors = [];
   const add = (key) => {
@@ -14,6 +16,11 @@ function collectKeys(source) {
   for (const entry of resource.body) {
     if (entry.type === "Junk") {
       parseErrors.push(entry.content.split("\n")[0].slice(0, 120));
+      continue;
+    }
+    if (entry.type === "Term") {
+      if (declaredTermIds.has(entry.id.name)) duplicates.add("-" + entry.id.name);
+      declaredTermIds.add(entry.id.name);
       continue;
     }
     if (entry.type !== "Message") continue;
@@ -26,7 +33,12 @@ function collectKeys(source) {
     if (entry.value) keys.add(entry.id.name);
     for (const attr of entry.attributes) keys.add(`${entry.id.name}.${attr.id.name}`);
   }
-  return { keys, duplicates: [...duplicates], parseErrors };
+  return {
+    keys,
+    duplicates: [...duplicates],
+    parseErrors,
+    referenceProblems: findCatalogReferenceProblems(resource)
+  };
 }
 function checkCatalogs(catalogs, options = {}) {
   const locales = Object.keys(catalogs);
@@ -68,6 +80,14 @@ function checkCatalogs(catalogs, options = {}) {
         // the last one win. Saying "first" pointed translators at the wrong
         // entry to delete.
         message: `"${key}" is defined more than once; Fluent keeps the last definition.`
+      });
+    }
+    for (const problem of current.referenceProblems) {
+      issues.push({
+        kind: "missing-reference",
+        locale,
+        key: problem.sourceId,
+        message: problem.message
       });
     }
     if (locale === referenceLocale) continue;
