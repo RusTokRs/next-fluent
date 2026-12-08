@@ -384,7 +384,7 @@ test('catalog collection reports an unreadable catalog symlink instead of droppi
   const target = path.join(dir, 'shared.ftl');
   const link = path.join(catalogs, 'en.ftl');
   fs.mkdirSync(catalogs);
-  fs.writeFileSync(target, 'hello = Hello\\n');
+  fs.writeFileSync(target, 'hello = Hello\n');
   try {
     fs.symlinkSync(target, link);
   } catch {
