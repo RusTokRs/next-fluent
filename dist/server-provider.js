@@ -1,17 +1,19 @@
 import React from "react";
 import { FluentProvider } from "./client.js";
 import { getRequestConfigSnapshot } from "./server.js";
+import { normalizeNamespaceSelection } from "./namespace-selection.js";
 async function selectNamespaceMessages(messages, namespace) {
   if (messages === void 0 || namespace === void 0) return messages;
   const { pickMessages } = await import("./pick-messages.js");
   return pickMessages(messages, namespace);
 }
 async function FluentServerProvider({ children, locale, namespace }) {
-  const config = await getRequestConfigSnapshot(locale, namespace);
-  const fallbackConfig = config.fallbackMessages === void 0 && config.fallbackLocale && config.fallbackLocale !== config.locale ? await getRequestConfigSnapshot(config.fallbackLocale, namespace) : void 0;
+  const selectedNamespace = normalizeNamespaceSelection(namespace);
+  const config = await getRequestConfigSnapshot(locale, selectedNamespace);
+  const fallbackConfig = config.fallbackMessages === void 0 && config.fallbackLocale && config.fallbackLocale !== config.locale ? await getRequestConfigSnapshot(config.fallbackLocale, selectedNamespace) : void 0;
   const [messages, fallbackMessages] = await Promise.all([
-    selectNamespaceMessages(config.messages, namespace),
-    selectNamespaceMessages(config.fallbackMessages ?? fallbackConfig?.messages, namespace)
+    selectNamespaceMessages(config.messages, selectedNamespace),
+    selectNamespaceMessages(config.fallbackMessages ?? fallbackConfig?.messages, selectedNamespace)
   ]);
   const defaultTranslationValues = config.defaultTranslationValues ? Object.fromEntries(Object.entries(config.defaultTranslationValues).filter(
     ([, value]) => typeof value !== "function"

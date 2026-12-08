@@ -3,6 +3,7 @@ import { FluentProvider } from './client.js';
 import { getRequestConfigSnapshot } from './server.js';
 import type { MessageSource } from './catalog';
 import type { NamespaceSelection } from './types';
+import { normalizeNamespaceSelection } from './namespace-selection';
 
 export interface FluentServerProviderProps {
   children: React.ReactNode;
@@ -35,14 +36,17 @@ async function selectNamespaceMessages(
 
 /** Loads one request snapshot and forwards its serializable values to the client boundary. */
 export async function FluentServerProvider({ children, locale, namespace }: FluentServerProviderProps) {
-  const config = await getRequestConfigSnapshot(locale, namespace);
+  // Snapshot before the first await: the same immutable selection must drive
+  // both the loader and the later catalog-pruning pass.
+  const selectedNamespace = normalizeNamespaceSelection(namespace);
+  const config = await getRequestConfigSnapshot(locale, selectedNamespace);
   const fallbackConfig = config.fallbackMessages === undefined &&
     config.fallbackLocale && config.fallbackLocale !== config.locale
-    ? await getRequestConfigSnapshot(config.fallbackLocale, namespace)
+    ? await getRequestConfigSnapshot(config.fallbackLocale, selectedNamespace)
     : undefined;
   const [messages, fallbackMessages] = await Promise.all([
-    selectNamespaceMessages(config.messages, namespace),
-    selectNamespaceMessages(config.fallbackMessages ?? fallbackConfig?.messages, namespace),
+    selectNamespaceMessages(config.messages, selectedNamespace),
+    selectNamespaceMessages(config.fallbackMessages ?? fallbackConfig?.messages, selectedNamespace),
   ]);
   const defaultTranslationValues = config.defaultTranslationValues
     ? Object.fromEntries(Object.entries(config.defaultTranslationValues).filter(([, value]) =>

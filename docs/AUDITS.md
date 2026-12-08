@@ -1,11 +1,12 @@
 # Индекс аудитов
 
-Сто тринадцать проходов независимого инженерного аудита. Документы лежат в корне
+Сто четырнадцать проходов независимого инженерного аудита. Документы лежат в корне
 репозитория; этот файл — только навигация и статус, чтобы не перечитывать
 историю целиком.
 
 | Проход | Документ | Дата | Объём | Статус |
 | --- | --- | --- | --- | --- |
+| V114-01 | [`ENGINEERING_AUDIT_V114.md`](../ENGINEERING_AUDIT_V114.md) | 08.12.2026 | Snapshot mutable namespace arrays before asynchronous provider loading and pruning | Source and regression test committed; CI pending |
 | V113-01 | [`ENGINEERING_AUDIT_V113.md`](../ENGINEERING_AUDIT_V113.md) | 08.12.2026 | Fail closed on malformed transitive namespace dependencies during catalog pruning | Source and regression tests committed; CI pending |
 | V112-01 | [`ENGINEERING_AUDIT_V112.md`](../ENGINEERING_AUDIT_V112.md) | 08.12.2026 | Namespace-aware message loading and lean RSC payloads | Loader namespace hint, multi-namespace pruning and server-provider selection added; CI pending |
 | V111-01 | [`ENGINEERING_AUDIT_V111.md`](../ENGINEERING_AUDIT_V111.md) | 08.12.2026 | Guard server/edge subpaths from Client Components without breaking direct Node imports | Browser-conditional guard modules for `/server`, `/server-provider`, `/factory`, `/middleware`; negative Next integration coverage expanded; CI pending |

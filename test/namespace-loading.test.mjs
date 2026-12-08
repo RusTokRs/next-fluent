@@ -117,6 +117,30 @@ test('FluentServerProvider forwards and prunes selected primary and fallback nam
   }
 });
 
+test('FluentServerProvider snapshots mutable namespace selections before awaiting the loader', async () => {
+  const previous = server.getRequestConfig();
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const calls = [];
+  server.setRequestConfig(async ({ locale, namespace }) => {
+    calls.push({ locale, namespace });
+    await gate;
+    return { locale, messages: CATALOG };
+  });
+  try {
+    const namespace = ['checkout'];
+    const pending = FluentServerProvider({ children: 'client', locale: 'en', namespace });
+    namespace[0] = 'marketing';
+    release();
+    const element = await pending;
+    assert.equal(element.props.messages, pickMessages(CATALOG, 'checkout'));
+    assert.deepEqual(calls, [{ locale: 'en', namespace: ['checkout'] }]);
+  } finally {
+    release?.();
+    server.setRequestConfig(previous ?? undefined);
+  }
+});
+
 test('createI18n forwards a namespace to loadMessages for translations and fallback locales', async () => {
   const calls = [];
   const runtime = createI18n({

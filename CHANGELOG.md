@@ -14,6 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed (Namespace pruning)
 
 - Fail when a selected message or term transitively references an FTL entry the parser rejected, including malformed cross-namespace dependencies; unrelated malformed namespaces remain pruned.
+- Snapshot `FluentServerProvider` namespace arrays before awaiting request configuration, so the loader and catalog-pruning pass cannot observe different selections after caller mutation.
 
 ### Fixed (Server/client boundary)
 
