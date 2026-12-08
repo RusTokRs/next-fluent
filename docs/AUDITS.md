@@ -1,11 +1,12 @@
 # Индекс аудитов
 
-Восемьдесят три прохода независимого инженерного аудита. Документы лежат в корне
+Восемьдесят четыре прохода независимого инженерного аудита. Документы лежат в корне
 репозитория; этот файл — только навигация и статус, чтобы не перечитывать
 историю целиком.
 
 | Проход | Документ | Дата | Объём | Статус |
 | --- | --- | --- | --- | --- |
+| V84-01 | [`ENGINEERING_AUDIT_V84.md`](../ENGINEERING_AUDIT_V84.md) | 08.12.2026 | Preserve consumed-name ordering and duplicate entries while excluding empty optional catch-all values | CI caught compatibility regression; implementation corrected; full CI pending |
 | V83-01 | [`ENGINEERING_AUDIT_V83.md`](../ENGINEERING_AUDIT_V83.md) | 08.12.2026 | Reject backslash route-parameter values before percent encoding | Source and two regression assertions committed; CI pending |
 | V82-01 | [`ENGINEERING_AUDIT_V82.md`](../ENGINEERING_AUDIT_V82.md) | 08.12.2026 | Do not consume search parameters for an absent optional catch-all path value | Source and regression test committed; CI pending |
 | V81-01 | [`ENGINEERING_AUDIT_V81.md`](../ENGINEERING_AUDIT_V81.md) | 08.12.2026 | Rebase client bundle ceilings after V42/V58 routing and URL-safety correctness work; retain measured headroom | CI rebaseline documented; functional matrix passed; generated dist sync remains open |
