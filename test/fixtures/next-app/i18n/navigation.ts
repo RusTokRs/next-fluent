@@ -1,4 +1,4 @@
-import { createNavigation } from 'next-fluent/navigation';
+import { createNavigation } from '@rustokrs/next-fluent/navigation';
 import { routing } from './routing';
 
 // Shared module (no 'use client'): createNavigation must be callable from
