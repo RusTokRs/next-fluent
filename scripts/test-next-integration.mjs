@@ -68,6 +68,65 @@ function checkBrowser(base) {
 }
 
 /**
+ * Explicit server subpaths must remain unavailable to Client Components.
+ * The root export is browser-safe by design, but consumers can also import
+ * `next-fluent/server` and `next-fluent/server-provider` directly. Exercise
+ * those subpaths through the actual Next compiler instead of relying on the
+ * export-map type test: the dependency graph must be rejected before shipping
+ * a client bundle that contains request APIs or async Server Components.
+ */
+async function checkServerClientBoundary(nextCli) {
+  const clientFile = join(target, 'app', '[locale]', 'client.tsx');
+  const original = readFileSync(clientFile, 'utf8');
+  const cases = [
+    {
+      specifier: 'next-fluent/server',
+      source: [
+        "'use client';",
+        "import { getLocale } from 'next-fluent/server';",
+        'export default function ClientMessage() { return <p>{String(getLocale)}</p>; }',
+      ].join('\n'),
+    },
+    {
+      specifier: 'next-fluent/server-provider',
+      source: [
+        "'use client';",
+        "import { FluentServerProvider } from 'next-fluent/server-provider';",
+        'export default function ClientMessage() { return <FluentServerProvider><p>Client</p></FluentServerProvider>; }',
+      ].join('\n'),
+    },
+  ];
+
+  try {
+    for (const item of cases) {
+      await writeFile(clientFile, item.source);
+      await rm(join(target, '.next'), { recursive: true, force: true });
+      const result = spawnSync(process.execPath, [nextCli, 'build'], {
+        cwd: target,
+        encoding: 'utf8',
+        maxBuffer: 10 * 1024 * 1024,
+        env: cleanNpmEnv({ NEXT_TELEMETRY_DISABLED: '1' }),
+      });
+      if (result.error) throw result.error;
+      const output = `${result.stdout ?? ''}\n${result.stderr ?? ''}`;
+      if (result.status === 0) {
+        throw new Error(
+          `Client boundary regression: importing ${item.specifier} from a Client Component unexpectedly built successfully.`
+        );
+      }
+      if (!/(next\\/headers|Server Component|server-only|Client Component|async.*client)/i.test(output)) {
+        throw new Error(
+          `The ${item.specifier} negative build failed for an unrelated reason.\n${output.slice(-6000)}`
+        );
+      }
+      console.log(`[next-fluent] Client import rejected for ${item.specifier}.`);
+    }
+  } finally {
+    await writeFile(clientFile, original);
+  }
+}
+
+/**
  * Static rendering is a headline requirement: with `setRequestLocale` in every
  * page and layout, the localized routes must be prerendered at build time.
  * The route table is decorative, so read the prerender manifest instead.
@@ -571,6 +630,9 @@ try {
   if (result.status !== 0) throw new Error(`Next integration build failed (${result.status}).`);
   checkPrerenderedRoutes(target);
   await checkRuntime(nextCli);
+  if (process.env.NEXT_FLUENT_SERVER_BOUNDARY === '1') {
+    await checkServerClientBoundary(nextCli);
+  }
 } finally {
   const resolvedRoot = realpathSync(root);
   const resolvedTarget = existsSync(target) ? realpathSync(target) : target;
