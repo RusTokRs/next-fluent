@@ -5,6 +5,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Request locale races and translation option snapshots)
+
+- Re-check the request-scoped locale after awaiting Next.js headers and cookies so a concurrent `setRequestLocale()` cannot be overwritten by late locale detection.
+- Snapshot caller-owned fallback catalogs, fallback locale arrays, and default translation values before asynchronous locale/config loading in global and instance translation APIs.
+
+### Fixed (Fallback locale loading and catalog file safety)
+
+- Validate fallback locale requests at the instance-scoped `createI18n` loader boundary and resolve aliases to the configured locale spelling.
+- Reject special catalog files before opening them and use nonblocking reads on supported POSIX platforms to prevent a named pipe from indefinitely blocking a request.
+
+### Fixed (CLI output and release preflight)
+
+- Flush complete `next-fluent check` reports before exiting, including large JSON reports redirected to pipes, while preserving the success/failure exit code.
+- Reject real manual publication from a tag named `main` or an unspecified ref type; only the `main` branch is accepted.
+
 ### Fixed (Instance locale allow-list)
 
 - Route explicit locales in `createI18n().getMessages()`, `getTranslations()`, `forLocale()`, and `getFormatter()` through the instance's configured locale allow-list. Reject unsupported and null values before loaders run, and pass the exact configured spelling for accepted aliases.
