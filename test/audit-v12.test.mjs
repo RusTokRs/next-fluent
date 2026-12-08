@@ -193,7 +193,7 @@ test('check --usage does not call a message dead when it is used behind a link',
     t.write('messages/ru.ftl', 'in-page = В странице\nfrom-shared = Из общего\n');
     t.write(
       'app/page.tsx',
-      "import { getTranslations } from 'next-fluent/server';\n" +
+      "import { getTranslations } from '@rustokrs/next-fluent/server';\n" +
         'export default async function P() {\n' +
         '  const t = await getTranslations();\n' +
         "  return t('in-page');\n" +
@@ -278,7 +278,7 @@ test('check --usage finds a message used from an .mts module and an .mdx page', 
     t.write('app/server.mts', "export function S({ t }) {\n  return t('in-mts');\n}\n");
     t.write(
       'app/about.mdx',
-      "import { useTranslations } from 'next-fluent/client';\n\n" +
+      "import { useTranslations } from '@rustokrs/next-fluent/client';\n\n" +
         '# About\n\nProse mentioning `t("in-mdx")` without calling it.\n\n' +
         "export const cta = ({ t }) => t('in-mdx');\n"
     );
