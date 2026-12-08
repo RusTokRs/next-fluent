@@ -349,3 +349,31 @@ test('a single-locale catalog is refused with the shape it expects', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('usage scanning fails instead of silently omitting an unreadable source directory', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'next-fluent-usage-unreadable-'));
+  const blocked = path.join(dir, 'blocked');
+  fs.mkdirSync(blocked);
+  fs.writeFileSync(path.join(blocked, 'page.tsx'), "const t = useTranslations();\\nt('hello');\\n");
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const { collectSourceFiles } = await import('../dist/catalog-io.js');
+  const originalReaddirSync = fs.readdirSync;
+  fs.readdirSync = function (target, ...args) {
+    if (path.resolve(String(target)) === blocked) {
+      const error = new Error('Permission denied');
+      error.code = 'EACCES';
+      throw error;
+    }
+    return originalReaddirSync.call(this, target, ...args);
+  };
+
+  try {
+    assert.throws(
+      () => collectSourceFiles(dir),
+      /Cannot read source directory/
+    );
+  } finally {
+    fs.readdirSync = originalReaddirSync;
+  }
+});
