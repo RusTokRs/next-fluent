@@ -15,18 +15,37 @@ let globalLocales = ["en"];
 let globalDefaultLocale = "en";
 let globalLocalesConfigured = false;
 const VALID_SERVER_COOKIE_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
-function validateServerCookieNames(cookieNames) {
-  if (cookieNames === void 0) return;
+function snapshotServerLocales(locales) {
+  if (locales === void 0) return void 0;
+  if (!Array.isArray(locales) || locales.length === 0) {
+    throw new Error('[next-fluent] "locales" must be a non-empty array.');
+  }
+  const entries = locales;
+  const snapshot = [];
+  for (let index = 0; index < entries.length; index++) {
+    const locale = entries[index];
+    if (!Object.hasOwn(entries, index) || typeof locale !== "string") {
+      throw new Error('[next-fluent] "locales" must contain only locale strings.');
+    }
+    snapshot.push(locale);
+  }
+  return snapshot;
+}
+function snapshotServerCookieNames(cookieNames) {
+  if (cookieNames === void 0) return void 0;
   if (!Array.isArray(cookieNames)) {
     throw new Error('[next-fluent] "cookieNames" must be an array of valid HTTP cookie names.');
   }
   const names = cookieNames;
+  const snapshot = [];
   for (let index = 0; index < names.length; index++) {
     const name = names[index];
     if (!Object.hasOwn(names, index) || typeof name !== "string" || !VALID_SERVER_COOKIE_NAME.test(name)) {
       throw new Error('[next-fluent] "cookieNames" must contain only valid HTTP cookie names.');
     }
+    snapshot.push(name);
   }
+  return snapshot;
 }
 function configureServerI18n(config) {
   const localesProvided = config.locales !== void 0;
@@ -80,36 +99,45 @@ function setRequestLocale(locale, locales) {
   getRequestStore().locale = matched;
 }
 async function getLocale(options) {
-  if (options !== void 0 && (typeof options !== "object" || options === null || Array.isArray(options) || Object.getPrototypeOf(options) !== Object.prototype && Object.getPrototypeOf(options) !== null)) {
-    throw new Error("[next-fluent] getLocale options must be a plain object.");
+  if (options !== void 0) {
+    if (typeof options !== "object" || options === null || Array.isArray(options)) {
+      throw new Error("[next-fluent] getLocale options must be a plain object.");
+    }
+    const prototype = Object.getPrototypeOf(options);
+    if (prototype !== Object.prototype && prototype !== null) {
+      throw new Error("[next-fluent] getLocale options must be a plain object.");
+    }
   }
-  if (options?.locales !== void 0 && !Array.isArray(options.locales)) {
-    throw new Error('[next-fluent] "locales" must be a non-empty array.');
-  }
-  const allowedLocales = options?.locales && options.locales.length > 0 ? options.locales : globalLocalesConfigured && globalLocales.length > 0 ? globalLocales : void 0;
-  const requestedDefaultLocale = options?.defaultLocale ?? globalDefaultLocale;
+  const suppliedLocales = options !== void 0 && Object.hasOwn(options, "locales") ? options.locales : void 0;
+  const suppliedDefaultLocale = options !== void 0 && Object.hasOwn(options, "defaultLocale") ? options.defaultLocale : void 0;
+  const suppliedCookieName = options !== void 0 && Object.hasOwn(options, "cookieName") ? options.cookieName : void 0;
+  const suppliedCookieNames = options !== void 0 && Object.hasOwn(options, "cookieNames") ? options.cookieNames : void 0;
+  const suppliedHeaderName = options !== void 0 && Object.hasOwn(options, "headerName") ? options.headerName : void 0;
+  const requestedLocales = snapshotServerLocales(suppliedLocales);
+  const requestedCookieNames = snapshotServerCookieNames(suppliedCookieNames);
+  const allowedLocales = requestedLocales ?? (globalLocalesConfigured && globalLocales.length > 0 ? globalLocales : void 0);
+  const requestedDefaultLocale = suppliedDefaultLocale ?? globalDefaultLocale;
   if (options !== void 0) {
     validateI18nConfig({
       locales: allowedLocales ?? [requestedDefaultLocale],
       defaultLocale: requestedDefaultLocale,
-      cookieName: options.cookieName,
-      headerName: options.headerName
+      cookieName: suppliedCookieName,
+      headerName: suppliedHeaderName
     });
-    validateServerCookieNames(options.cookieNames);
   }
   const defLocale = allowedLocales ? matchSupportedLocale(requestedDefaultLocale, allowedLocales) ?? requestedDefaultLocale : canonicalizeLocale(requestedDefaultLocale) ?? requestedDefaultLocale;
   const store = getRequestStore();
   if (store.locale) {
     const matched = matchSupportedLocale(store.locale, allowedLocales ?? globalLocales);
     if (matched) return matched;
-    if (options?.locales && options.locales.length > 0) {
+    if (requestedLocales !== void 0) {
       throw new Error(`[next-fluent] Unsupported request locale: ${store.locale}`);
     }
     return store.locale;
   }
-  const headerKey = options?.headerName ?? "x-next-locale";
-  const cookieList = options?.cookieNames ?? [
-    ...options?.cookieName ? [options.cookieName] : [],
+  const headerKey = suppliedHeaderName ?? "x-next-locale";
+  const cookieList = requestedCookieNames ?? [
+    ...suppliedCookieName ? [suppliedCookieName] : [],
     "NEXT_LOCALE"
   ];
   try {
