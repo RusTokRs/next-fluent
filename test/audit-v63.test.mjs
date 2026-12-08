@@ -27,9 +27,9 @@ test('same-file evidence supports dynamic keys passed through props without assu
 
 test('named package factory imports and simple typed declarations retain the namespace', () => {
   const report = analyze([
-    "import { useTranslations as useT } from 'next-fluent/client';",
-    "import { getTranslations as getT } from /* module */ 'next-fluent/server';",
-    "import { createTranslator as make } from 'next-fluent/factory';",
+    "import { useTranslations as useT } from '@rustokrs/next-fluent/client';",
+    "import { getTranslations as getT } from /* module */ '@rustokrs/next-fluent/server';",
+    "import { createTranslator as make } from '@rustokrs/next-fluent/factory';",
     "const tr: Translations<'nav'> = useT('nav');",
     "const alias: Translations = tr;",
     "alias('home');",
@@ -45,7 +45,7 @@ test('named package factory imports and simple typed declarations retain the nam
 test('unrelated imports and locally shadowed factory aliases do not claim catalog keys', () => {
   const report = analyze([
     "import { useTranslations } from 'unrelated';",
-    "import { useTranslations as useT } from 'next-fluent/client';",
+    "import { useTranslations as useT } from '@rustokrs/next-fluent/client';",
     "const tr = useTranslations();",
     "tr('orphan');",
     "function Other(useT) { const other = useT(); other('orphan'); }",
