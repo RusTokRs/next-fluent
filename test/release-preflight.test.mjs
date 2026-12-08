@@ -19,6 +19,7 @@ function run(overrides, cwd = process.cwd()) {
       ...process.env,
       GITHUB_EVENT_NAME: '',
       GITHUB_REF_NAME: '',
+      GITHUB_REF_TYPE: 'branch',
       RELEASE_TAG: '',
       PUBLISH_DRY_RUN: 'true',
       ...overrides,
@@ -101,6 +102,31 @@ test('manual publication requires main but a dry-run can use another ref', () =>
   });
   assert.notEqual(branchPublish.status, 0);
   assert.match(branchPublish.stderr, /must run from "main"/);
+
+  const tagPublish = run({
+    GITHUB_EVENT_NAME: 'workflow_dispatch',
+    GITHUB_REF_NAME: 'main',
+    GITHUB_REF_TYPE: 'tag',
+    PUBLISH_DRY_RUN: 'false',
+  });
+  assert.notEqual(tagPublish.status, 0);
+  assert.match(tagPublish.stderr, /must run from "main"/);
+
+  const missingRefType = run({
+    GITHUB_EVENT_NAME: 'workflow_dispatch',
+    GITHUB_REF_NAME: 'main',
+    GITHUB_REF_TYPE: '',
+    PUBLISH_DRY_RUN: 'false',
+  });
+  assert.notEqual(missingRefType.status, 0);
+
+  const tagDryRun = run({
+    GITHUB_EVENT_NAME: 'workflow_dispatch',
+    GITHUB_REF_NAME: 'main',
+    GITHUB_REF_TYPE: 'tag',
+    PUBLISH_DRY_RUN: 'true',
+  });
+  assert.equal(tagDryRun.status, 0, tagDryRun.stderr || tagDryRun.stdout);
 
   const branchDryRun = run({
     GITHUB_EVENT_NAME: 'workflow_dispatch',

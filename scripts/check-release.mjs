@@ -14,6 +14,7 @@ if (publishConfig?.access !== 'public') {
 }
 const eventName = process.env.GITHUB_EVENT_NAME;
 const refName = process.env.GITHUB_REF_NAME;
+const refType = process.env.GITHUB_REF_TYPE;
 const releaseTag = process.env.RELEASE_TAG;
 const dryRun = process.env.PUBLISH_DRY_RUN === 'true';
 
@@ -48,9 +49,9 @@ if (eventName === 'release') {
     );
   }
   assertReleaseCommitIsOnMain();
-} else if (eventName === 'workflow_dispatch' && !dryRun && refName !== 'main') {
+} else if (eventName === 'workflow_dispatch' && !dryRun && (refName !== 'main' || refType !== 'branch')) {
   throw new Error(
-    `[next-fluent] A real manual publish must run from "main" (received "${refName ?? '<unknown>'}"). Use dry-run on other refs.`
+    `[next-fluent] A real manual publish must run from "main" (received ${refType ?? 'unknown ref type'} "${refName ?? '<unknown>'}"). Use dry-run on other refs.`
   );
 }
 

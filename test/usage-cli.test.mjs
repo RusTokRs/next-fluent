@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 
 const CLI = path.resolve('bin/next-fluent.mjs');
 
@@ -413,4 +413,29 @@ test('catalog collection reports an unreadable catalog symlink instead of droppi
   } finally {
     fs.statSync = originalStatSync;
   }
+});
+
+test('large catalog check reports are fully flushed to piped stdout', (t) => {
+  const p = project('');
+  t.after(p.cleanup);
+  const count = 8000;
+  const keys = Array.from({ length: count }, (_, i) => `missing-${String(i).padStart(5, '0')}`);
+  fs.writeFileSync(path.join(p.dir, 'messages/en.ftl'),
+    ['hello = Hello', ...keys.map((key) => `${key} = Text`)].join('\n') + '\n');
+  fs.writeFileSync(path.join(p.dir, 'messages/ru.ftl'), 'hello = Привет\n');
+
+  const run = (extra) => spawnSync(process.execPath,
+    [CLI, 'check', '--input', 'messages', '--reference', 'en', ...extra],
+    { cwd: p.dir, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
+  const json = run(['--json']);
+  assert.ifError(json.error);
+  assert.equal(json.status, 1, json.stderr);
+  const report = JSON.parse(json.stdout);
+  assert.equal(report.keyCount, count + 1);
+  assert.deepEqual(report.issues.map((issue) => issue.key), keys);
+
+  const human = run([]);
+  assert.ifError(human.error);
+  assert.equal(human.status, 1, human.stderr);
+  assert.ok(human.stdout.trimEnd().endsWith(`[next-fluent] ${count} issue(s) found.`));
 });
