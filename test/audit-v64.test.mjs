@@ -9,8 +9,8 @@ const analyze = (content) => analyzeUsage(catalogs, [{ path: 'app/page.tsx', con
 
 test('namespace imports resolve only factories exposed by their entry point', () => {
   const report = analyze([
-    "import * as Client from 'next-fluent/client';",
-    "import * as Server from 'next-fluent/server';",
+    "import * as Client from '@rustokrs/next-fluent/client';",
+    "import * as Server from '@rustokrs/next-fluent/server';",
     "const nav = Client.useTranslations('nav');",
     "const checkout = await Server.getTranslations('checkout');",
     "nav('home');",
@@ -22,7 +22,7 @@ test('namespace imports resolve only factories exposed by their entry point', ()
 
 test('namespace imports shadowed by local values are not mistaken for package factories', () => {
   const report = analyze([
-    "import * as Fluent from 'next-fluent/client';",
+    "import * as Fluent from '@rustokrs/next-fluent/client';",
     'function Component(Fluent) {',
     "  const t = Fluent.useTranslations('nav');",
     "  t('orphan');",
