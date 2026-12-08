@@ -1,5 +1,4 @@
 import { readFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
 
 const packagePath = new URL('../package.json', import.meta.url);
 const { version } = JSON.parse(await readFile(packagePath, 'utf8'));
