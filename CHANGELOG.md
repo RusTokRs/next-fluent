@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Release tooling)
+
+- Verify consumer imports and declarations against the actual npm tarball rather than a repository symlink; resolve ESM imports from the isolated consumer and retain the CI-selected peer versions.
+
 ### Fixed (Navigation)
 
 - Reject backslashes in dynamic route parameter segments before encoding, matching the shared decoded-path safety policy.

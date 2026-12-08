@@ -21,6 +21,7 @@ import { mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { cleanNpmEnv } from './npm-env.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const pkg = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
@@ -104,29 +105,62 @@ console.log('\n[next-fluent] declared dependencies');
 // ---------------------------------------------------------------------------
 const consumer = await mkdtemp(path.join(tmpdir(), 'next-fluent-consumer-'));
 const modules = path.join(consumer, 'node_modules');
-await mkdir(modules, { recursive: true });
 
-// Link the package itself plus the peers and type packages the app entries need.
-// `@fluent/*` resolves through the linked package's own node_modules, which is
-// how a real install behaves for transitive dependencies.
-await symlink(root, path.join(modules, pkg.name), 'dir');
-for (const dep of ['next', 'react', 'react-dom', '@types/react', '@types/node']) {
-  const from = path.join(root, 'node_modules', dep);
-  await mkdir(path.dirname(path.join(modules, dep)), { recursive: true });
-  await symlink(from, path.join(modules, dep), 'dir');
+function runNpm(args, cwd) {
+  const npmEntry = process.env.npm_execpath;
+  if (!npmEntry) throw new Error('Run the consumer contract through npm run test:consumer.');
+  const result = spawnSync(process.execPath, [npmEntry, ...args], {
+    cwd,
+    env: cleanNpmEnv(),
+    encoding: 'utf8',
+  });
+  if (result.error) throw result.error;
+  if (result.status !== 0) {
+    throw new Error(`npm ${args[0]} failed: ${result.stderr || result.stdout}`);
+  }
+  return result.stdout;
 }
 
-await writeFile(
-  path.join(consumer, 'package.json'),
-  JSON.stringify({ name: 'consumer', private: true }, null, 2)
-);
-await mkdir(path.join(consumer, 'src/i18n'), { recursive: true });
-await writeFile(
-  path.join(consumer, 'src/i18n/request.ts'),
-  `export const locales = ['en', 'ru'] as const;\n`
-);
-
 try {
+  await writeFile(
+    path.join(consumer, 'package.json'),
+    JSON.stringify({ name: 'consumer', private: true }, null, 2)
+  );
+
+  // Verify the exact npm file-selection rules, not a symlink to the source
+  // checkout. The caller has already built dist; only this test's local pack
+  // skips lifecycle scripts. Actual publish/prepack gates remain unchanged.
+  const [packed] = JSON.parse(runNpm(
+    ['pack', '--json', '--ignore-scripts', '--pack-destination', consumer],
+    root
+  ));
+  runNpm([
+    'install', path.join(consumer, packed.filename), '--ignore-scripts',
+    '--legacy-peer-deps', '--no-save', '--no-package-lock', '--no-audit', '--no-fund',
+  ], consumer);
+
+  // Use the matrix's exact peer versions instead of letting npm pick a
+  // different Next.js major. Junctions also work on Windows without requiring
+  // permission to create directory symlinks.
+  for (const dep of ['next', 'react', 'react-dom', '@types/react', '@types/node']) {
+    const from = path.join(root, 'node_modules', dep);
+    await mkdir(path.dirname(path.join(modules, dep)), { recursive: true });
+    await symlink(from, path.join(modules, dep), process.platform === 'win32' ? 'junction' : 'dir');
+  }
+
+  await mkdir(path.join(consumer, 'src/i18n'), { recursive: true });
+  await writeFile(
+    path.join(consumer, 'src/i18n/request.ts'),
+    `export const locales = ['en', 'ru'] as const;\n`
+  );
+
+  // Dynamic imports resolve relative to the importing module, not cwd.
+  // Import from an actual consumer file to avoid resolving this repository's
+  // own package through Node's self-reference mechanism.
+  const loader = path.join(consumer, 'load-entry.mjs');
+  await writeFile(loader, 'export const load = (specifier) => import(specifier);\n');
+  const { load } = await import(pathToFileURL(loader).href);
+
   // -------------------------------------------------------------------------
   // 2. Entry points resolve at runtime, from a consumer's perspective
   // -------------------------------------------------------------------------
@@ -146,7 +180,7 @@ try {
     // A query string would become part of the subpath and fail `exports`
     // resolution, so each specifier is imported exactly as a consumer writes it.
     try {
-      const mod = await import(spec);
+      const mod = await load(spec);
       const names = expected[spec];
       if (!names) {
         ok(spec, `${Object.keys(mod).length} exports`);
