@@ -1,6 +1,49 @@
 import { canonicalizeLocale } from "./utils.js";
 import { LRUCache } from "./lru.js";
 const MAX_CACHE_SIZE = 200;
+const INTL_OPTION_NAMES = /* @__PURE__ */ new Set([
+  "calendar",
+  "compactDisplay",
+  "currency",
+  "currencyDisplay",
+  "currencySign",
+  "dateStyle",
+  "day",
+  "dayPeriod",
+  "era",
+  "fractionalSecondDigits",
+  "formatMatcher",
+  "hour",
+  "hour12",
+  "hourCycle",
+  "localeMatcher",
+  "maximumFractionDigits",
+  "maximumSignificantDigits",
+  "minimumFractionDigits",
+  "minimumIntegerDigits",
+  "minimumSignificantDigits",
+  "minute",
+  "month",
+  "notation",
+  "numberingSystem",
+  "numeric",
+  "roundingIncrement",
+  "roundingMode",
+  "roundingPriority",
+  "second",
+  "signDisplay",
+  "style",
+  "timeStyle",
+  "timeZone",
+  "timeZoneName",
+  "trailingZeroDisplay",
+  "type",
+  "unit",
+  "unitDisplay",
+  "useGrouping",
+  "weekday",
+  "year"
+]);
 function formatterCacheKey(locale, options) {
   if (locale.length > 64) return void 0;
   if (options === void 0) return JSON.stringify([locale, []]);
@@ -10,6 +53,16 @@ function formatterCacheKey(locale, options) {
     if (prototype !== null && prototype !== Object.prototype) return void 0;
     const names = Object.getOwnPropertyNames(options).sort();
     if (names.length > 64) return void 0;
+    const ownNames = new Set(names);
+    let inheritedPrototype = prototype;
+    while (inheritedPrototype !== null) {
+      for (const name of INTL_OPTION_NAMES) {
+        if (!ownNames.has(name) && Object.hasOwn(inheritedPrototype, name)) {
+          return void 0;
+        }
+      }
+      inheritedPrototype = Object.getPrototypeOf(inheritedPrototype);
+    }
     const entries = [];
     let length = locale.length;
     for (const name of names) {
