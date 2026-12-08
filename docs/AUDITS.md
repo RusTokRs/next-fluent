@@ -1,11 +1,12 @@
 # Индекс аудитов
 
-Сто четыре прохода независимого инженерного аудита. Документы лежат в корне
+Сто пять проходов независимого инженерного аудита. Документы лежат в корне
 репозитория; этот файл — только навигация и статус, чтобы не перечитывать
 историю целиком.
 
 | Проход | Документ | Дата | Объём | Статус |
 | --- | --- | --- | --- | --- |
+| V105-01 | [`ENGINEERING_AUDIT_V105.md`](../ENGINEERING_AUDIT_V105.md) | 08.12.2026 | Verify explicit server subpaths are rejected from Client Components by real Next.js builds | Negative integration checks added; CI result pending; local tests not run per owner |
 | V104-01 | [`ENGINEERING_AUDIT_V104.md`](../ENGINEERING_AUDIT_V104.md) | 08.12.2026 | Preserve null/empty fallback placeholders while validating caller-owned fallback arrays | Fix committed; CI rerun and dist sync pending |
 | V103-01 | [`ENGINEERING_AUDIT_V103.md`](../ENGINEERING_AUDIT_V103.md) | 08.12.2026 | Report inaccessible catalog symlink targets instead of silently omitting catalog input | Source, regression test and docs committed; local tests not run per owner; CI/dist sync pending |
 | V102-01 | [`ENGINEERING_AUDIT_V102.md`](../ENGINEERING_AUDIT_V102.md) | 08.12.2026 | Fail closed on incomplete source scans to protect usage reports from false unused-key findings | Source, regression test and docs committed; local tests not run per owner; CI/dist sync pending |
