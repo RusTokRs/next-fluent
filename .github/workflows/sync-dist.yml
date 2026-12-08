@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 permissions:
-  actions: read
+  actions: write
   contents: write
 
 concurrency:
@@ -51,6 +51,8 @@ jobs:
       - name: Commit generated dist when it differs
         if: steps.guard.outputs.skip != 'true'
         shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           rsync -a --delete .generated-dist/ dist/
@@ -63,3 +65,4 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "build: sync generated dist"
           git push origin HEAD:main
+          gh workflow run ci.yml --ref main
