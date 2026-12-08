@@ -49,9 +49,9 @@ export interface PickMessagesOptions {
 }
 
 /**
- * Returns the FTL source for the selected namespace(s) only. Unresolved message
- * references and included term references throw instead of producing an invalid
- * client payload. Without a namespace the source is returned unchanged (arrays
+ * Returns the FTL source for the selected namespace(s) only. Invalid message
+ * references, included term references and reachable dependency cycles throw
+ * instead of producing an invalid client payload. Without a namespace the source is returned unchanged (arrays
  * are joined), so call sites can pass it unconditionally.
  */
 export function pickMessages(

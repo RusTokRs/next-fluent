@@ -139,7 +139,7 @@ test('pickMessages rejects missing message, term, and attribute references', () 
 
 test('checkCatalogs reports cyclic message and term references', () => {
   const messageCycle = checkCatalogs({
-    en: 'checkout-title = { shared-title }\\nshared-title = { checkout-title }',
+    en: 'checkout-title = { shared-title }\nshared-title = { checkout-title }',
   });
   assert.deepEqual(
     messageCycle.issues.filter((issue) => issue.kind === 'cyclic-reference')
@@ -148,13 +148,13 @@ test('checkCatalogs reports cyclic message and term references', () => {
   );
 
   const termCycle = checkCatalogs({
-    en: 'checkout-title = { -brand }\\n-brand = { checkout-title }',
+    en: 'checkout-title = { -brand }\n-brand = { checkout-title }',
   });
   assert.equal(termCycle.issues.filter((issue) => issue.kind === 'cyclic-reference').length, 1);
 });
 
 test('pickMessages rejects reachable cycles but prunes unrelated cyclic namespaces', () => {
-  const reachableCycle = 'checkout-title = { shared-title }\\nshared-title = { checkout-title }';
+  const reachableCycle = 'checkout-title = { shared-title }\nshared-title = { checkout-title }';
   assert.throws(
     () => pickMessages(reachableCycle, 'checkout'),
     /Cyclic Fluent reference/
@@ -164,7 +164,7 @@ test('pickMessages rejects reachable cycles but prunes unrelated cyclic namespac
     'checkout-title = Ready',
     'marketing-one = { marketing-two }',
     'marketing-two = { marketing-one }',
-  ].join('\\n');
+  ].join('\n');
   assert.doesNotThrow(() => pickMessages(unrelatedCycle, 'checkout'));
 });
 

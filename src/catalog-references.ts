@@ -100,7 +100,7 @@ function describeProblem(
 }
 
 /**
- * Finds unresolved references in effective catalog entries.
+ * Finds missing references and cycles in effective catalog entries.
  *
  * Resource arrays are parsed independently and then merged by the runtime.
  * This validator follows the same last-definition-wins view, so an obsolete
@@ -174,8 +174,13 @@ export function findCatalogReferenceProblems(
       const target = reference.kind === 'term'
         ? terms.get(reference.id)
         : messages.get(reference.id);
+      const hasTargetPattern = target && (
+        reference.attribute
+          ? target.attributes.some((attribute) => attribute.id.name === reference.attribute)
+          : Boolean(target.value)
+      );
       const targetKey = reference.kind + ':' + reference.id;
-      if (target && entriesByKey.has(targetKey)) targets.push(targetKey);
+      if (hasTargetPattern && entriesByKey.has(targetKey)) targets.push(targetKey);
     }
     edges.set(key, targets);
   }
