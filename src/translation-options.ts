@@ -1,11 +1,12 @@
 import { toFluentSource, type MessageSource } from './catalog';
-import type { RichTranslationValues } from './types';
+import type { FluentFunction, RichTranslationValues } from './types';
 
 interface TranslationOptions {
   messages?: MessageSource;
   fallbackMessages?: MessageSource;
   fallbackLocales?: readonly string[];
   defaultTranslationValues?: RichTranslationValues;
+  functions?: Record<string, FluentFunction>;
 }
 
 /** Convert mutable catalog objects to a stable source and copy source arrays. */
@@ -23,6 +24,19 @@ function snapshotMessageSource(source: MessageSource | undefined): MessageSource
     }
     snapshot.push(entry);
   }
+  return snapshot;
+}
+
+const functionSnapshots = new WeakSet<object>();
+
+/** Copy the caller's function map while keeping one stable private cache identity. */
+export function snapshotFluentFunctions(
+  functions: Record<string, FluentFunction> | undefined
+): Record<string, FluentFunction> | undefined {
+  if (functions === undefined) return undefined;
+  if (functionSnapshots.has(functions)) return functions;
+  const snapshot = Object.freeze({ ...functions });
+  functionSnapshots.add(snapshot);
   return snapshot;
 }
 
@@ -53,5 +67,6 @@ export function snapshotTranslationOptions<T extends TranslationOptions>(options
       ? options.fallbackLocales.slice()
       : options.fallbackLocales,
     defaultTranslationValues: snapshotRichTranslationValues(options.defaultTranslationValues),
+    functions: snapshotFluentFunctions(options.functions),
   };
 }

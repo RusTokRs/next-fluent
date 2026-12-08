@@ -9,7 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Snapshot request-config message arrays and JSON catalogs before request memoization, and return independent copies so mutations by a loader or a consumer cannot change later translations in the same render.
 - Copy named Intl format presets into request state and return defensive copies from `getFormats()` and `getRequestConfigSnapshot()`.
-- Snapshot custom Fluent function tables once per request-config cache key while preserving their stable identity for the bounded bundle cache.
+- Snapshot custom Fluent function tables from request config and per-call translation options before asynchronous work, preserving stable private identities for the bounded bundle cache.
 
 ### Fixed (Request locale races and translation option snapshots)
 

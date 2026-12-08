@@ -409,3 +409,23 @@ test('request config snapshots custom Fluent function tables without changing ca
     server.setRequestConfig(previousConfig ?? undefined);
   }
 });
+
+test('getTranslations snapshots custom Fluent functions before async locale detection', async () => {
+  const previousConfig = server.getRequestConfig();
+  const functions = { WORD: () => 'Original function' };
+  server.setRequestConfig(() => ({
+    locale: 'en',
+    messages: 'hello = { WORD() }',
+  }));
+
+  try {
+    await withNextRequest({ 'x-next-locale': 'en' }, {}, async () => {
+      const pending = server.getTranslations({ functions });
+      functions.WORD = () => 'Mutated during locale detection';
+      const translator = await pending;
+      assert.equal(translator('hello'), 'Original function');
+    });
+  } finally {
+    server.setRequestConfig(previousConfig ?? undefined);
+  }
+});

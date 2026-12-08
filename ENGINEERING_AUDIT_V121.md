@@ -4,13 +4,15 @@
 
 - **V121-01 (P1, mutable request-config catalog cache):** React request memoization cached the exact object returned by the application loader. `getMessages()` and `getRequestConfigSnapshot()` exposed its mutable catalog arrays/JSON objects, and a loader retaining the original reference could mutate messages after the first lookup. Snapshot catalogs when the loader resolves and clone them again for each `loadConfig()` consumer, preserving the public FTL-array/JSON shape.
 - **V121-02 (P1, shared mutable Intl format presets):** `loadConfig()` stored `formats` by reference in the request store and `getFormats()` returned that same object. A caller or sibling component could silently change named date/number/list presets for the rest of the render. Copy every named preset and its Intl option record on ingress and return defensive copies from `getFormats()` and `getRequestConfigSnapshot()`.
-- **V121-03 (P2, mutable custom Fluent function table):** a request-config loader could retain and mutate the functions object after the first translation. The same React-cached config result was reused, so later translations could change behavior mid-render. Snapshot the table once per request-config cache key and freeze that private table; keep the same function-table identity across consumers so the bounded bundle cache remains effective.
+- **V121-03 (P2, mutable request-config Fluent function table):** a request-config loader could retain and mutate the functions object after the first translation. The same React-cached config result was reused, so later translations could change behavior mid-render. Snapshot the table once per request-config cache key and freeze that private table; keep the same function-table identity across consumers so the bounded bundle cache remains effective.
+- **V121-04 (P2, mutable per-call Fluent function table):** global and instance `getTranslations()` await locale resolution after receiving caller-owned options. The previous option snapshot omitted `functions`, so a caller could replace a function while locale detection was pending and change the translator built for that already-started call. Snapshot the function map at the public async boundary and preserve that snapshot's identity through nested option snapshots.
 
 ## Regression coverage
 
 - Mutate the original formats object, a returned request snapshot and a value returned by `getFormats()`; verify later reads and a named date formatter retain the original preset.
 - Mutate an FTL source array and a nested JSON catalog from both loader and consumer references; verify later translators still use the invocation-time messages.
 - Mutate a loader-owned custom function table after the first translator is created; verify later translators in the same request retain the original function while reusing the stable function-table identity.
+- Mutate a per-call `getTranslations({ functions })` table while locale detection is pending; verify the translator uses the function present when the call began.
 
 ## Verification
 

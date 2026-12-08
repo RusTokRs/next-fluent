@@ -1,6 +1,6 @@
 import { isJsonCatalog } from './catalog';
 import type { Formats, RichTranslationValues } from './types';
-import { snapshotRichTranslationValues } from './translation-options';
+import { snapshotFluentFunctions, snapshotRichTranslationValues } from './translation-options';
 
 function isRecord<T>(value: T): value is T & Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -66,16 +66,9 @@ export function cloneFormats(formats: Formats | undefined): Formats | undefined 
   };
 }
 
-const functionSnapshots = new WeakSet<object>();
-
 function snapshotFunctionTable(value: unknown): unknown {
   if (!isRecord(value)) return value;
-  // Preserve the private snapshot's identity for the Fluent bundle cache, but
-  // never reuse even a caller-frozen object (which may still have accessors).
-  if (functionSnapshots.has(value)) return value;
-  const snapshot = Object.freeze({ ...value });
-  functionSnapshots.add(snapshot);
-  return snapshot;
+  return snapshotFluentFunctions(value as Record<string, import('./types').FluentFunction>);
 }
 
 /**
