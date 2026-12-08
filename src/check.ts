@@ -7,7 +7,8 @@ import { toFluentSource, type MessageSource } from './catalog';
  *
  * Missing translations usually surface as runtime fallbacks in production. This
  * compares every locale against a reference catalog and reports keys that are
- * missing, unexpected, duplicated or unparsable — before the app ships.
+ * missing, unexpected, duplicated or unparsable, as well as unresolved Fluent
+ * message and term references — before the app ships.
  */
 
 export type CatalogIssueKind =

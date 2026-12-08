@@ -37,16 +37,18 @@ function matchesAnyNamespace(id: string, namespaces: readonly string[]): boolean
 export interface PickMessagesOptions {
   /**
    * Keep the shared terms (`-brand`) the namespace references. Defaults to
-   * `true`; message references (`{ other-message }`) are always kept, because a
-   * message without them cannot be formatted at all.
+   * `true`; message references (`{ other-message }`) are always kept. When
+   * false, term references are neither followed nor validated; the caller is
+   * responsible for making those terms available by another means.
    */
   keepTerms?: boolean;
 }
 
 /**
- * Returns the FTL source for the selected namespace(s) only. Without a namespace the source
- * is returned unchanged (arrays are joined), so call sites can pass it
- * unconditionally.
+ * Returns the FTL source for the selected namespace(s) only. Unresolved message
+ * references and included term references throw instead of producing an invalid
+ * client payload. Without a namespace the source is returned unchanged (arrays
+ * are joined), so call sites can pass it unconditionally.
  */
 export function pickMessages(
   messages: MessageSource,

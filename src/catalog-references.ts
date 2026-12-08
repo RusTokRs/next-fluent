@@ -143,10 +143,10 @@ export function findCatalogReferenceProblems(
           (attribute) => attribute.id.name === reference.attribute
         );
         if (!hasAttribute) {
-          kind = reference.kind + '-attribute';
+          kind = reference.kind === 'message' ? 'message-attribute' : 'term-attribute';
         }
       } else if (!target.value) {
-        kind = reference.kind + '-value';
+        kind = reference.kind === 'message' ? 'message-value' : 'term-value';
       }
 
       if (!kind) continue;
@@ -167,11 +167,12 @@ export function unresolvedCatalogReferencesError(
   context: string
 ): FluentError {
   const count = problems.length;
+  const verb = count === 1 ? 'contains' : 'contain';
   return new FluentError({
     code: FluentErrorCode.INVALID_ARGUMENT,
     key: problems[0]?.sourceId ?? '<catalog>',
     message:
-      '[next-fluent] ' + context + ' contain' + (count === 1 ? 's' : '') + ' ' +
+      '[next-fluent] ' + context + ' ' + verb + ' ' +
       count + ' unresolved Fluent reference' + (count === 1 ? '' : 's') + ': ' +
       problems.map((problem) => problem.message).join('; '),
   });
