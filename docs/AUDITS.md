@@ -1,11 +1,12 @@
 # Индекс аудитов
 
-Девяносто пять проходов независимого инженерного аудита. Документы лежат в корне
+Девяносто шесть проходов независимого инженерного аудита. Документы лежат в корне
 репозитория; этот файл — только навигация и статус, чтобы не перечитывать
 историю целиком.
 
 | Проход | Документ | Дата | Объём | Статус |
 | --- | --- | --- | --- | --- |
+| V96-01 | [`ENGINEERING_AUDIT_V96.md`](../ENGINEERING_AUDIT_V96.md) | 08.12.2026 | Apply directional language-range matching to Accept-Language q=0 exclusions | All eight matrix cells passed every check except the expected dist gate; generated dist synchronized from CI artifact; PR CI rerun triggered on synchronized tree |
 | V95-01 | [`ENGINEERING_AUDIT_V95.md`](../ENGINEERING_AUDIT_V95.md) | 08.12.2026 | Verify public declarations with the documented TypeScript 5.1 floor | Consumer contract installs and checks TS 5.1.6 in three resolution modes |
 | V94-01 | [`ENGINEERING_AUDIT_V94.md`](../ENGINEERING_AUDIT_V94.md) | 08.12.2026 | Verify root browser and react-server conditional export/type contracts against the packed tarball | Consumer contract extended; CI pending |
 | V93-01 | [`ENGINEERING_AUDIT_V93.md`](../ENGINEERING_AUDIT_V93.md) | 08.12.2026 | Install the explicit Next.js major in every CI matrix cell | Matrix install made independent of the default devDependency |

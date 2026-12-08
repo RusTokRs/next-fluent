@@ -315,6 +315,20 @@ export function acceptedLanguageRanges(header: string | null | undefined): strin
   return ranges;
 }
 
+/**
+ * Whether a canonical basic language range names this configured locale.
+ * This is intentionally not locale lookup: lookup may broaden a specific
+ * refusal (for example en-US) to its parent catalog (en), while a q=0 range
+ * must exclude descendants of the range and never its parents.
+ */
+function matchesRejectedLanguageRange(range: string, locale: string): boolean {
+  const canonicalLocale = canonicalizeLocale(locale);
+  if (!canonicalLocale) return false;
+  const normalizedRange = range.toLowerCase();
+  const normalizedLocale = canonicalLocale.toLowerCase();
+  return normalizedLocale === normalizedRange || normalizedLocale.startsWith(`${normalizedRange}-`);
+}
+
 export function resolveAcceptLanguage(
   header: string | null | undefined,
   locales: readonly string[],
@@ -335,8 +349,13 @@ export function resolveAcceptLanguage(
     const candidate = parseAcceptLanguageEntry(raw);
 
     if (candidate && candidate.qualityThousandths === 0) {
-      const matched = matchSupportedLocale(candidate.range, locales);
-      if (matched) (refused ??= new Set()).add(matched);
+      if (candidate.range !== null) {
+        for (const locale of locales) {
+          if (matchesRejectedLanguageRange(candidate.range, locale)) {
+            (refused ??= new Set()).add(locale);
+          }
+        }
+      }
     } else if (candidate && candidate.qualityThousandths > bestQuality) {
       if (candidate.range === null) {
         // Resolved after the scan: a `q=0` entry further right still applies to

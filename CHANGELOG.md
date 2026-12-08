@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Locale negotiation)
+
+- Apply `Accept-Language` `q=0` exclusions as basic language-range matches: a refused parent language excludes configured descendants, while refusing a specific regional tag no longer excludes its generic parent.
+
 ### Fixed (Release tooling)
 
 - Reject GitHub Releases whose `v` tag does not match `package.json`, and prevent manual non-dry-run publication from refs other than `main` while keeping branch dry-runs available.

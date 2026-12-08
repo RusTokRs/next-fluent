@@ -4,70 +4,28 @@ import { toFluentSource } from "./catalog.js";
 const CALL_METHODS = ["raw", "rich", "attrs", "plain", "has"];
 const FACTORIES = ["useTranslations", "getTranslations", "createTranslator"];
 const IGNORE_MARKER = "next-fluent-ignore";
-function readArgumentList(code, openParen) {
+function readArgumentList(code, openParen, lexicalMask) {
   const args = [];
-  let buffer = "";
+  let start = openParen + 1;
   let depth = 1;
-  let quote;
-  let comment;
-  for (let i = openParen + 1; i < code.length; i++) {
-    const ch = code[i];
-    if (comment === "line") {
-      if (ch === "\n") comment = void 0;
-      continue;
-    }
-    if (comment === "block") {
-      if (ch === "*" && code[i + 1] === "/") {
-        comment = void 0;
-        i++;
-      }
-      continue;
-    }
-    if (quote) {
-      buffer += ch;
-      if (ch === "\\") {
-        buffer += code[i + 1] ?? "";
-        i++;
-        continue;
-      }
-      if (ch === quote) quote = void 0;
-      continue;
-    }
-    if (ch === "/" && code[i + 1] === "/") {
-      comment = "line";
-      i++;
-      continue;
-    }
-    if (ch === "/" && code[i + 1] === "*") {
-      comment = "block";
-      i++;
-      continue;
-    }
-    if (ch === '"' || ch === "'" || ch === "`") {
-      quote = ch;
-      buffer += ch;
-      continue;
-    }
+  for (let index = openParen + 1; index < lexicalMask.length; index++) {
+    const ch = lexicalMask[index];
     if (ch === "(" || ch === "{" || ch === "[") {
       depth++;
-      buffer += ch;
       continue;
     }
     if (ch === ")" || ch === "}" || ch === "]") {
       depth--;
       if (depth === 0) {
-        args.push(buffer.trim());
+        args.push(stripComments(code.slice(start, index)).trim());
         return args;
       }
-      buffer += ch;
       continue;
     }
     if (ch === "," && depth === 1) {
-      args.push(buffer.trim());
-      buffer = "";
-      continue;
+      args.push(stripComments(code.slice(start, index)).trim());
+      start = index + 1;
     }
-    buffer += ch;
   }
   return void 0;
 }
@@ -482,6 +440,7 @@ function regexAllowed(source, index, lastSignificant, lastClosedParenWasControl)
 }
 function maskNonCode(source, options = {}) {
   const commentsOnly = options.commentsOnly ?? false;
+  const preserveTemplateDelimiters = options.preserveTemplateDelimiters ?? false;
   const out = source.split("");
   const blank = (from, to) => {
     for (let i2 = from; i2 < to && i2 < out.length; i2++) {
@@ -512,9 +471,13 @@ function maskNonCode(source, options = {}) {
         continue;
       }
       if (ch === "$" && source[i + 1] === "{") {
-        out[i] = " ";
-        out[i + 1] = " ";
+        if (!preserveTemplateDelimiters) {
+          out[i] = " ";
+          out[i + 1] = " ";
+        }
         stack.push(1);
+        lastSignificant = "{";
+        lastClosedParenWasControl = false;
         i += 2;
         continue;
       }
@@ -532,7 +495,9 @@ function maskNonCode(source, options = {}) {
       if (ch === "}") {
         if (top === 1) {
           stack.pop();
-          out[i] = " ";
+          if (!preserveTemplateDelimiters) out[i] = " ";
+          lastSignificant = "}";
+          lastClosedParenWasControl = false;
           i++;
           continue;
         }
@@ -615,47 +580,53 @@ function createLineCounter(masked) {
 const JSX_COMPONENT = /<FormattedMessage(?![A-Za-z0-9_$])/g;
 const JSX_ORIGIN = "<FormattedMessage>";
 function jsxIdArgument(content, masked, tagStart) {
+  let argument;
   let depth = 0;
-  let end = masked.length;
-  for (let i2 = tagStart; i2 < masked.length; i2++) {
-    const ch = masked[i2];
-    if (ch === "{") depth++;
-    else if (ch === "}") depth = Math.max(0, depth - 1);
-    else if (ch === ">" && depth === 0) {
-      end = i2;
-      break;
+  const attribute = /id\s*=/y;
+  const spread = /\{\s*\.\.\./y;
+  for (let i = tagStart + "<FormattedMessage".length; i < masked.length; i++) {
+    const ch = masked[i];
+    if (depth === 0 && ch === ">") return argument;
+    if (ch === "{") {
+      spread.lastIndex = i;
+      if (depth === 0 && spread.test(masked)) {
+        if (argument !== void 0) argument = "...props";
+      }
+      depth++;
+      continue;
+    }
+    if (ch === "}") {
+      depth = Math.max(0, depth - 1);
+      continue;
+    }
+    if (depth !== 0 || !/\s/.test(masked[i - 1])) continue;
+    attribute.lastIndex = i;
+    if (!attribute.exec(masked)) continue;
+    let valueStart = attribute.lastIndex;
+    while (valueStart < content.length && /\s/.test(content[valueStart])) valueStart++;
+    const first = content[valueStart];
+    if (first === "{") {
+      let braces = 1;
+      let end = valueStart + 1;
+      for (; end < masked.length; end++) {
+        if (masked[end] === "{") braces++;
+        else if (masked[end] === "}" && --braces === 0) break;
+      }
+      if (braces !== 0) return void 0;
+      argument = stripComments(content.slice(valueStart + 1, end)).trim();
+      i = end;
+    } else if (first === '"' || first === "'") {
+      const end = content.indexOf(first, valueStart + 1);
+      if (end === -1) return void 0;
+      const raw = content.slice(valueStart + 1, end);
+      argument = /&(?:#\d+|#x[\da-f]+|[a-z][\w]*);/i.test(raw) ? "JSX entity expression" : JSON.stringify(raw);
+      i = end;
+    } else {
+      argument = /^[^\s/>]+/.exec(content.slice(valueStart))?.[0];
+      i = valueStart + (argument?.length ?? 0) - 1;
     }
   }
-  const tag = masked.slice(tagStart, end);
-  const attribute = /(?:^|\s)id\s*=/.exec(tag);
-  if (!attribute) return void 0;
-  let i = tagStart + attribute.index + attribute[0].length;
-  while (i < content.length && /\s/.test(content[i])) i++;
-  const first = content[i];
-  if (first === "{") {
-    let braces = 0;
-    let quote;
-    for (let j = i; j < content.length; j++) {
-      const ch = content[j];
-      if (quote) {
-        if (ch === "\\") j++;
-        else if (ch === quote) quote = void 0;
-        continue;
-      }
-      if (ch === '"' || ch === "'" || ch === "`") {
-        quote = ch;
-        continue;
-      }
-      if (ch === "{") braces++;
-      else if (ch === "}") {
-        braces--;
-        if (braces === 0) return content.slice(i + 1, j).trim();
-      }
-    }
-    return void 0;
-  }
-  if (first === '"' || first === "'") return content.slice(i, skipLiteral(content, i));
-  return /^[^\s/>]+/.exec(content.slice(i))?.[0];
+  return void 0;
 }
 function indexUsageScopes(masked) {
   const scopes = [{ bindings: /* @__PURE__ */ new Map() }];
@@ -692,7 +663,12 @@ function visibleUsageBinding(scope, name, index) {
       if (entries[middle].index < index) low = middle + 1;
       else high = middle;
     }
-    return low === 0 ? { binding: entries[0], beforeDeclaration: true } : { binding: entries[low - 1], beforeDeclaration: false };
+    if (low > 0) return { binding: entries[low - 1], beforeDeclaration: false, scope: current };
+    return {
+      binding: entries[0],
+      beforeDeclaration: entries.length !== 1 || !entries[0].translator,
+      scope: current
+    };
   }
   return { beforeDeclaration: false };
 }
@@ -702,9 +678,131 @@ function isAliasEnd(content, masked, end) {
   if (next === masked.length || masked[next] === ";" || masked[next] === "}") return true;
   return /[\r\n]/.test(content.slice(end, next)) && !/[([.\x60?+\-*/%&|^<>=!,:]/.test(masked[next]);
 }
+function importModuleName(content, afterFrom) {
+  let start = afterFrom;
+  while (start < content.length) {
+    if (/\s/.test(content[start])) {
+      start++;
+      continue;
+    }
+    if (content.startsWith("//", start)) {
+      const end2 = content.indexOf("\n", start + 2);
+      start = end2 === -1 ? content.length : end2 + 1;
+      continue;
+    }
+    if (content.startsWith("/*", start)) {
+      const end2 = content.indexOf("*/", start + 2);
+      start = end2 === -1 ? content.length : end2 + 2;
+      continue;
+    }
+    break;
+  }
+  const end = scanStringLiteral(content, start);
+  if (end === -1 || content[start] !== "'" && content[start] !== '"') return void 0;
+  return staticString(content.slice(start, end));
+}
+function importedFactories(content, masked) {
+  const aliases = new Map(FACTORIES.map((name) => [name, name]));
+  const isAllowed = (moduleName, imported) => moduleName === "next-fluent" || moduleName === "next-fluent/client" && imported === "useTranslations" || moduleName === "next-fluent/server" && imported === "getTranslations" || moduleName === "next-fluent/factory" && imported === "createTranslator";
+  const imports = /\bimport\s*\{([^{}]*)\}\s*from\b/g;
+  for (const match of masked.matchAll(imports)) {
+    const moduleName = importModuleName(content, match.index + match[0].length);
+    for (const specifier of match[1].split(",")) {
+      const named = /^\s*([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?\s*$/.exec(specifier);
+      if (!named) continue;
+      const imported = named[1];
+      const local = named[2] ?? imported;
+      if (FACTORIES.includes(imported) && isAllowed(moduleName, imported)) aliases.set(local, imported);
+      else aliases.delete(local);
+    }
+  }
+  const namespaces = /\bimport\s*\*\s*as\s+([A-Za-z_$][\w$]*)\s*from\b/g;
+  for (const match of masked.matchAll(namespaces)) {
+    const moduleName = importModuleName(content, match.index + match[0].length);
+    for (const factory of FACTORIES) {
+      if (isAllowed(moduleName, factory)) aliases.set(match[1] + "." + factory, factory);
+    }
+  }
+  return aliases;
+}
+function matchingDelimiter(source, openIndex) {
+  const opening = source[openIndex];
+  const pairs = { "(": ")", "{": "}", "[": "]" };
+  const first = pairs[opening];
+  if (!first) return -1;
+  const stack = [first];
+  for (let index = openIndex + 1; index < source.length; index++) {
+    const ch = source[index];
+    if (pairs[ch]) stack.push(pairs[ch]);
+    else if (ch === stack[stack.length - 1]) {
+      stack.pop();
+      if (stack.length === 0) return index;
+    }
+  }
+  return -1;
+}
+function splitTopLevel(source) {
+  const parts = [];
+  const closers = [];
+  let start = 0;
+  for (let index = 0; index < source.length; index++) {
+    const ch = source[index];
+    if (ch === "(") closers.push(")");
+    else if (ch === "{") closers.push("}");
+    else if (ch === "[") closers.push("]");
+    else if ((ch === ")" || ch === "}" || ch === "]") && closers[closers.length - 1] === ch) closers.pop();
+    else if (ch === "," && closers.length === 0) {
+      parts.push(source.slice(start, index));
+      start = index + 1;
+    }
+  }
+  parts.push(source.slice(start));
+  return parts;
+}
+function topLevelIndex(source, delimiter) {
+  const closers = [];
+  for (let index = 0; index < source.length; index++) {
+    const ch = source[index];
+    if (ch === "(") closers.push(")");
+    else if (ch === "{") closers.push("}");
+    else if (ch === "[") closers.push("]");
+    else if ((ch === ")" || ch === "}" || ch === "]") && closers[closers.length - 1] === ch) closers.pop();
+    else if (ch === delimiter && closers.length === 0) return index;
+  }
+  return -1;
+}
+function bindingPatternNames(pattern) {
+  let value = pattern.trim();
+  const defaultAt = topLevelIndex(value, "=");
+  if (defaultAt !== -1) value = value.slice(0, defaultAt).trim();
+  const typeAt = topLevelIndex(value, ":");
+  if (typeAt !== -1) value = value.slice(0, typeAt).trim();
+  value = value.replace(/^\.\.\./, "").trim();
+  const identifier = /^([A-Za-z_$][\w$]*)\??$/.exec(value);
+  if (identifier) return [identifier[1]];
+  if (value.startsWith("{") && value.endsWith("}")) {
+    return splitTopLevel(value.slice(1, -1)).flatMap((entry) => {
+      const item = entry.trim();
+      if (!item) return [];
+      if (item.startsWith("...")) return bindingPatternNames(item.slice(3));
+      const colon = topLevelIndex(item, ":");
+      if (colon !== -1) return bindingPatternNames(item.slice(colon + 1));
+      if (item.startsWith("[")) return [];
+      return bindingPatternNames(item);
+    });
+  }
+  if (value.startsWith("[") && value.endsWith("]")) {
+    return splitTopLevel(value.slice(1, -1)).flatMap(bindingPatternNames);
+  }
+  return [];
+}
+function parameterBindingNames(parameters) {
+  return splitTopLevel(parameters).flatMap(bindingPatternNames);
+}
 function collectCallSites(file) {
   const { content } = file;
   const masked = maskNonCode(content);
+  const argumentMask = maskNonCode(content, { preserveTemplateDelimiters: true });
   const lineAt = createLineCounter(masked);
   const bindings = /* @__PURE__ */ new Map();
   const sites = [];
@@ -712,16 +810,21 @@ function collectCallSites(file) {
   const found = [];
   const scopeAt = indexUsageScopes(masked);
   const declarations = [];
+  const declarationNameIndexes = /* @__PURE__ */ new Set();
+  const assignmentExclusionRanges = [];
   const declarationPattern = /(?<![\w$])(const|let|var)\s+([A-Za-z_$][\w$]*)(?=\s*[=:;])/g;
-  const factoryInitializer = new RegExp(
-    "\\s*=\\s*(?:await\\s+)?(" + FACTORIES.join("|") + ")\\s*\\(",
-    "y"
-  );
+  const factories = importedFactories(content, masked);
+  const annotation = /\s*:\s*[A-Za-z_$][\w$]*(?:\s*\.\s*[A-Za-z_$][\w$]*)*(?:\s*<[^<>{};=()\r\n]*>)?/y;
+  const factoryInitializer = /\s*=\s*(?:await\s+)?([A-Za-z_$][\w$]*(?:\s*\.\s*[A-Za-z_$][\w$]*)*)\s*\(/y;
+  const factoryCall = /\s*(?:await\s+)?([A-Za-z_$][\w$]*(?:\s*\.\s*[A-Za-z_$][\w$]*)*)\s*\(/y;
   const aliasInitializer = /\s*=\s*([A-Za-z_$][\w$]*)/y;
+  const assignmentAlias = /\s*([A-Za-z_$][\w$]*)/y;
   const touched = /* @__PURE__ */ new Set();
   for (const match of masked.matchAll(declarationPattern)) {
     const index = match.index;
     const name = match[2];
+    const nameIndex = index + match[0].lastIndexOf(name);
+    declarationNameIndexes.add(nameIndex);
     const binding = {
       index,
       known: false,
@@ -729,42 +832,97 @@ function collectCallSites(file) {
       immutable: match[1] === "const"
     };
     touched.add(addUsageBinding(scopeAt(index), name, binding));
-    declarations.push({ index, end: index + match[0].length, name, binding });
+    declarations.push({ index, end: index + match[0].length, name, nameIndex, binding });
+  }
+  const destructuringDeclarations = /(?<![\w$])(?:const|let|var)\s+([\x7B\x5B])/g;
+  for (const match of masked.matchAll(destructuringDeclarations)) {
+    const declarationIndex = match.index;
+    const openIndex = declarationIndex + match[0].length - 1;
+    const closeIndex = matchingDelimiter(masked, openIndex);
+    if (closeIndex === -1) continue;
+    let assignmentIndex = closeIndex + 1;
+    while (assignmentIndex < masked.length && /\s/.test(masked[assignmentIndex])) assignmentIndex++;
+    if (masked[assignmentIndex] === ":") {
+      const typeStart = assignmentIndex + 1;
+      const equals = topLevelIndex(masked.slice(typeStart), "=");
+      if (equals === -1) continue;
+      assignmentIndex = typeStart + equals;
+      while (assignmentIndex < masked.length && /\s/.test(masked[assignmentIndex])) assignmentIndex++;
+    }
+    if (masked[assignmentIndex] !== "=") continue;
+    const immutable = /^\s*const\b/.test(masked.slice(declarationIndex, openIndex));
+    const names = bindingPatternNames(masked.slice(openIndex, closeIndex + 1));
+    for (const name of names) {
+      touched.add(addUsageBinding(scopeAt(declarationIndex), name, {
+        index: declarationIndex,
+        known: false,
+        translator: false,
+        immutable
+      }));
+    }
+    assignmentExclusionRanges.push({
+      start: openIndex,
+      end: assignmentIndex + 1,
+      names: new Set(names)
+    });
   }
   const parameterPatterns = [
-    /\bfunction\s*\*?\s*(?:[A-Za-z_$][\w$]*\s*)?\((\s*(?:[A-Za-z_$][\w$]*(?:\s*,\s*[A-Za-z_$][\w$]*)*\s*,?)?\s*)\)\s*\{/g,
-    /\((\s*(?:[A-Za-z_$][\w$]*(?:\s*,\s*[A-Za-z_$][\w$]*)*\s*,?)?\s*)\)\s*=>\s*\{/g,
-    /(?<![\w$])([A-Za-z_$][\w$]*)\s*=>\s*\{/g
+    /\bfunction\s*\*?\s*(?:[A-Za-z_$][\w$]*\s*)?\(([^)]*)\)\s*\{/g,
+    /\(([^()]*)\)\s*=>\s*\{/g,
+    /(?<![\w$])([A-Za-z_$][\w$]*)(?:\?\s*)?(?:\s*:\s*[^=\n,]+)?\s*=>\s*\{/g
   ];
+  const parameterRanges = assignmentExclusionRanges;
   for (const pattern of parameterPatterns) {
     for (const match of masked.matchAll(pattern)) {
       const index = match.index + match[0].length - 1;
+      const parameterStart = match.index + match[0].indexOf(match[1]);
+      const names = parameterBindingNames(match[1]);
+      if (match[1].length > 0) {
+        parameterRanges.push({
+          start: parameterStart,
+          end: parameterStart + match[1].length,
+          names: new Set(names)
+        });
+      }
       const scope = scopeAt(index + 1);
-      for (const rawName of match[1].split(",")) {
-        const name = rawName.trim();
-        if (!name) continue;
+      for (const name of names) {
         touched.add(addUsageBinding(scope, name, {
           index,
           known: false,
           translator: false,
-          immutable: false
+          immutable: false,
+          parameter: true
         }));
       }
     }
   }
+  parameterRanges.sort((a, b) => a.start - b.start);
+  const rangePrefixMaxEnd = [];
+  let maximumRangeEnd = 0;
+  for (const range of parameterRanges) {
+    maximumRangeEnd = Math.max(maximumRangeEnd, range.end);
+    rangePrefixMaxEnd.push(maximumRangeEnd);
+  }
   for (const entries of touched) entries.sort((a, b) => a.index - b.index);
   for (const { index, end, name, binding } of declarations) {
-    factoryInitializer.lastIndex = end;
+    annotation.lastIndex = end;
+    const initializerStart = annotation.exec(masked) ? annotation.lastIndex : end;
+    factoryInitializer.lastIndex = initializerStart;
     const factory = factoryInitializer.exec(masked);
-    if (factory) {
-      const args = readArgumentList(content, factoryInitializer.lastIndex - 1);
+    const factoryToken = factory?.[1].replace(/\s*\.\s*/g, ".");
+    const factoryName = factoryToken && factories.get(factoryToken);
+    const factoryRoot = factoryToken?.split(".")[0];
+    if (factory && factoryName && factoryRoot && !visibleUsageBinding(scopeAt(index), factoryRoot, index).binding) {
+      const args = readArgumentList(content, factoryInitializer.lastIndex - 1, argumentMask);
       if (args === void 0) continue;
-      const { namespace, known } = factoryNamespace(factory[1], args);
+      const { namespace, known } = factoryNamespace(factoryName, args);
       binding.namespace = namespace;
       binding.known = known;
       binding.translator = true;
+    } else if (factory && factoryName && factoryRoot) {
+      binding.invalidated = true;
     } else if (binding.immutable) {
-      aliasInitializer.lastIndex = end;
+      aliasInitializer.lastIndex = initializerStart;
       const alias = aliasInitializer.exec(masked);
       if (!alias || !isAliasEnd(content, masked, aliasInitializer.lastIndex)) continue;
       const target = visibleUsageBinding(scopeAt(index), alias[1], index);
@@ -775,6 +933,75 @@ function collectCallSites(file) {
     }
     if (binding.translator) bindings.set(name, binding.namespace);
   }
+  const assignmentPattern = /(?<![\w$])([A-Za-z_$][\w$]*)\s*(\?\?=|&&=|\|\|=|\+=|-=|\*=|\/=|%=|=|\+\+|--)/g;
+  for (const match of masked.matchAll(assignmentPattern)) {
+    const name = match[1];
+    const nameIndex = match.index;
+    if (match[2] === "=" && (masked[nameIndex + match[0].length] === "=" || masked[nameIndex + match[0].length] === ">")) continue;
+    if (declarationNameIndexes.has(nameIndex)) continue;
+    let rangeLow = 0;
+    let rangeHigh = parameterRanges.length;
+    while (rangeLow < rangeHigh) {
+      const middle = rangeLow + rangeHigh >>> 1;
+      if (parameterRanges[middle].start <= nameIndex) rangeLow = middle + 1;
+      else rangeHigh = middle;
+    }
+    let isParameterBindingWrite = false;
+    for (let rangeIndex = rangeLow - 1; rangeIndex >= 0 && rangePrefixMaxEnd[rangeIndex] > nameIndex; rangeIndex--) {
+      const range = parameterRanges[rangeIndex];
+      if (range.end > nameIndex && range.names.has(name)) {
+        isParameterBindingWrite = true;
+        break;
+      }
+    }
+    if (isParameterBindingWrite) continue;
+    let before = nameIndex - 1;
+    while (before >= 0 && /\s/.test(masked[before])) before--;
+    if (masked[before] === "." || masked[before] === "#") continue;
+    const visible = visibleUsageBinding(scopeAt(nameIndex), name, nameIndex);
+    if (!visible.binding || !visible.scope || visible.binding.immutable) continue;
+    const next = {
+      index: nameIndex,
+      known: false,
+      translator: false,
+      immutable: false,
+      invalidated: true
+    };
+    if (match[2] === "=") {
+      const rhsStart = nameIndex + match[0].length;
+      factoryCall.lastIndex = rhsStart;
+      const factory = factoryCall.exec(masked);
+      const factoryToken = factory?.[1].replace(/\s*\.\s*/g, ".");
+      const factoryName = factoryToken && factories.get(factoryToken);
+      const factoryRoot = factoryToken?.split(".")[0];
+      if (factory && factoryName && factoryRoot && !visibleUsageBinding(scopeAt(nameIndex), factoryRoot, nameIndex).binding) {
+        const args = readArgumentList(content, factoryCall.lastIndex - 1, argumentMask);
+        if (args !== void 0) {
+          const resolved = factoryNamespace(factoryName, args);
+          next.namespace = resolved.namespace;
+          next.known = resolved.known;
+          next.translator = true;
+          next.invalidated = false;
+        }
+      } else {
+        assignmentAlias.lastIndex = rhsStart;
+        const alias = assignmentAlias.exec(masked);
+        if (alias && isAliasEnd(content, masked, assignmentAlias.lastIndex)) {
+          const target = visibleUsageBinding(scopeAt(nameIndex), alias[1], nameIndex);
+          if (target.binding?.translator && !target.beforeDeclaration) {
+            next.namespace = target.binding.namespace;
+            next.known = target.binding.known;
+            next.translator = true;
+            next.invalidated = false;
+          }
+        }
+      }
+    }
+    const entries = addUsageBinding(visible.scope, name, next);
+    touched.add(entries);
+    if (next.translator) bindings.set(name, next.namespace);
+  }
+  for (const entries of touched) entries.sort((a, b) => a.index - b.index);
   const bareNames = /* @__PURE__ */ new Set(["t", "translate"]);
   const methodAlternatives = CALL_METHODS.join("|");
   const callPattern = new RegExp(
@@ -783,20 +1010,22 @@ function collectCallSites(file) {
   );
   for (const match of masked.matchAll(callPattern)) {
     const name = match[1];
-    if (!bindings.has(name) && !bareNames.has(name) || FACTORIES.includes(name)) continue;
+    if (!bindings.has(name) && (!bareNames.has(name) || factories.has(name))) continue;
     let before = match.index - 1;
     while (before >= 0 && /\s/.test(masked[before])) before--;
     if (masked[before] === "#" || masked[before] === "." && masked.slice(before - 2, before + 1) !== "...") continue;
     const visible = visibleUsageBinding(scopeAt(match.index), name, match.index);
     const binding = visible.binding;
     const recognized = binding?.translator === true;
+    if (!recognized && binding !== void 0 && !binding.parameter && (binding.invalidated || !bareNames.has(name))) continue;
     if (!recognized && !bareNames.has(name)) continue;
     const known = binding?.translator === true && binding.known && !visible.beforeDeclaration;
     const ambiguous = visible.beforeDeclaration || binding === void 0 && bindings.has(name);
-    const args = readArgumentList(content, match.index + match[0].length - 1);
+    const args = readArgumentList(content, match.index + match[0].length - 1, argumentMask);
     if (args === void 0) continue;
     const argument = args[0] ?? "";
-    if (!recognized && staticString(argument) === void 0) continue;
+    const possiblyPassedTranslator = (binding === void 0 || binding.parameter === true) && bindings.has(name);
+    if (!recognized && !possiblyPassedTranslator && staticString(argument) === void 0) continue;
     found.push({
       index: match.index,
       site: {

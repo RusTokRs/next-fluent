@@ -59,6 +59,25 @@ test('Accept-Language rejects malformed or out-of-range qvalues', () => {
   assert.equal(resolveAcceptLanguage('ru;q=0,en', locales), 'en');
 });
 
+test('q=0 language ranges exclude matching descendants, not parent fallbacks', () => {
+  assert.equal(
+    resolveAcceptLanguage('en;q=0,*;q=1', ['en-US', 'fr'], 'en-US'),
+    'fr'
+  );
+  assert.equal(
+    resolveAcceptLanguage('en-US;q=0,*;q=1', ['en', 'fr'], 'en'),
+    'en'
+  );
+  assert.equal(
+    resolveAcceptLanguage('en-US;q=0,*;q=1', ['en-US-u-ca', 'fr'], 'en-US-u-ca'),
+    'fr'
+  );
+  assert.equal(
+    resolveAcceptLanguage('iw;q=0,*;q=1', ['he-IL', 'fr'], 'he-IL'),
+    'fr'
+  );
+});
+
 test('Accept-Language bounds are checked before matching', () => {
   const supported = ['en', 'ru'];
   const within = Array.from({ length: 63 }, () => 'xx').join(',') + ',ru;q=0.9';

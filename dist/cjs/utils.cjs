@@ -38,6 +38,7 @@ __export(utils_exports, {
   withKebabKey: () => withKebabKey
 });
 module.exports = __toCommonJS(utils_exports);
+var import_path_safety = require("./path-safety.cjs");
 const MAX_LOCALE_TAG_LENGTH = 64;
 const MAX_ACCEPT_LANGUAGE_LEN = 4096;
 const MAX_ACCEPT_LANGUAGE_RANGES = 64;
@@ -256,6 +257,13 @@ function acceptedLanguageRanges(header) {
   }
   return ranges;
 }
+function matchesRejectedLanguageRange(range, locale) {
+  const canonicalLocale = canonicalizeLocale(locale);
+  if (!canonicalLocale) return false;
+  const normalizedRange = range.toLowerCase();
+  const normalizedLocale = canonicalLocale.toLowerCase();
+  return normalizedLocale === normalizedRange || normalizedLocale.startsWith(`${normalizedRange}-`);
+}
 function resolveAcceptLanguage(header, locales, preferred) {
   let bestLocale;
   let bestQuality = Number.NEGATIVE_INFINITY;
@@ -264,8 +272,13 @@ function resolveAcceptLanguage(header, locales, preferred) {
   for (const raw of boundedLanguageRanges(header)) {
     const candidate = parseAcceptLanguageEntry(raw);
     if (candidate && candidate.qualityThousandths === 0) {
-      const matched = matchSupportedLocale(candidate.range, locales);
-      if (matched) (refused ??= /* @__PURE__ */ new Set()).add(matched);
+      if (candidate.range !== null) {
+        for (const locale of locales) {
+          if (matchesRejectedLanguageRange(candidate.range, locale)) {
+            (refused ??= /* @__PURE__ */ new Set()).add(locale);
+          }
+        }
+      }
     } else if (candidate && candidate.qualityThousandths > bestQuality) {
       if (candidate.range === null) {
         bestIsWildcard = true;
@@ -301,17 +314,6 @@ function isPlainRecord(value) {
 }
 function isLocalePrefixMode(value) {
   return typeof value === "string" && LOCALE_PREFIX_MODES.some((mode) => mode === value);
-}
-function hasUnsafePathSegment(path) {
-  return path.split("/").some((segment) => {
-    try {
-      const decoded = decodeURIComponent(segment);
-      return decoded === "." || decoded === ".." || decoded.includes("/") || decoded.includes("\\") || // eslint-disable-next-line no-control-regex -- reject control characters after URL decoding
-      /[\u0000-\u001f\u007f]/.test(decoded);
-    } catch {
-      return true;
-    }
-  });
 }
 function validateLocalePrefix(locales, localePrefix) {
   if (localePrefix === void 0) return;
@@ -351,7 +353,7 @@ function validateLocalePrefix(locales, localePrefix) {
         '[next-fluent] "localePrefix.prefixes.' + locale + '" must be an absolute path without a trailing slash or repeated separators (received ' + JSON.stringify(prefix) + ")."
       );
     }
-    if (hasUnsafePathSegment(prefix)) {
+    if ((0, import_path_safety.hasUnsafePathSegment)(prefix)) {
       throw new Error(
         '[next-fluent] "localePrefix.prefixes.' + locale + '" must not contain traversal or encoded separator segments (received ' + JSON.stringify(prefix) + ")."
       );
