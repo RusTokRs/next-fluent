@@ -1,0 +1,37 @@
+name: One-time generated dist synchronization
+
+on:
+  push:
+    branches:
+      - fix/sync-dist-v98
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  sync-dist:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the isolated synchronization branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: fix/sync-dist-v98
+
+      - name: Download the build output from the V98 CI run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 48070756572 --name generated-dist --dir /tmp/generated-dist
+          rm -rf dist
+          mkdir -p dist
+          cp -R /tmp/generated-dist/. dist/
+
+      - name: Commit generated dist and remove this temporary workflow
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dist/
+          git rm .github/workflows/sync-dist-once.yml
+          git commit -m "build: synchronize server locale option output"
+          git push origin HEAD:fix/sync-dist-v98
