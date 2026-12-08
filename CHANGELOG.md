@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed (CLI)
 
+- Remove the duplicated `collectCallSites` JSDoc comment that caused a generated declaration-file diff despite an unchanged public signature.
+
 - Correct the Next integration probe's bidi-isolate removal regex: it must match the two Unicode isolate code points, not the literal characters `u`, `2`, `0`, `6`, `8`, `9` that corrupted every HTML marker.
 
 - Read size-budget contributors from esbuild's output-level `inputs[].bytesInOutput` metadata (not the input table), so over-budget reports actually list the responsible modules.

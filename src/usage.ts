@@ -1113,7 +1113,7 @@ function parameterBindingNames(parameters: string): string[] {
   return splitTopLevel(parameters).flatMap(bindingPatternNames);
 }
 
-/** Finds translator bindings and the call sites that use them. *//** Finds translator bindings and the call sites that use them. */
+/** Finds translator bindings and the call sites that use them. */
 export function collectCallSites(file: SourceFile): {
   bindings: Map<string, string | undefined>;
   sites: CollectedSite[];
