@@ -10,6 +10,14 @@ const CATALOG_EXTENSIONS = ['.ftl', '.json'];
  * pulling build-time tooling into their runtime graph.
  */
 
+function hasControlCharacters(value: string): boolean {
+  for (let index = 0; index < value.length; index++) {
+    const code = value.charCodeAt(index);
+    if (code < 0x20 || code === 0x7f) return true;
+  }
+  return false;
+}
+
 function parseCatalogContent(file: string, content: string): string {
   // JSON.parse throws on a byte-order mark and neither Fluent parser treats it
   // as whitespace, so strip a BOM before parsing either catalog format.
@@ -56,7 +64,7 @@ export async function readCatalogFromRoot(root: string, ...segments: string[]): 
     path.isAbsolute(segment) ||
     path.win32.isAbsolute(segment) ||
     path.win32.parse(segment).root !== '' ||
-    /[\u0000-\u001f\u007f]/.test(segment)
+    hasControlCharacters(segment)
   )) {
     throw new TypeError(
       '[next-fluent] Catalog path components must be non-empty, path-safe single segments.'
