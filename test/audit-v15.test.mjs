@@ -180,7 +180,7 @@ test('a missing message keeps the caller markup as well', () => {
 test('a call before its binding still resolves against that binding', async () => {
   const { analyzeUsage } = await import('../dist/usage.js');
   const source = [
-    "import { useTranslations } from 'next-fluent/client';",
+    "import { useTranslations } from '@rustokrs/next-fluent/client';",
     'export function Card() {',
     "  const label = t('alpha');",
     '  const t = useTranslations();',
@@ -203,7 +203,7 @@ test('a call before its binding still resolves against that binding', async () =
 test('an expression before its binding is listed, not guessed', async () => {
   const { analyzeUsage } = await import('../dist/usage.js');
   const source = [
-    "import { useTranslations } from 'next-fluent/client';",
+    "import { useTranslations } from '@rustokrs/next-fluent/client';",
     'export function Card({ row }) {',
     '  const label = t(row.key);',
     '  const t = useTranslations();',
