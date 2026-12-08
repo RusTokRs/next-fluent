@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Release tooling)
+
+- Reject GitHub Releases whose `v` tag does not match `package.json`, and prevent manual non-dry-run publication from refs other than `main` while keeping branch dry-runs available.
+
 ### Fixed (Server request isolation)
 
 - Keep request-scoped locale defaults isolated when a request-config loader resolves the requested locale to a different effective locale; snapshots and formatters now consistently use the resolved locale and cannot borrow or overwrite another locale's time zone, clock, or other defaults.

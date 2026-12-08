@@ -48,6 +48,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Verify release tag and source branch
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name || '' }}
+          PUBLISH_DRY_RUN: ${{ inputs.dry-run && 'true' || 'false' }}
+        run: node ./scripts/check-release.mjs
+
       # build, check-dist, lint, typecheck, test:edge, unit tests, consumer
       # contract, size budgets, typegen types, Next 15 + Next 16 integration.
       #
