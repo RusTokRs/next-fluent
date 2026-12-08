@@ -345,7 +345,7 @@ async function resolveConfigFn(): Promise<RequestConfigFn | null> {
       'code' in error &&
       error.code === 'ERR_PACKAGE_PATH_NOT_EXPORTED';
     const missingAlias = (
-      /next-fluent\/config/.test(message) ||
+      /@rustokrs\/next-fluent\/config/.test(message) ||
       (message.includes('./config') && hasPackagePathErrorCode)
     ) && /not found|not exported|not defined|Cannot resolve|Can't resolve/i.test(message);
     if (!missingAlias) {
