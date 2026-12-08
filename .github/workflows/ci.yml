@@ -64,9 +64,6 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-      - name: Verify build artifacts are in sync with source
-        run: npm run check-dist
-
       - name: Run ESLint
         run: npm run lint
 
@@ -153,3 +150,8 @@ jobs:
       - name: Verify multi-domain browser routing
         if: matrix.os == 'ubuntu-latest' && matrix.profile.node == '22.x'
         run: npm run test:next:domains
+
+      # Keep this gate last: a stale tracked dist/ tree must not hide lint,
+      # typecheck, unit, coverage or integration failures from the same commit.
+      - name: Verify build artifacts are in sync with source
+        run: npm run check-dist
