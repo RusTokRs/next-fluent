@@ -27,7 +27,11 @@ import {
 } from './utils';
 import { cache } from 'react';
 import { getRequestStore, isRequestScopeActive } from './request-store';
-import { namespaceSelectionCacheKey, namespaceSelectionFromCacheKey } from './namespace-selection';
+import {
+  namespaceSelectionCacheKey,
+  namespaceSelectionFromCacheKey,
+  normalizeNamespaceSelection,
+} from './namespace-selection';
 import { snapshotRichTranslationValues, snapshotTranslationOptions } from './translation-options';
 import { cloneFormats, snapshotRequestConfigResult } from './request-config-snapshot';
 import { resolveStoredRequestLocale } from './request-locale';
@@ -476,8 +480,10 @@ export async function getRequestConfigSnapshot(
   timeZone: string;
   now: Date;
 }> {
+  // Normalize before locale detection yields: callers may pass a mutable namespace array.
+  const selectedNamespace = normalizeNamespaceSelection(namespace);
   const requestedLocale = localeArg ?? (await getLocale());
-  const result = await loadConfig(requestedLocale, undefined, namespace);
+  const result = await loadConfig(requestedLocale, undefined, selectedNamespace);
   const store = getRequestStore();
   const locale = (result.locale && canonicalizeLocale(result.locale)) || requestedLocale;
   const belongsToRequest = isCurrentRequestLocale(locale);
@@ -530,12 +536,15 @@ export async function getFormatter(options?: {
   locale?: string;
   timeZone?: string;
 }): Promise<Formatter> {
-  const locale = options?.locale ?? (await getLocale());
+  // Capture both caller-owned values before locale/config loading can await.
+  const requestedLocale = options?.locale;
+  const requestedTimeZone = options?.timeZone;
+  const locale = requestedLocale ?? (await getLocale());
   const config = await loadConfig(locale);
   const effectiveLocale = config.locale ?? locale;
   const store = getRequestStore();
   const requestDefaults = isCurrentRequestLocale(effectiveLocale) ? store : undefined;
-  const timeZone = options?.timeZone ?? config.timeZone ??
+  const timeZone = requestedTimeZone ?? config.timeZone ??
     requestDefaults?.timeZone ?? getSystemTimeZone();
   return createFormatter({
     locale: effectiveLocale,

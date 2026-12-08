@@ -17,7 +17,8 @@ import {
 } from './server';
 import { canonicalizeLocale, matchSupportedLocale, validateI18nConfig } from './utils';
 import { snapshotRoutingConfig } from './routing';
-import type { MessageSource } from './catalog';
+import { isFluentSourceArray, isJsonCatalog, type MessageSource } from './catalog';
+import { snapshotRequestConfigResult } from './request-config-snapshot';
 import { snapshotTranslationOptions } from './translation-options';
 
 /**
@@ -122,19 +123,32 @@ export function createI18n(input: I18nConfig): I18nRuntime {
         ? await getLocale(serverOptions)
         : resolveConfiguredLocale(locale);
       if (loadMessages) {
-        return loadMessages(targetLocale);
+        const messages = await loadMessages(targetLocale);
+        if (
+          typeof messages !== 'string' &&
+          !isFluentSourceArray(messages) &&
+          !isJsonCatalog(messages)
+        ) {
+          throw new Error(
+            '[next-fluent] Request config must return messages as FTL text, an array of FTL sources, or a JSON catalog object.'
+          );
+        }
+        return (snapshotRequestConfigResult({ messages }) as { messages: MessageSource }).messages;
       }
       // Fall back to the global request config so this never silently returns
       // an empty catalog for apps configured via `setRequestConfig`.
       return getServerMessages(targetLocale);
     },
     getFormatter: async (options?: { locale?: string; timeZone?: string }) => {
-      const locale = options?.locale === undefined
+      // Capture caller-owned values before request locale detection yields.
+      const requestedLocale = options?.locale;
+      const requestedTimeZone = options?.timeZone;
+      const locale = requestedLocale === undefined
         ? await getLocale(serverOptions)
-        : resolveConfiguredLocale(options.locale);
+        : resolveConfiguredLocale(requestedLocale);
       // Respect the request configuration: a formatter that ignores the
       // configured `timeZone` renders server-local wall-clock times.
-      return getServerFormatter({ locale, timeZone: options?.timeZone });
+      return getServerFormatter({ locale, timeZone: requestedTimeZone });
     },
     getStaticParams: () => {
       return config.locales.map((locale) => ({ locale }));

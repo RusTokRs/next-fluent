@@ -336,11 +336,14 @@ async function checkLocaleDetection(base, output) {
   const cacheHtml = (await cacheProbe.text()).replace(/[\u2068\u2069]/g, '');
   const cacheMarkers = [
     'data-probe-cache-before="Привет Next Fluent"',
-    'data-probe-cache-after-mutation="Updated Привет Next Fluent"',
-    'data-probe-cache-after-clear="Cleared Привет Next Fluent"',
+    'data-probe-cache-after-mutation="Привет Next Fluent"',
+    'data-probe-cache-after-clear="Привет Next Fluent"',
+    'data-probe-explicit-cache-before="Explicit Original"',
+    'data-probe-explicit-cache-after-mutation="Explicit Updated"',
+    'data-probe-explicit-cache-after-clear="Explicit Cleared"',
   ];
   if (cacheProbe.status !== 200 || cacheMarkers.some((marker) => !cacheHtml.includes(marker))) {
-    throw new Error(`Request bundle cache returned stale catalog content.\n${cacheHtml.slice(0, 1200)}\n${output}`);
+    throw new Error(`Request snapshots leaked catalog mutations or the explicit bundle cache returned stale content.\n${cacheHtml.slice(0, 1200)}\n${output}`);
   }
 
   const fallbackFunctionProbe = await fetch(`${base}/probe`, {

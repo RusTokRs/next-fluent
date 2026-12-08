@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Remaining request-boundary snapshots)
+
+- Snapshot namespace selections in `getRequestConfigSnapshot()` before asynchronous locale detection and capture formatter time-zone options before global or instance formatter loading can yield.
+- Return independent, validated FTL-array and JSON catalog copies from `createI18n().getMessages()` so callers cannot mutate the loader-owned source used by later translations.
+- Align the Next.js integration fixture with request-config snapshot isolation while retaining explicit-source bundle-cache mutation coverage.
+
 ### Fixed (Request-config snapshot isolation)
 
 - Snapshot request-config message arrays and JSON catalogs before request memoization, and return independent copies so mutations by a loader or a consumer cannot change later translations in the same render.

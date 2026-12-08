@@ -1,0 +1,27 @@
+# Engineering audit V122 — 2026-12-08
+
+## Scope
+
+Reviewed the current `main` request-config, server formatter, instance factory, namespace-loading and Next.js integration paths against `AGENTS.md`, the V121 snapshot contract, and the latest GitHub Actions run.
+
+## Findings and fixes
+
+- **V122-01 (P2, instance `getMessages()` leaked loader-owned catalogs):** `createI18n().getMessages()` returned the exact array or JSON object produced by `loadMessages`. A caller could mutate that return value and thereby change the loader's retained source, affecting later `forLocale()` translations. Validate the returned source and return a shape-preserving defensive snapshot.
+- **V122-02 (P2, request snapshot namespace race):** `getRequestConfigSnapshot(undefined, namespaceArray)` awaited `getLocale()` before normalizing the namespace selection. A caller could mutate the array while locale detection was pending and cause the loader to receive a different selection from the one supplied at call time. Normalize and freeze the namespace before the first await.
+- **V122-03 (P2, formatter time-zone race):** global and instance `getFormatter()` read `options.timeZone` after asynchronous locale/config work. Capture the locale and time-zone values at the public API boundary so mutation after invocation cannot change the in-flight call.
+- **V122-04 (P1, stale Next integration expectation):** the existing integration fixture expected mutation of the public `getRequestConfigSnapshot()` catalog to change subsequent translations. That contradicted V121's deliberate private-snapshot isolation and made every CI matrix cell fail at the Next.js integration step. Update the integration contract to assert isolation and separately retain coverage that explicit per-call catalog changes invalidate the shared bundle cache.
+- **V122-05 (P2, audit index omitted a V121 finding):** `ENGINEERING_AUDIT_V121.md` records V121-04, but `docs/AUDITS.md` listed only V121-01 through V121-03. Correct the index.
+- **V122-06 (P1, generated distribution was stale):** the latest CI run's `check-dist` step failed because V121 source changes had not been synchronized to tracked `dist/`. Keep generated output sourced from the CI build artifact; do not hand-edit generated files.
+
+## Regression coverage
+
+- Mutate FTL-array and nested JSON catalogs returned by `createI18n().getMessages()`; verify both the loader-owned source and subsequent translations remain unchanged.
+- Mutate a namespace array immediately after calling `getRequestConfigSnapshot()`; verify the loader receives the original normalized selection.
+- Mutate the time-zone option after starting global and instance `getFormatter()`; verify both formatters use the invocation-time zone.
+- Update the real Next.js integration fixture to verify public request-snapshot isolation and explicit-source bundle-cache invalidation independently.
+
+## Verification
+
+- No local tests or build commands were run, as requested by the repository owner.
+- Observed CI run [48147676212](https://github.com/RusTokRs/next-fluent/actions/runs/48147676212): build, ESLint, TypeScript, generated consumer types, consumer contract, unit tests, edge compatibility and coverage passed in the matrix. The Next.js integration failed on the obsolete V121-incompatible assertion; `check-dist` failed because tracked generated output was stale.
+- The V122 source, regression tests and documentation are committed directly to `main`. CI must generate the updated `dist/` artifact, which will then be synchronized in a follow-up commit. No test result is claimed until the updated workflow reports it.

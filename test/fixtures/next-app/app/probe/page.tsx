@@ -44,6 +44,9 @@ export default async function Probe() {
   let cacheBefore = '';
   let cacheAfterMutation = '';
   let cacheAfterClear = '';
+  let explicitCacheBefore = '';
+  let explicitCacheAfterMutation = '';
+  let explicitCacheAfterClear = '';
   if (requestHeaders.get('x-probe-cache-mutation') === '1') {
     const snapshot = await getRequestConfigSnapshot(await getLocale());
     const before = await getTranslations();
@@ -57,6 +60,22 @@ export default async function Probe() {
       snapshot.messages[0] = snapshot.messages[0].replace('Updated', 'Cleared');
     }
     cacheAfterClear = (await getTranslations())('hello');
+
+    // Public request snapshots are isolated from the loader's private catalog.
+    // Explicit per-call sources still participate in exact bundle-cache identity.
+    const explicitMessages = ['hello = Explicit Original'];
+    explicitCacheBefore = (await getTranslations({
+      locale: 'ru', messages: explicitMessages, useIsolating: false,
+    }))('hello');
+    explicitMessages[0] = 'hello = Explicit Updated';
+    explicitCacheAfterMutation = (await getTranslations({
+      locale: 'ru', messages: explicitMessages, useIsolating: false,
+    }))('hello');
+    clearBundleCache();
+    explicitMessages[0] = 'hello = Explicit Cleared';
+    explicitCacheAfterClear = (await getTranslations({
+      locale: 'ru', messages: explicitMessages, useIsolating: false,
+    }))('hello');
   }
   let fallbackFunctionBefore = '';
   let fallbackFunctionAfter = '';
@@ -94,6 +113,9 @@ export default async function Probe() {
       data-probe-cache-before={cacheBefore}
       data-probe-cache-after-mutation={cacheAfterMutation}
       data-probe-cache-after-clear={cacheAfterClear}
+      data-probe-explicit-cache-before={explicitCacheBefore}
+      data-probe-explicit-cache-after-mutation={explicitCacheAfterMutation}
+      data-probe-explicit-cache-after-clear={explicitCacheAfterClear}
       data-probe-fallback-function-before={fallbackFunctionBefore}
       data-probe-fallback-function-after={fallbackFunctionAfter}
       data-probe-config-marker={String(store.defaultTranslationValues?.configMarker ?? '')}

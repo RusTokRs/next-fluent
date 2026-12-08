@@ -1,12 +1,13 @@
 # Индекс аудитов
 
-Сто двадцать один проход независимого инженерного аудита. Документы лежат в корне
+Сто двадцать два прохода независимого инженерного аудита. Документы лежат в корне
 репозитория; этот файл — только навигация и статус, чтобы не перечитывать
 историю целиком.
 
 | Проход | Документ | Дата | Объём | Статус |
 | --- | --- | --- | --- | --- |
-| V121-01–V121-03 | [`ENGINEERING_AUDIT_V121.md`](../ENGINEERING_AUDIT_V121.md) | 08.12.2026 | Isolate request-config catalogs, Intl formats and custom Fluent function tables from loader/consumer mutation | Source and regression tests committed; generated dist and full CI pending |
+| V122-01–V122-06 | [`ENGINEERING_AUDIT_V122.md`](../ENGINEERING_AUDIT_V122.md) | 08.12.2026 | Close async request-boundary mutation gaps, isolate instance catalog snapshots, and repair the V121 integration/CI contract | Source and regression tests committed; generated dist and CI follow-up pending |
+| V121-01–V121-04 | [`ENGINEERING_AUDIT_V121.md`](../ENGINEERING_AUDIT_V121.md) | 08.12.2026 | Isolate request-config catalogs, Intl formats and custom Fluent function tables from loader/consumer mutation | Source and regression tests committed; generated dist and full CI pending |
 | V120-01–V120-03 | [`ENGINEERING_AUDIT_V120.md`](../ENGINEERING_AUDIT_V120.md) | 08.12.2026 | Preserve explicit request locales across concurrent detection and snapshot mutable translation inputs before async loading | Source and regression tests committed; generated dist and full CI pending |
 | V119-01–V119-02 | [`ENGINEERING_AUDIT_V119.md`](../ENGINEERING_AUDIT_V119.md) | 08.12.2026 | Enforce configured locale boundaries on instance fallback loads and reject blocking special catalog files | Source and regression tests committed; generated dist synchronization and CI verification pending |
 | V118-01–V118-02 | [`ENGINEERING_AUDIT_V118.md`](../ENGINEERING_AUDIT_V118.md) | 08.12.2026 | Flush large piped CLI reports and distinguish the main branch from a same-named tag during manual publication | Fixes and regression tests committed; local tests not run per owner; CI verification pending |

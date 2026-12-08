@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import * as server from '../dist/server.js';
+import { createI18n } from '../dist/factory.js';
 import { resolveStoredRequestLocale } from '../dist/request-locale.js';
 import { snapshotRequestConfigResult } from '../dist/request-config-snapshot.js';
 
@@ -401,4 +402,92 @@ test('getTranslations snapshots custom Fluent functions before async locale dete
   } finally {
     server.setRequestConfig(previousConfig ?? undefined);
   }
+});
+
+
+test('getRequestConfigSnapshot snapshots namespace selections before locale detection', async () => {
+  const previousConfig = server.getRequestConfig();
+  const calls = [];
+  server.configureServerI18n(BASELINE);
+  server.setRequestConfig(async ({ locale, namespace }) => {
+    calls.push({ locale, namespace });
+    return { locale, messages: 'hello = Hello' };
+  });
+
+  try {
+    await withNextRequest({}, {}, async () => {
+      const namespace = ['checkout'];
+      const pending = server.getRequestConfigSnapshot(undefined, namespace);
+      namespace[0] = 'marketing';
+      const snapshot = await pending;
+      assert.equal(snapshot.locale, 'en');
+    });
+    assert.deepEqual(calls, [{ locale: 'en', namespace: ['checkout'] }]);
+  } finally {
+    server.setRequestConfig(previousConfig ?? undefined);
+    server.configureServerI18n(BASELINE);
+  }
+});
+
+test('global and instance formatters snapshot timeZone before asynchronous locale resolution', async () => {
+  const previousConfig = server.getRequestConfig();
+  server.configureServerI18n(BASELINE);
+  server.setRequestConfig(async ({ locale }) => ({
+    locale,
+    messages: '',
+    timeZone: 'Europe/London',
+  }));
+  const runtime = createI18n({
+    locales: ['en'],
+    defaultLocale: 'en',
+    loadMessages: () => 'hello = Hello',
+  });
+
+  try {
+    await withNextRequest({}, {}, async () => {
+      const options = { timeZone: 'UTC' };
+      const pending = server.getFormatter(options);
+      options.timeZone = 'Pacific/Kiritimati';
+      const formatter = await pending;
+      assert.equal(formatter.timeZone, 'UTC');
+    });
+
+    await withNextRequest({}, {}, async () => {
+      const options = { timeZone: 'UTC' };
+      const pending = runtime.getFormatter(options);
+      options.timeZone = 'Pacific/Kiritimati';
+      const formatter = await pending;
+      assert.equal(formatter.timeZone, 'UTC');
+    });
+  } finally {
+    server.setRequestConfig(previousConfig ?? undefined);
+    server.configureServerI18n(BASELINE);
+  }
+});
+
+test('createI18n.getMessages returns isolated FTL-array and JSON catalog snapshots', async () => {
+  const ftlCatalog = ['hello = Original FTL'];
+  const ftlRuntime = createI18n({
+    locales: ['en'],
+    defaultLocale: 'en',
+    loadMessages: () => ftlCatalog,
+  });
+  const ftlSnapshot = await ftlRuntime.getMessages('en');
+  assert.notEqual(ftlSnapshot, ftlCatalog);
+  assert.deepEqual(ftlSnapshot, ['hello = Original FTL']);
+  ftlSnapshot[0] = 'hello = Mutated FTL';
+  assert.equal(ftlCatalog[0], 'hello = Original FTL');
+  assert.equal((await ftlRuntime.forLocale('en'))('hello'), 'Original FTL');
+
+  const jsonCatalog = { greeting: { title: 'Original JSON' } };
+  const jsonRuntime = createI18n({
+    locales: ['en'],
+    defaultLocale: 'en',
+    loadMessages: () => jsonCatalog,
+  });
+  const jsonSnapshot = await jsonRuntime.getMessages('en');
+  assert.notEqual(jsonSnapshot, jsonCatalog);
+  jsonSnapshot.greeting.title = 'Mutated JSON';
+  assert.equal(jsonCatalog.greeting.title, 'Original JSON');
+  assert.equal((await jsonRuntime.forLocale('en'))('greeting.title'), 'Original JSON');
 });
