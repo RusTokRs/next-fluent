@@ -30,6 +30,33 @@ test('pickMessages accepts multiple namespaces and keeps transitive references',
   assert.throws(() => pickMessages(CATALOG, sparse), /sparse/);
 });
 
+test('pickMessages rejects malformed transitive message and term dependencies', () => {
+  const brokenMessage = 'checkout-title = { common-greeting }\ncommon-greeting = {\n';
+  assert.throws(
+    () => pickMessages(brokenMessage, 'checkout'),
+    (error) => {
+      assert.match(error.message, /referenced by the "checkout" namespace/);
+      assert.match(error.message, /common-greeting = \{/);
+      return true;
+    }
+  );
+
+  const brokenTerm = 'checkout-title = { -brand }\n-brand = {\n';
+  assert.throws(
+    () => pickMessages(brokenTerm, 'checkout'),
+    (error) => {
+      assert.match(error.message, /referenced by the "checkout" namespace/);
+      assert.match(error.message, /-brand = \{/);
+      return true;
+    }
+  );
+});
+
+test('pickMessages still prunes malformed entries unrelated to the selection', () => {
+  const selected = pickMessages('checkout-title = Ready\nmarketing-title = {\n', 'checkout');
+  assert.deepEqual(listMessageKeys(selected), ['checkout-title']);
+});
+
 test('namespace selections are validated even when no request loader is configured', async () => {
   const previous = server.getRequestConfig();
   try {

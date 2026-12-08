@@ -83,7 +83,8 @@ export function pickMessages(
   // An unreadable entry inside the namespace would disappear from the pruned
   // payload without a trace. Entries of *other* namespaces are pruned by
   // design, so only the namespace's own junk is an error.
-  const broken = junkEntries(resource).filter(
+  const junk = junkEntries(resource);
+  const broken = junk.filter(
     (entry) => entry.id !== undefined && matchesAnyNamespace(entry.id, namespaces)
   );
   if (broken.length > 0) {
@@ -92,6 +93,21 @@ export function pickMessages(
       : `The namespaces ${namespaces.map((item) => `"${item}"`).join(', ')}`;
     throw unparsableCatalogError(broken, label);
   }
+
+  // Keep the rejected declarations indexed too: a valid selected message can
+  // reference a malformed entry in another namespace. Such an entry is not
+  // unrelated pruning — it is a dependency that would otherwise disappear.
+  const junkById = new Map<string, typeof junk>();
+  for (const entry of junk) {
+    if (entry.id === undefined) continue;
+    const entries = junkById.get(entry.id);
+    if (entries) entries.push(entry);
+    else junkById.set(entry.id, [entry]);
+  }
+  const brokenDependencies = new Set<(typeof junk)[number]>();
+  const collectBrokenDependency = (id: string) => {
+    for (const entry of junkById.get(id) ?? []) brokenDependencies.add(entry);
+  };
 
   const messagesById = new Map<string, Message>();
   const termsById = new Map<string, Term>();
@@ -122,6 +138,8 @@ export function pickMessages(
         if (term && !keptTermIds.has(name)) {
           keptTermIds.add(name);
           queue.push(term);
+        } else if (!term) {
+          collectBrokenDependency(`-${name}`);
         }
       }
     }
@@ -131,8 +149,17 @@ export function pickMessages(
       if (referenced && !keptMessageIds.has(name)) {
         keptMessageIds.add(name);
         queue.push(referenced);
+      } else if (!referenced) {
+        collectBrokenDependency(name);
       }
     }
+  }
+
+  if (brokenDependencies.size > 0) {
+    const label = namespaces.length === 1
+      ? `A message or term referenced by the "${namespaces[0]}" namespace`
+      : 'A message or term referenced by the selected namespaces';
+    throw unparsableCatalogError([...brokenDependencies], label);
   }
 
   // Source order is preserved for both kinds, so the output stays diffable

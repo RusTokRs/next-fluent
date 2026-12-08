@@ -36,13 +36,25 @@ function pickMessages(messages, namespace, options = {}) {
   const namespaces = namespaceSelectionToArray(namespace);
   if (!namespaces) return typeof source === "string" ? source : source.map(stripCatalogBom).join("\n");
   const resource = parseFtlSources(source, "The catalog");
-  const broken = junkEntries(resource).filter(
+  const junk = junkEntries(resource);
+  const broken = junk.filter(
     (entry) => entry.id !== void 0 && matchesAnyNamespace(entry.id, namespaces)
   );
   if (broken.length > 0) {
     const label = namespaces.length === 1 ? `The "${namespaces[0]}" namespace` : `The namespaces ${namespaces.map((item) => `"${item}"`).join(", ")}`;
     throw unparsableCatalogError(broken, label);
   }
+  const junkById = /* @__PURE__ */ new Map();
+  for (const entry of junk) {
+    if (entry.id === void 0) continue;
+    const entries = junkById.get(entry.id);
+    if (entries) entries.push(entry);
+    else junkById.set(entry.id, [entry]);
+  }
+  const brokenDependencies = /* @__PURE__ */ new Set();
+  const collectBrokenDependency = (id) => {
+    for (const entry of junkById.get(id) ?? []) brokenDependencies.add(entry);
+  };
   const messagesById = /* @__PURE__ */ new Map();
   const termsById = /* @__PURE__ */ new Map();
   for (const entry of resource.body) {
@@ -66,6 +78,8 @@ function pickMessages(messages, namespace, options = {}) {
         if (term && !keptTermIds.has(name)) {
           keptTermIds.add(name);
           queue.push(term);
+        } else if (!term) {
+          collectBrokenDependency(`-${name}`);
         }
       }
     }
@@ -74,8 +88,14 @@ function pickMessages(messages, namespace, options = {}) {
       if (referenced && !keptMessageIds.has(name)) {
         keptMessageIds.add(name);
         queue.push(referenced);
+      } else if (!referenced) {
+        collectBrokenDependency(name);
       }
     }
+  }
+  if (brokenDependencies.size > 0) {
+    const label = namespaces.length === 1 ? `A message or term referenced by the "${namespaces[0]}" namespace` : "A message or term referenced by the selected namespaces";
+    throw unparsableCatalogError([...brokenDependencies], label);
   }
   const output = [];
   for (const entry of resource.body) {

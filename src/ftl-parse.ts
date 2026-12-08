@@ -53,8 +53,8 @@ export function effectiveMessages(resource: Resource): Map<string, Message> {
 /** A `Junk` entry: text the parser could not read as a message or term. */
 export interface JunkEntry {
   /**
-   * The message id the junk text starts with (`foo = broken {`), when it looks
-   * like a declaration at all. Used to attribute the entry to a namespace.
+   * The message or term id the junk text starts with (`foo = broken {` or
+   * `-brand = broken {`), when it looks like a declaration at all.
    */
   id?: string;
   /** First line of the unreadable text, trimmed, for the error message. */
@@ -75,7 +75,7 @@ export function junkEntries(resource: Resource): JunkEntry[] {
   for (const entry of resource.body) {
     if (entry.type !== 'Junk') continue;
     const firstLine = entry.content.split('\n')[0] ?? '';
-    const match = /^\s*([A-Za-z][A-Za-z0-9_-]*)\s*=/.exec(firstLine);
+    const match = /^\s*(-?[A-Za-z][A-Za-z0-9_-]*)\s*=/.exec(firstLine);
     entries.push({ id: match?.[1], snippet: firstLine.trim().slice(0, 120) });
   }
   return entries;

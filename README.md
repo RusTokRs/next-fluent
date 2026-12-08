@@ -519,10 +519,12 @@ the returned sources; `pickMessages` then retains those dependencies
 transitively. Older one-argument loaders remain compatible, and the provider
 still prunes their returned catalog before serialization.
 
-An entry the FTL parser cannot read is not silently pruned: if it belongs to the
-requested namespace, `pickMessages` throws a `FluentError` naming its first
-line, so a broken catalog fails where it is visible instead of shipping a
-payload with missing text.
+An entry the FTL parser cannot read is not silently pruned when it belongs to
+the selected namespace or is referenced transitively by one of its messages or
+terms: `pickMessages` throws a `FluentError` naming its first line, so a broken
+dependency fails where it is visible instead of shipping a payload with missing
+text. Unrelated malformed namespaces can still be pruned without blocking the
+selected page.
 
 ### Error handling (`onError` / `getMessageFallback`)
 
