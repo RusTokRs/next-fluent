@@ -1,11 +1,12 @@
 # Индекс аудитов
 
-Сто шесть проходов независимого инженерного аудита. Документы лежат в корне
+Сто семь проходов независимого инженерного аудита. Документы лежат в корне
 репозитория; этот файл — только навигация и статус, чтобы не перечитывать
 историю целиком.
 
 | Проход | Документ | Дата | Объём | Статус |
 | --- | --- | --- | --- | --- |
+| V107-01 | [`ENGINEERING_AUDIT_V107.md`](../ENGINEERING_AUDIT_V107.md) | 08.12.2026 | Record existing npm package-name collision as a release blocker; preserve name until owner chooses | External registry identity checked; no rename or publish without owner decision |
 | V106-01 | [`ENGINEERING_AUDIT_V106.md`](../ENGINEERING_AUDIT_V106.md) | 08.12.2026 | Require GitHub release tags to point to commits reachable from main | Source, workflow and regression test committed; CI pending; local tests not run per owner |
 | V105-01 | [`ENGINEERING_AUDIT_V105.md`](../ENGINEERING_AUDIT_V105.md) | 08.12.2026 | Verify explicit server subpaths are rejected from Client Components by real Next.js builds | Negative integration checks added; CI result pending; local tests not run per owner |
 | V104-01 | [`ENGINEERING_AUDIT_V104.md`](../ENGINEERING_AUDIT_V104.md) | 08.12.2026 | Preserve null/empty fallback placeholders while validating caller-owned fallback arrays | Fix committed; CI rerun and dist sync pending |
