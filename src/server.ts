@@ -473,8 +473,9 @@ export async function getMessages(localeArg?: string): Promise<MessageSource> {
 }
 
 /**
- * Return caller-owned copies of request config data. Mutating this result never
- * changes the cached private snapshot used by translations in this request.
+ * Return caller-owned copies of request config data. The public `functions`
+ * map is mutable, but changing it never changes the frozen private function
+ * table or cached translations used by this request.
  */
 export async function getRequestConfigSnapshot(
   localeArg?: string,
