@@ -80,18 +80,18 @@ async function checkServerClientBoundary(nextCli) {
   const original = readFileSync(clientFile, 'utf8');
   const cases = [
     {
-      specifier: 'next-fluent/server',
+      specifier: '@rustokrs/next-fluent/server',
       source: [
         "'use client';",
-        "import { getLocale } from 'next-fluent/server';",
+        "import { getLocale } from '@rustokrs/next-fluent/server';",
         'export default function ClientMessage() { return <p>{String(getLocale)}</p>; }',
       ].join('\n'),
     },
     {
-      specifier: 'next-fluent/server-provider',
+      specifier: '@rustokrs/next-fluent/server-provider',
       source: [
         "'use client';",
-        "import { FluentServerProvider } from 'next-fluent/server-provider';",
+        "import { FluentServerProvider } from '@rustokrs/next-fluent/server-provider';",
         'export default function ClientMessage() { return <FluentServerProvider><p>Client</p></FluentServerProvider>; }',
       ].join('\n'),
     },
@@ -587,8 +587,9 @@ try {
   }
 
   // Linked after any install: npm prunes packages it does not know about, which
-  // would silently drop this symlink.
-  await symlink(root, join(target, 'node_modules', 'next-fluent'),
+  // would silently drop this symlink. Create the scope directory first.
+  await mkdir(join(target, 'node_modules', '@rustokrs'), { recursive: true });
+  await symlink(root, join(target, 'node_modules', '@rustokrs', 'next-fluent'),
     process.platform === 'win32' ? 'junction' : 'dir');
   linked = true;
 
@@ -638,7 +639,7 @@ try {
   const resolvedTarget = existsSync(target) ? realpathSync(target) : target;
   const isInsideRepo = resolvedTarget.toLowerCase().startsWith((resolvedRoot + sep).toLowerCase());
   if (isInsideRepo) {
-    if (linked) await unlink(join(resolvedTarget, 'node_modules', 'next-fluent')).catch(() => {});
+    if (linked) await unlink(join(resolvedTarget, 'node_modules', '@rustokrs', 'next-fluent')).catch(() => {});
     await rm(resolvedTarget, { recursive: true, force: true });
   } else {
     console.error(`[next-fluent] Refusing to clean up an unexpected path: ${resolvedTarget}`);
