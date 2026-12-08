@@ -125,11 +125,14 @@ const BUDGETS = [
     // the rest is the attribute-collision diagnostic, which names both JSON
     // paths and is the part that makes the error actionable. Gzip stays inside
     // the previous budget.
-    // The CLDR regional fallback pass adds likely-script inference and parent-locale
-    // traversal to browser-side navigation. This is used by the client API, not
-    // dead root exports. Measured after that pass: 52.3 kB minified / 17.8 kB gzip.
-    maxMinified: 52.5 * 1024,
-    maxGzip: 18.0 * 1024,
+    // The Dec 3 baseline predates V42 and V58. Those passes added exact canonical
+    // routing identity, immutable config snapshots, trusted-host authority checks,
+    // decoded path traversal protection, locale-aware redirects, cookie-disable
+    // semantics, defensive Date isolation and collision-safe catalog memoization.
+    // These are reachable correctness/security paths, not dead exports. CI after
+    // V80 measured 61,489 B minified / 20,400 B gzip. Rebase with ~6.6% headroom.
+    maxMinified: 64 * 1024,
+    maxGzip: 21.25 * 1024,
   },
   {
     // The library's own code, without the Fluent runtime it depends on.
@@ -146,10 +149,10 @@ const BUDGETS = [
     // after that pass: 37.13 kB minified / 12.56 kB gzip.
     // Raised again by pass 9 for the same diagnostics: measured after it,
     // 37.55 kB minified / 12.71 kB gzip.
-    // Same measured CLDR fallback cost with @fluent/bundle external: 41.5 kB
-    // minified / 14.2 kB gzip.
-    maxMinified: 41.75 * 1024,
-    maxGzip: 14.5 * 1024,
+    // Same V42/V58 rebaseline with @fluent/bundle external: 50,400 B minified
+    // / 16,743 B gzip in CI after V80. Keep ~7% headroom for small safe changes.
+    maxMinified: 52.5 * 1024,
+    maxGzip: 17.5 * 1024,
   },
   {
     name: '@fluent/bundle (runtime dependency)',
@@ -193,10 +196,10 @@ BUDGETS.push(
     // Raised once more, on measurement, by the FTL-side `Intl` diagnostics this
     // pass added to `CURRENCY()`/`PERCENT()` (+0.9 kB minified / +0.35 kB gzip
     // over the entry above). Measured after: 50.51 kB / 17.24 kB.
-    // Measured after regional fallback across every browser-reachable export:
-    // 55.0 kB minified / 18.8 kB gzip.
-    maxMinified: 55.5 * 1024,
-    maxGzip: 19.0 * 1024,
+    // V42/V58 additions across every browser-reachable export measured 64,720 B
+    // minified / 21,663 B gzip in CI after V80. Rebase with ~7% headroom.
+    maxMinified: 67.5 * 1024,
+    maxGzip: 22.75 * 1024,
   },
   {
     name: 'own code, every export (ceiling)',
@@ -211,10 +214,10 @@ BUDGETS.push(
     // fallback, not a locale table. The `configureServerI18n` validation this
     // pass added is server-only and costs this ceiling nothing. Gzip is
     // unchanged at 13.7 kB, inside the previous budget.
-    // Same regional fallback measurement with @fluent/bundle external: 44.1 kB
-    // minified / 15.3 kB gzip.
-    maxMinified: 44.5 * 1024,
-    maxGzip: 15.5 * 1024,
+    // Same V42/V58 all-export rebaseline with @fluent/bundle external: 53,624 B
+    // minified / 17,947 B gzip in CI after V80. Keep ~7% headroom.
+    maxMinified: 56 * 1024,
+    maxGzip: 18.75 * 1024,
   }
 );
 
