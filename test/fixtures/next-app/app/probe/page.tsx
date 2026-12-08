@@ -80,12 +80,17 @@ export default async function Probe() {
   let fallbackFunctionBefore = '';
   let fallbackFunctionAfter = '';
   let fallbackFunctionSnapshotFrozen = '';
+  let fallbackFunctionSnapshotMutation = '';
   if (requestHeaders.get('x-probe-fallback-function') === '1') {
     fallbackFunctionBefore = (await getTranslations({ locale: 'ru-x-cache' }))('computed');
     const fallbackConfig = await getRequestConfigSnapshot('en-x-cache');
     fallbackFunctionSnapshotFrozen = String(Boolean(
       fallbackConfig.functions && Object.isFrozen(fallbackConfig.functions)
     ));
+    if (fallbackConfig.functions) {
+      fallbackConfig.functions.MARKER = () => 'second';
+      fallbackFunctionSnapshotMutation = fallbackConfig.functions.MARKER();
+    }
     fallbackFunctionAfter = (await getTranslations({ locale: 'ru-x-cache' }))('computed');
   }
   const locale = localeFromOptions ?? await getLocale();
@@ -120,6 +125,7 @@ export default async function Probe() {
       data-probe-fallback-function-before={fallbackFunctionBefore}
       data-probe-fallback-function-after={fallbackFunctionAfter}
       data-probe-fallback-function-frozen={fallbackFunctionSnapshotFrozen}
+      data-probe-fallback-function-snapshot-after-mutation={fallbackFunctionSnapshotMutation}
       data-probe-config-marker={String(store.defaultTranslationValues?.configMarker ?? '')}
       data-probe-price={formatter.number(1234.5, 'price')}
       data-probe-messages={Array.isArray(messages) ? 'array' : typeof messages === 'string' ? String(messages.length) : 'json'}

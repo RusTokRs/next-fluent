@@ -472,6 +472,10 @@ export async function getMessages(localeArg?: string): Promise<MessageSource> {
   return (await loadConfig(locale)).messages;
 }
 
+/**
+ * Return caller-owned copies of request config data. Mutating this result never
+ * changes the cached private snapshot used by translations in this request.
+ */
 export async function getRequestConfigSnapshot(
   localeArg?: string,
   namespace?: NamespaceSelection

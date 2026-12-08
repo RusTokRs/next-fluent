@@ -354,8 +354,13 @@ async function checkLocaleDetection(base, output) {
   if (fallbackFunctionProbe.status !== 200 ||
       !fallbackFunctionHtml.includes('data-probe-fallback-function-before="first"') ||
       !fallbackFunctionHtml.includes('data-probe-fallback-function-after="first"') ||
-      !fallbackFunctionHtml.includes('data-probe-fallback-function-frozen="true"')) {
-    throw new Error(`Fallback bundle did not preserve its frozen request-config function snapshot.\n${fallbackFunctionHtml.slice(0, 1000)}\n${output}`);
+      !fallbackFunctionHtml.includes('data-probe-fallback-function-frozen="false"') ||
+      !fallbackFunctionHtml.includes('data-probe-fallback-function-snapshot-after-mutation="second"')) {
+    const markers = Object.fromEntries(
+      [...fallbackFunctionHtml.matchAll(/data-probe-fallback-function-([a-z-]+)="([^"]*)"/g)]
+        .map(([, key, value]) => [key, value])
+    );
+    throw new Error(`Public function snapshot mutation leaked into the fallback bundle or the snapshot was not independently mutable: ${JSON.stringify(markers)}.\n${output}`);
   }
 
   // A format-only consumer must negotiate the request locale before loading
