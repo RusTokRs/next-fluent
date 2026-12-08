@@ -13,7 +13,7 @@ The repository owner confirmed the public package identity:
 - Update `package.json` and both package-name fields in lockfile v3.
 - Change all current consumer-facing import examples and integration fixtures to `@rustokrs/next-fluent` and its subpaths.
 - Change the plugin's virtual self-reference from `next-fluent/config` to `@rustokrs/next-fluent/config` for Webpack and Turbopack.
-- Update the installed-consumer contract, Server/Client negative-build checks, both Next.js fixture symlinks, README, migration guide, contributor instructions, and changelog.
+- Update the installed-consumer contract, Server/Client negative-build checks, both Next.js fixture symlinks, static usage-analyzer module recognition, historical regression fixtures, README, migration guide, contributor instructions, and changelog.
 - Add a package-identity regression test and make release preflight reject any manifest name other than `@rustokrs/next-fluent` or a non-public scoped publish configuration.
 - Preserve the executable name `next-fluent`, GitHub repository URL, product branding, and existing routing/header names. They are not npm package specifiers.
 
@@ -28,6 +28,7 @@ The repository owner confirmed the public package identity:
 
 - Manifest, lockfile, source alias, consumer contract, README, migration guide, and all current Next.js fixture imports were inspected after the rename.
 - No current unscoped package import specifiers remain in the inspected source, docs, consumer harness, or fixtures. Historical changelog entries retain the package name that was in use when those releases were documented.
+- The first GitHub CI pass exposed two rename omissions: the server's virtual-config dynamic import and the consumer harness temp-directory prefix. It also exposed old package specifiers in the usage analyzer and its regression fixtures. These source and fixture references have now been updated; the latest CI run must confirm them.
 - No local tests were run, per the repository owner's instruction.
 - No npm package was published and no release was created.
 - CI must regenerate and verify the tracked `dist/` output before this rename is considered release-ready.
