@@ -1,3 +1,4 @@
+export { readCatalog, readCatalogFromRoot } from './catalog-reader';
 /**
  * Node-side catalog I/O shared by the CLI and the Next.js plugin.
  *
@@ -22,8 +23,6 @@ export declare function isCatalogFile(name: string): boolean;
  * sorting again; see `readCatalogsByLocale`.
  */
 export declare function collectCatalogFiles(target: string): string[];
-/** Reads a catalog file, converting JSON catalogs into FTL source. */
-export declare function readCatalog(file: string): string;
 /**
  * Locale a catalog name belongs to: `en` → `en`, `en-app` → `en`.
  *

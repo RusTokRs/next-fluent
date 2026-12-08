@@ -1,9 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
-import { jsonToFluent, stripCatalogBom } from "./catalog.js";
+import { readCatalog } from "./catalog-reader.js";
 import { generateTypeDeclarations } from "./typegen.js";
 import { canonicalizeLocale } from "./utils.js";
 import { validateTypegenCatalogOutput, writeTypegenCatalogOutput } from "./catalog-output.js";
+import { readCatalog as readCatalog2, readCatalogFromRoot } from "./catalog-reader.js";
 const CATALOG_EXTENSIONS = [".ftl", ".json"];
 const DEFAULT_CATALOG_DIRS = ["messages", "locales", "src/messages", "src/locales"];
 function isCatalogFile(name) {
@@ -32,18 +33,6 @@ function collectCatalogFiles(target) {
     else if (isFile && isCatalogFile(entry.name)) files.push(full);
   }
   return files.sort();
-}
-function readCatalog(file) {
-  const raw = stripCatalogBom(fs.readFileSync(file, "utf8"));
-  if (!file.toLowerCase().endsWith(".json")) return raw;
-  try {
-    const parsed = JSON.parse(raw);
-    return jsonToFluent(parsed);
-  } catch (error) {
-    throw new Error(
-      `[next-fluent] Cannot read the catalog ${file}: ${error instanceof Error ? error.message : String(error)}`
-    );
-  }
 }
 function localeFromCatalogName(name) {
   const direct = canonicalizeLocale(name);
@@ -310,7 +299,8 @@ export {
   collectSourceFiles,
   isCatalogFile,
   localeFromCatalogName,
-  readCatalog,
+  readCatalog2 as readCatalog,
+  readCatalogFromRoot,
   readCatalogsByLocale,
   watchCatalogs,
   writeTypeDeclarations

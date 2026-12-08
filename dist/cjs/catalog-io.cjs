@@ -34,7 +34,8 @@ __export(catalog_io_exports, {
   collectSourceFiles: () => collectSourceFiles,
   isCatalogFile: () => isCatalogFile,
   localeFromCatalogName: () => localeFromCatalogName,
-  readCatalog: () => readCatalog,
+  readCatalog: () => import_catalog_reader2.readCatalog,
+  readCatalogFromRoot: () => import_catalog_reader2.readCatalogFromRoot,
   readCatalogsByLocale: () => readCatalogsByLocale,
   watchCatalogs: () => watchCatalogs,
   writeTypeDeclarations: () => writeTypeDeclarations
@@ -42,10 +43,11 @@ __export(catalog_io_exports, {
 module.exports = __toCommonJS(catalog_io_exports);
 var import_node_fs = __toESM(require("node:fs"), 1);
 var import_node_path = __toESM(require("node:path"), 1);
-var import_catalog = require("./catalog.cjs");
+var import_catalog_reader = require("./catalog-reader.cjs");
 var import_typegen = require("./typegen.cjs");
 var import_utils = require("./utils.cjs");
 var import_catalog_output = require("./catalog-output.cjs");
+var import_catalog_reader2 = require("./catalog-reader.cjs");
 const CATALOG_EXTENSIONS = [".ftl", ".json"];
 const DEFAULT_CATALOG_DIRS = ["messages", "locales", "src/messages", "src/locales"];
 function isCatalogFile(name) {
@@ -75,18 +77,6 @@ function collectCatalogFiles(target) {
   }
   return files.sort();
 }
-function readCatalog(file) {
-  const raw = (0, import_catalog.stripCatalogBom)(import_node_fs.default.readFileSync(file, "utf8"));
-  if (!file.toLowerCase().endsWith(".json")) return raw;
-  try {
-    const parsed = JSON.parse(raw);
-    return (0, import_catalog.jsonToFluent)(parsed);
-  } catch (error) {
-    throw new Error(
-      `[next-fluent] Cannot read the catalog ${file}: ${error instanceof Error ? error.message : String(error)}`
-    );
-  }
-}
 function localeFromCatalogName(name) {
   const direct = (0, import_utils.canonicalizeLocale)(name);
   if (direct) return direct;
@@ -106,7 +96,7 @@ function readCatalogsByLocale(dir) {
     const segments = relative.split(import_node_path.default.sep);
     const top = segments[0];
     const locale = segments.length > 1 ? localeFromCatalogName(top) : localeFromCatalogName(import_node_path.default.basename(top, import_node_path.default.extname(top)));
-    (catalogs[locale] ??= []).push(readCatalog(file));
+    (catalogs[locale] ??= []).push((0, import_catalog_reader.readCatalog)(file));
   }
   return catalogs;
 }
@@ -194,7 +184,7 @@ function writeTypeDeclarations(input, output) {
   const files = collectCatalogFiles(input);
   assertCatalogInput(input);
   (0, import_catalog_output.validateTypegenCatalogOutput)(files, output);
-  const content = (0, import_typegen.generateTypeDeclarations)(files.map(readCatalog));
+  const content = (0, import_typegen.generateTypeDeclarations)(files.map(import_catalog_reader.readCatalog));
   const previous = import_node_fs.default.existsSync(output) ? import_node_fs.default.readFileSync(output, "utf8") : null;
   if (previous === content) return { files, changed: false, output };
   import_node_fs.default.mkdirSync(import_node_path.default.dirname(output), { recursive: true });
@@ -354,6 +344,7 @@ function watchCatalogs(input, output, handlers = {}) {
   isCatalogFile,
   localeFromCatalogName,
   readCatalog,
+  readCatalogFromRoot,
   readCatalogsByLocale,
   watchCatalogs,
   writeTypeDeclarations
