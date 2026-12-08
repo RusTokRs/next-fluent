@@ -9,6 +9,7 @@ import { effectiveMessages, junkEntries, parseFtlSources, unparsableCatalogError
 import { stripCatalogBom, toFluentSource, type MessageSource } from './catalog';
 import type { NamespaceSelection } from './types';
 import { namespaceSelectionToArray } from './namespace-selection';
+import { withKebabKey } from './utils';
 
 /**
  * Catalog pruning for client payloads.
@@ -27,7 +28,10 @@ import { namespaceSelectionToArray } from './namespace-selection';
  */
 
 function matchesNamespace(id: string, namespace: string): boolean {
-  return id === namespace || id.startsWith(`${namespace}.`) || id.startsWith(`${namespace}-`);
+  // Match the same dotted namespace spelling that buildKeyCandidates accepts:
+  // useTranslations('app.nav') resolves FTL ids under the app-nav prefix.
+  const prefix = withKebabKey(namespace.trim());
+  return id === prefix || id.startsWith(`${prefix}.`) || id.startsWith(`${prefix}-`);
 }
 
 function matchesAnyNamespace(id: string, namespaces: readonly string[]): boolean {

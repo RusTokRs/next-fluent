@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { checkCatalogs, formatCheckReport } from '../dist/check.js';
-import { pickMessages } from '../dist/pick-messages.js';
+import { listMessageKeys, pickMessages } from '../dist/pick-messages.js';
 
 test('checkCatalogs reports missing message and term references in every locale', () => {
   const source = [
@@ -108,6 +108,21 @@ test('checkCatalogs reports duplicate Fluent terms and avoids cascades from Junk
   });
   assert.equal(malformed.issues.filter((issue) => issue.kind === 'parse-error').length, 1);
   assert.equal(malformed.issues.filter((issue) => issue.kind === 'missing-reference').length, 0);
+});
+
+test('pickMessages normalizes dotted namespaces like translator key resolution', () => {
+  const source = [
+    'app-nav = Navigation',
+    'app-nav-title = Title',
+    'app-nav-item = Item',
+    'app-navigation-title = Not part of app.nav',
+  ].join('\\n');
+  const selected = pickMessages(source, 'app.nav');
+  assert.deepEqual(listMessageKeys(selected).sort(), [
+    'app-nav',
+    'app-nav-item',
+    'app-nav-title',
+  ]);
 });
 
 test('pickMessages rejects missing message, term, and attribute references', () => {
