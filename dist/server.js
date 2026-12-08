@@ -222,6 +222,9 @@ function isCurrentRequestLocale(locale) {
   return requestLocale !== void 0 && canonical !== void 0 && canonical === canonicalizeLocale(requestLocale);
 }
 async function loadConfig(locale, override) {
+  if (!canonicalizeLocale(locale)) {
+    throw new Error("[next-fluent] Invalid request locale.");
+  }
   const configFn = override ?? await resolveConfigFn();
   if (!configFn) return { locale, messages: "" };
   const result = await runConfigFn(configFn, locale);
@@ -333,7 +336,26 @@ async function forLocale(locale, options) {
   } else if (options) {
     namespace = options.namespace;
     fallbackLocale = options.fallbackLocale;
-    fallbackLocales = options.fallbackLocales;
+    const suppliedFallbackLocales = options.fallbackLocales;
+    if (suppliedFallbackLocales !== void 0) {
+      if (!Array.isArray(suppliedFallbackLocales)) {
+        throw new Error('[next-fluent] "fallbackLocales" must be an array of locale strings.');
+      }
+      const entries = suppliedFallbackLocales;
+      const snapshot = [];
+      for (let index = 0; index < entries.length; index++) {
+        if (!Object.hasOwn(entries, index)) {
+          throw new Error('[next-fluent] "fallbackLocales" must not be sparse.');
+        }
+        const fallback = entries[index];
+        if (fallback === null || fallback === "") continue;
+        if (typeof fallback !== "string" || !canonicalizeLocale(fallback)) {
+          throw new Error('[next-fluent] "fallbackLocales" must contain only valid locale strings.');
+        }
+        snapshot.push(fallback);
+      }
+      fallbackLocales = snapshot;
+    }
     fallbackMessages = options.fallbackMessages;
     explicitMessages = options.messages;
     defaultTranslationValues = options.defaultTranslationValues;

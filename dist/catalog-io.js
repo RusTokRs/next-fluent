@@ -21,8 +21,10 @@ function collectCatalogFiles(target) {
     if (entry.isSymbolicLink()) {
       try {
         isFile = fs.statSync(full).isFile();
-      } catch {
-        continue;
+      } catch (error) {
+        const code = error.code;
+        if (code === "ENOENT" || code === "ENOTDIR" || code === "ELOOP") continue;
+        throw new Error("[next-fluent] Cannot inspect catalog symlink: " + full, { cause: error });
       }
       isDir = false;
     }
@@ -81,8 +83,9 @@ const DECLARATION_FILE = /\.d\.[cm]?ts$/;
 function realPathOrNull(target) {
   try {
     return fs.realpathSync(target);
-  } catch {
-    return null;
+  } catch (error) {
+    if (error.code === "ELOOP") return null;
+    throw new Error("[next-fluent] Cannot resolve source path: " + target, { cause: error });
   }
 }
 function collectSourceFiles(dir) {
@@ -93,8 +96,8 @@ function collectSourceFiles(dir) {
     let entries;
     try {
       entries = fs.readdirSync(current, { withFileTypes: true });
-    } catch {
-      return;
+    } catch (error) {
+      throw new Error("[next-fluent] Cannot read source directory: " + current, { cause: error });
     }
     for (const entry of entries.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
       const full = path.join(current, entry.name);
@@ -105,8 +108,10 @@ function collectSourceFiles(dir) {
           const linked = fs.statSync(full);
           isFile = linked.isFile();
           isDir = linked.isDirectory();
-        } catch {
-          continue;
+        } catch (error) {
+          const code = error.code;
+          if (code === "ENOENT" || code === "ENOTDIR" || code === "ELOOP") continue;
+          throw new Error("[next-fluent] Cannot inspect source symlink: " + full, { cause: error });
         }
       }
       if (isDir) {
