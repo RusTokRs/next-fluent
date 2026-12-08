@@ -46,9 +46,11 @@ jobs:
       - name: Verify active TypeScript 7.1 compiler
         run: node ./scripts/tsc.mjs --version
 
-      - name: Install Next.js 16 for integration matrix
-        if: matrix.profile.next == '16'
-        run: npm install --no-save --package-lock=false next@^16
+      # Install the matrix's declared major in every cell. Dependabot may bump
+      # the default devDependency to Next 16; that must not turn a Next 15 job
+      # into an accidental second Next 16 job.
+      - name: Install Next.js ${{ matrix.profile.next }} for integration matrix
+        run: npm install --no-save --package-lock=false --no-audit --no-fund next@^${{ matrix.profile.next }}
 
       - name: Run build
         run: npm run build
