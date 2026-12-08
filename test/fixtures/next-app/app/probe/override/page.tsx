@@ -7,7 +7,7 @@ import {
   getNow,
   getTranslations,
   setRequestLocale,
-} from 'next-fluent/server';
+} from '@rustokrs/next-fluent/server';
 
 export const dynamic = 'force-dynamic';
 
