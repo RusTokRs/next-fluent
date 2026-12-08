@@ -208,7 +208,7 @@ async function checkLocaleDetection(base, output) {
     redirect: 'manual',
     headers: { 'accept-language': 'ru', 'x-probe-fallback-function': '1' },
   });
-  const fallbackFunctionHtml = (await fallbackFunctionProbe.text()).replace(/[\\u2068\\u2069]/g, '');
+  const fallbackFunctionHtml = (await fallbackFunctionProbe.text()).replace(/[\u2068\u2069]/g, '');
   if (fallbackFunctionProbe.status !== 200 ||
       !fallbackFunctionHtml.includes('data-probe-fallback-function-before="first"') ||
       !fallbackFunctionHtml.includes('data-probe-fallback-function-after="second"')) {
