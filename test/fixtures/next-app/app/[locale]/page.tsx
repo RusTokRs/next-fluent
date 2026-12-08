@@ -1,4 +1,4 @@
-import { getLocale, getTranslations, setRequestLocale } from 'next-fluent/server';
+import { getLocale, getTranslations, setRequestLocale } from '@rustokrs/next-fluent/server';
 import { routing } from '../../i18n/routing';
 import { getPathname } from '../../i18n/navigation';
 import ClientMessage from './client';
