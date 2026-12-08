@@ -22,3 +22,6 @@
 ## CI follow-up
 
 The V120 CI run exposed three ESLint errors in the new translation-options helper (an inferred `any[]` return and two unnecessary assertions). Those are corrected in the V121 follow-up; no lint rule or CI gate was weakened.
+
+
+A follow-up CI run then confirmed the V120 lint errors were gone and the V121 source build passed on Node 22 / Next 15 / Windows. ESLint identified two remaining unsafe-array/prototype flows in the new snapshot helper; those are now corrected without suppressions. The latest full CI rerun is pending.

@@ -24,7 +24,7 @@ function cloneCatalogValue(value: unknown, seen: WeakMap<object, unknown>): unkn
   }
 
   if (!isJsonCatalog(value)) return value;
-  const clone = Object.create(Object.getPrototypeOf(value)) as Record<string, unknown>;
+  const clone = Object.create(Reflect.getPrototypeOf(value)) as Record<string, unknown>;
   seen.set(value, clone);
   for (const [key, entry] of Object.entries(value)) {
     Object.defineProperty(clone, key, {
