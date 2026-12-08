@@ -1,4 +1,4 @@
-import { defineRouting } from 'next-fluent/routing';
+import { defineRouting } from '@rustokrs/next-fluent/routing';
 
 const port = process.env.NEXT_PUBLIC_DOMAIN_TEST_PORT;
 const sourcePrefixes = { de: '/deutsch', ru: '/lang/ru' };
