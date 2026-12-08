@@ -15,7 +15,7 @@ import {
   getMessages as getServerMessages,
   type ForLocaleOptions,
 } from './server';
-import { canonicalizeLocale, validateI18nConfig } from './utils';
+import { canonicalizeLocale, matchSupportedLocale, validateI18nConfig } from './utils';
 import { snapshotRoutingConfig } from './routing';
 import type { MessageSource } from './catalog';
 
@@ -66,6 +66,17 @@ export function createI18n(input: I18nConfig): I18nRuntime {
     cookieName: config.cookieName,
   };
 
+  // Instance APIs must resolve explicit locales through the same configured
+  // allow-list as request negotiation. Otherwise a valid but unsupported tag
+  // could still reach an application loader and select an unconfigured file.
+  const resolveConfiguredLocale = (locale: unknown): string => {
+    const canonical = canonicalizeLocale(typeof locale === 'string' ? locale : undefined);
+    if (!canonical) throw new Error('[next-fluent] Invalid request locale.');
+    const matched = matchSupportedLocale(canonical, config.locales);
+    if (!matched) throw new Error('[next-fluent] Unsupported request locale: ' + canonical);
+    return matched;
+  };
+
   const navigationInstance = createNavigation({
     locales: config.locales,
     defaultLocale: config.defaultLocale,
@@ -92,7 +103,9 @@ export function createI18n(input: I18nConfig): I18nRuntime {
           }
         : options;
       const explicitLocale = typeof snapshot === 'object' && snapshot ? snapshot.locale : undefined;
-      const locale = explicitLocale ?? (await getLocale(serverOptions));
+      const locale = explicitLocale === undefined
+        ? await getLocale(serverOptions)
+        : resolveConfiguredLocale(explicitLocale);
       return forLocale(locale, typeof snapshot === 'string'
         ? { namespace: snapshot, requestConfig }
         : { ...snapshot, requestConfig });
@@ -101,18 +114,15 @@ export function createI18n(input: I18nConfig): I18nRuntime {
       locale: string,
       options?: string | RuntimeForLocaleOptions
     ) => {
-      return forLocale(locale, typeof options === 'string'
+      const targetLocale = resolveConfiguredLocale(locale);
+      return forLocale(targetLocale, typeof options === 'string'
         ? { namespace: options, requestConfig }
         : { ...options, requestConfig });
     },
     getMessages: async (locale?: string) => {
-      const targetLocale = locale ?? (await getLocale(serverOptions));
-      // This fast path calls the application loader directly instead of
-      // going through server.loadConfig(), so it must enforce the same
-      // locale boundary before a loader can use the value in a catalog path.
-      if (!canonicalizeLocale(targetLocale)) {
-        throw new Error('[next-fluent] Invalid request locale.');
-      }
+      const targetLocale = locale === undefined
+        ? await getLocale(serverOptions)
+        : resolveConfiguredLocale(locale);
       if (loadMessages) {
         return loadMessages(targetLocale);
       }
@@ -121,7 +131,9 @@ export function createI18n(input: I18nConfig): I18nRuntime {
       return getServerMessages(targetLocale);
     },
     getFormatter: async (options?: { locale?: string; timeZone?: string }) => {
-      const locale = options?.locale ?? (await getLocale(serverOptions));
+      const locale = options?.locale === undefined
+        ? await getLocale(serverOptions)
+        : resolveConfiguredLocale(options.locale);
       // Respect the request configuration: a formatter that ignores the
       // configured `timeZone` renders server-local wall-clock times.
       return getServerFormatter({ locale, timeZone: options?.timeZone });

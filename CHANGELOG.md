@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Instance locale allow-list)
+
+- Route explicit locales in `createI18n().getMessages()`, `getTranslations()`, `forLocale()`, and `getFormatter()` through the instance's configured locale allow-list. Reject unsupported and null values before loaders run, and pass the exact configured spelling for accepted aliases.
+
 ### Added (Safe catalog file loading)
 
 - Add a lightweight Node-only `catalog-reader` entry with `readCatalogFromRoot(root, ...segments)` for root-confined `.ftl`/`.json` reads. It rejects traversal and absolute path components, validates regular files, and refuses symlinks whose resolved targets escape the configured catalog directory.

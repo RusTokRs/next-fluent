@@ -97,6 +97,46 @@ test('createI18n.getMessages validates explicit locales before invoking the load
   assert.deepEqual(calls, ['en']);
 });
 
+test('createI18n rejects unsupported explicit locales before invoking instance loaders', async () => {
+  const calls = [];
+  const runtime = createI18n({
+    locales: ['en', 'de'],
+    defaultLocale: 'en',
+    loadMessages: (locale) => {
+      calls.push(locale);
+      return 'greeting = Hello';
+    },
+  });
+
+  await assert.rejects(runtime.getMessages('fr'), /Unsupported request locale: fr/);
+  await assert.rejects(runtime.getTranslations({ locale: 'fr' }), /Unsupported request locale: fr/);
+  await assert.rejects(runtime.forLocale('fr'), /Unsupported request locale: fr/);
+  await assert.rejects(runtime.getFormatter({ locale: 'fr' }), /Unsupported request locale: fr/);
+  await assert.rejects(runtime.getMessages(null), /Invalid request locale/);
+  await assert.rejects(runtime.getTranslations({ locale: null }), /Invalid request locale/);
+  assert.deepEqual(calls, []);
+});
+
+test('createI18n canonicalizes supported explicit locale aliases before loading', async () => {
+  const calls = [];
+  const runtime = createI18n({
+    locales: ['en-US'],
+    defaultLocale: 'en-US',
+    loadMessages: (locale) => {
+      calls.push(locale);
+      return 'greeting = ' + locale;
+    },
+  });
+
+  assert.equal(await runtime.getMessages('en_us'), 'greeting = en-US');
+  const translations = await runtime.getTranslations({ locale: 'en-us' });
+  assert.equal(translations('greeting'), 'en-US');
+  const explicit = await runtime.forLocale(' EN_us ');
+  assert.equal(explicit('greeting'), 'en-US');
+  assert.equal((await runtime.getFormatter({ locale: 'en_us' })).locale, 'en-US');
+  assert.deepEqual(calls, ['en-US', 'en-US', 'en-US']);
+});
+
 test('createI18n.getTranslations snapshots fallbackLocales before resolving the request locale', async () => {
   const calls = [];
   const runtime = createI18n({
