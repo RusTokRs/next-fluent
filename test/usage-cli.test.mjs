@@ -377,3 +377,40 @@ test('usage scanning fails instead of silently omitting an unreadable source dir
     fs.readdirSync = originalReaddirSync;
   }
 });
+
+test('catalog collection reports an unreadable catalog symlink instead of dropping it', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'next-fluent-catalog-unreadable-link-'));
+  const catalogs = path.join(dir, 'messages');
+  const target = path.join(dir, 'shared.ftl');
+  const link = path.join(catalogs, 'en.ftl');
+  fs.mkdirSync(catalogs);
+  fs.writeFileSync(target, 'hello = Hello\\n');
+  try {
+    fs.symlinkSync(target, link);
+  } catch {
+    fs.rmSync(dir, { recursive: true, force: true });
+    t.skip('file symlinks are unavailable on this platform');
+    return;
+  }
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const { collectCatalogFiles } = await import('../dist/catalog-io.js');
+  const originalStatSync = fs.statSync;
+  fs.statSync = function (targetPath, ...args) {
+    if (path.resolve(String(targetPath)) === link) {
+      const error = new Error('Permission denied');
+      error.code = 'EACCES';
+      throw error;
+    }
+    return originalStatSync.call(this, targetPath, ...args);
+  };
+
+  try {
+    assert.throws(
+      () => collectCatalogFiles(catalogs),
+      /Cannot inspect catalog symlink/
+    );
+  } finally {
+    fs.statSync = originalStatSync;
+  }
+});
