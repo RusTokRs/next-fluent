@@ -728,8 +728,8 @@ export function getTranslations<
 export async function getTranslations(
   options?: string | ({ locale?: string } & GetTranslationsOptions)
 ): Promise<Translations> {
-  // getLocale() is asynchronous. Snapshot the options object and its mutable
-  // fallback list before awaiting it, just as forLocale() does before loading
+  // getLocale() is asynchronous. Snapshot all caller-owned translation data
+  // before awaiting locale resolution, just as forLocale() does before loading
   // request configuration.
   const snapshot = typeof options === 'object' && options
     ? snapshotTranslationOptions(options)

@@ -95,8 +95,8 @@ export function createI18n(input: I18nConfig): I18nRuntime {
     navigation: navigationInstance,
     getLocale: () => getLocale(serverOptions),
     getTranslations: async (options?: string | GetTranslationsOptions) => {
-      // Snapshot mutable fallback locales before getLocale() yields. Otherwise
-      // a caller mutation can change the fallback catalog loaded for this call.
+      // Snapshot all caller-owned translation data before getLocale() yields.
+      // Otherwise mutation can change the catalog or defaults for this call.
       const snapshot = typeof options === 'object' && options
         ? snapshotTranslationOptions(options)
         : options;
