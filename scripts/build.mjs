@@ -65,7 +65,7 @@ for (const name of entryNames) {
 
 // `next.config.js` is CommonJS in most apps, and Node's `require()` of an ESM
 // module returns the module *namespace*. So the natural
-// `const createNextFluentPlugin = require('next-fluent/plugin')` would hand back
+// `const createNextFluentPlugin = require('@rustokrs/next-fluent/plugin')` would hand back
 // `{ default: fn }` and fail with "is not a function" (and outright throw
 // ERR_REQUIRE_ESM before Node 22.12). The plugin therefore also ships a real CJS
 // build, the way next-intl does for its own `./plugin`.
@@ -141,7 +141,7 @@ const pluginCjs = resolve(cjsDir, 'plugin.cjs');
 await writeFile(
   pluginCjs,
   `${await readFile(pluginCjs, 'utf8')}
-// A CommonJS \`next.config.js\` calls \`require('next-fluent/plugin')(config)\`, so
+// A CommonJS \`next.config.js\` calls \`require('@rustokrs/next-fluent/plugin')(config)\`, so
 // the module has to *be* the factory rather than a namespace holding it. Read
 // through \`module.exports\`: esbuild already reassigned it, and the \`exports\`
 // binding still points at the original empty object.
