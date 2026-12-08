@@ -814,7 +814,9 @@ stop attributing later calls to the old translator. Nested template interpolatio
 are balanced when reading call arguments. It is not a full JavaScript/TypeScript
 symbol resolver: complex parameter defaults, complex types, destructured local
 declarations, namespace alias reassignment and all control-flow joins remain
-conservative. A single visible
+conservative. Assignment-like expressions inside recognized parameter ranges
+are excluded from reassignment tracking, so defaults cannot invalidate an
+enclosing translator binding. A single visible
 forward declaration can resolve an earlier call, but sibling declarations
 never supply a namespace. A conventional name passed through props in a file
 that creates a translator with that name is still reported as dynamic when its

@@ -69,13 +69,23 @@ test('typed object and array destructured parameters shadow outer translator nam
     '  return rest.label;',
     '}',
     'const Callback = ([t, key]: [Translator, string]) => {',
-    "  t('orphan');",
+    "  t('total');",
     '};',
     "t('home');",
   ].join('\n'));
+  assert.deepEqual(report.usedKeys, ['checkout-total', 'nav-home']);
+  assert.equal(report.dynamicSites, 1);
+  assert.deepEqual(report.issues.filter((i) => i.kind === 'missing'), []);
+});
+
+test('assignment-like default parameter expressions do not invalidate an outer translator', () => {
+  const report = analyze([
+    "const t = useTranslations('nav');",
+    'function helper(other = t = fallback) { return other; }',
+    "t('home');",
+  ].join('\n'));
   assert.deepEqual(report.usedKeys, ['nav-home']);
-  assert.equal(report.dynamicSites, 0);
-  assert.ok(report.issues.some((i) => i.kind === 'unused' && i.key === 'orphan'));
+  assert.deepEqual(report.issues.filter((i) => i.kind === 'missing' || i.kind === 'dynamic'), []);
 });
 
 test('nested template interpolations do not split call arguments at inner commas', () => {

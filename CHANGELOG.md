@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed (CLI)
 
+- Exclude assignment-like expressions inside recognized function/arrow parameter ranges from mutable translator invalidation; this prevents default parameter expressions from corrupting an enclosing binding.
+
 - Usage analysis now recognizes namespace imports (for example `import * as Fluent`), simple typed/destructured parameters, and mutable translator reassignments. A reassignment to a supported factory or translator alias updates the binding; an unrelated reassignment stops attributing later calls to the previous translator. Nested template interpolation delimiters are retained for balanced call-argument parsing.
 
 - Preserve usage analysis for a single visible forward translator declaration and dynamic prop calls backed by a same-file translator name, without reintroducing sibling namespace leakage. Recognize named next-fluent factory imports with aliases and simple typed translator declarations; skip unrelated imported factories. Read only top-level JSX message IDs and treat an overriding later spread as dynamic.
