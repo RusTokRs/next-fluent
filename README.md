@@ -478,13 +478,46 @@ import { pickMessages } from '@rustokrs/next-fluent/messages';
 />
 ```
 
-`pickMessages` prunes the catalog to one namespace — plus everything those
+`pickMessages` prunes the catalog to one namespace or a list of namespaces — plus everything those
 messages reference: the shared Fluent terms (`-brand`) and the messages they
 interpolate (`{ common-greeting }`, followed transitively). A reference is part
 of a message's meaning, so dropping it would leave the client bundle with a
 placeable that cannot be resolved and the key rendered in its place. Pass
 `{ keepTerms: false }` to leave the shared terms behind; message references are
 always kept.
+
+For an automatic server-to-client boundary, pass the same selection to
+`FluentServerProvider`:
+
+```tsx
+<FluentServerProvider locale={locale} namespace={['common', 'checkout']}>
+  {children}
+</FluentServerProvider>
+```
+
+The provider passes `namespace` to the request loader and prunes both the
+primary and fallback catalogs before they cross the React Server Component
+boundary. A single namespace is passed as a string; multiple namespaces are a
+readonly array. `getTranslations('checkout')` passes its namespace to the same
+request loader. With no selection, existing full-catalog behavior is unchanged.
+
+`setRequestConfig` receives the optional `namespace` in its parameter object,
+and `createI18n({ loadMessages })` passes it as the loader's second argument:
+
+```ts
+loadMessages: async (locale, namespace) => {
+  const selected = namespace === undefined
+    ? ['common', 'checkout']
+    : typeof namespace === 'string' ? [namespace] : namespace;
+  return Promise.all(selected.map((name) => readCatalog(locale, name)));
+}
+```
+
+A namespace-aware loader can avoid reading unrelated catalog files. Include
+any cross-namespace messages and terms referenced by the selected messages in
+the returned sources; `pickMessages` then retains those dependencies
+transitively. Older one-argument loaders remain compatible, and the provider
+still prunes their returned catalog before serialization.
 
 An entry the FTL parser cannot read is not silently pruned: if it belongs to the
 requested namespace, `pickMessages` throws a `FluentError` naming its first

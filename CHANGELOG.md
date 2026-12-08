@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Added (Namespace-aware loading)
+
+- Pass one or more requested namespaces to request-config and `createI18n` message loaders, allowing applications to read only the catalog files a route needs.
+- Let `FluentServerProvider` load and prune selected namespaces, including transitive Fluent message references, shared terms, and fallback catalogs, before serializing them to Client Components.
+- Extend `pickMessages` to select multiple namespaces in one pass. Existing one-argument loaders and full-catalog provider behavior remain compatible.
+
 ### Fixed (Server/client boundary)
 
 - Route `/server`, `/server-provider`, `/factory`, and `/middleware` through browser-only guard entries carrying Next.js's `server-only` marker. This preserves normal Node/Edge server imports while making Next.js reject accidental Client Component imports.

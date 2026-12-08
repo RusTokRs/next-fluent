@@ -1,13 +1,15 @@
 import { FluentSerializer, Resource, Visitor, type Message, type MessageReference, type Term, type TermReference } from '@fluent/syntax';
 import { effectiveMessages, junkEntries, parseFtlSources, unparsableCatalogError } from './ftl-parse';
 import { stripCatalogBom, toFluentSource, type MessageSource } from './catalog';
+import type { NamespaceSelection } from './types';
+import { namespaceSelectionToArray } from './namespace-selection';
 
 /**
  * Catalog pruning for client payloads.
  *
  * A Client Component only needs the messages it renders, yet `FluentProvider`
  * receives whatever the server passes down. `pickMessages` reduces a catalog to
- * one namespace (and the shared terms it references) so the serialized payload
+ * one or more namespaces (and the shared terms and messages they reference) so the serialized payload
  * stays proportional to the page, not to the app.
  *
  * ```tsx
@@ -49,6 +51,10 @@ function matchesNamespace(id: string, namespace: string): boolean {
   return id === namespace || id.startsWith(`${namespace}.`) || id.startsWith(`${namespace}-`);
 }
 
+function matchesAnyNamespace(id: string, namespaces: readonly string[]): boolean {
+  return namespaces.some((namespace) => matchesNamespace(id, namespace));
+}
+
 export interface PickMessagesOptions {
   /**
    * Keep the shared terms (`-brand`) the namespace references. Defaults to
@@ -59,17 +65,18 @@ export interface PickMessagesOptions {
 }
 
 /**
- * Returns the FTL source for `namespace` only. Without a namespace the source
+ * Returns the FTL source for the selected namespace(s) only. Without a namespace the source
  * is returned unchanged (arrays are joined), so call sites can pass it
  * unconditionally.
  */
 export function pickMessages(
   messages: MessageSource,
-  namespace?: string,
+  namespace?: NamespaceSelection,
   options: PickMessagesOptions = {}
 ): string {
   const source = toFluentSource(messages);
-  if (!namespace) return typeof source === 'string' ? source : source.map(stripCatalogBom).join('\n');
+  const namespaces = namespaceSelectionToArray(namespace);
+  if (!namespaces) return typeof source === 'string' ? source : source.map(stripCatalogBom).join('\n');
 
   const resource = parseFtlSources(source, 'The catalog');
 
@@ -77,10 +84,13 @@ export function pickMessages(
   // payload without a trace. Entries of *other* namespaces are pruned by
   // design, so only the namespace's own junk is an error.
   const broken = junkEntries(resource).filter(
-    (entry) => entry.id !== undefined && matchesNamespace(entry.id, namespace)
+    (entry) => entry.id !== undefined && matchesAnyNamespace(entry.id, namespaces)
   );
   if (broken.length > 0) {
-    throw unparsableCatalogError(broken, `The "${namespace}" namespace`);
+    const label = namespaces.length === 1
+      ? `The "${namespaces[0]}" namespace`
+      : `The namespaces ${namespaces.map((item) => `"${item}"`).join(', ')}`;
+    throw unparsableCatalogError(broken, label);
   }
 
   const messagesById = new Map<string, Message>();
@@ -94,7 +104,7 @@ export function pickMessages(
   const keptTermIds = new Set<string>();
   const queue: (Message | Term)[] = [];
   for (const entry of messagesById.values()) {
-    if (matchesNamespace(entry.id.name, namespace)) {
+    if (matchesAnyNamespace(entry.id.name, namespaces)) {
       keptMessageIds.add(entry.id.name);
       queue.push(entry);
     }

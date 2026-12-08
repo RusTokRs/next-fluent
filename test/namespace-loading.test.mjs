@@ -1,0 +1,97 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as server from '../dist/server.js';
+import { FluentServerProvider } from '../dist/server-provider.js';
+import { createI18n } from '../dist/factory.js';
+import { listMessageKeys, pickMessages } from '../dist/pick-messages.js';
+
+const CATALOG = `
+-brand = Acme
+common-greeting = Hello { -brand }
+checkout-title = { common-greeting }
+account-title = Account { -brand }
+marketing-title = Public
+`;
+
+test('pickMessages accepts multiple namespaces and keeps transitive references', () => {
+  const selected = pickMessages(CATALOG, ['checkout', 'account', 'checkout']);
+  assert.deepEqual(listMessageKeys(selected).sort(), [
+    'account-title',
+    'checkout-title',
+    'common-greeting',
+  ]);
+  assert.ok(selected.includes('-brand = Acme'));
+  assert.ok(!selected.includes('marketing-title'));
+  assert.throws(() => pickMessages(CATALOG, []), /namespace/);
+  assert.throws(() => pickMessages(CATALOG, ['checkout', '']), /namespace/);
+  const sparse = new Array(2);
+  sparse[1] = 'checkout';
+  assert.throws(() => pickMessages(CATALOG, sparse), /sparse/);
+});
+
+test('forLocale forwards a namespace to request config and its fallback loader', async () => {
+  const previous = server.getRequestConfig();
+  const calls = [];
+  server.setRequestConfig(async ({ locale, namespace }) => {
+    calls.push({ locale, namespace });
+    return locale === 'ru'
+      ? { locale, messages: 'checkout-title = Checkout', fallbackLocale: 'en' }
+      : { locale, messages: 'checkout-fallback = Fallback' };
+  });
+  try {
+    const t = await server.forLocale('ru', 'checkout');
+    assert.equal(t('title'), 'Checkout');
+    assert.equal(t('fallback'), 'Fallback');
+    assert.deepEqual(calls, [
+      { locale: 'ru', namespace: 'checkout' },
+      { locale: 'en', namespace: 'checkout' },
+    ]);
+  } finally {
+    server.setRequestConfig(previous ?? undefined);
+  }
+});
+
+test('FluentServerProvider forwards and prunes selected primary and fallback namespaces', async () => {
+  const previous = server.getRequestConfig();
+  const calls = [];
+  server.setRequestConfig(async ({ locale, namespace }) => {
+    calls.push({ locale, namespace });
+    return locale === 'en'
+      ? { locale, messages: CATALOG, fallbackLocale: 'fr' }
+      : { locale, messages: CATALOG };
+  });
+  try {
+    const namespace = ['checkout', 'account'];
+    const element = await FluentServerProvider({ children: 'client', locale: 'en', namespace });
+    const expected = pickMessages(CATALOG, namespace);
+    assert.equal(element.props.messages, expected);
+    assert.equal(element.props.fallbackMessages, expected);
+    assert.deepEqual(calls, [
+      { locale: 'en', namespace: ['checkout', 'account'] },
+      { locale: 'fr', namespace: ['checkout', 'account'] },
+    ]);
+  } finally {
+    server.setRequestConfig(previous ?? undefined);
+  }
+});
+
+test('createI18n forwards a namespace to loadMessages for translations and fallback locales', async () => {
+  const calls = [];
+  const runtime = createI18n({
+    locales: ['en', 'ru'],
+    defaultLocale: 'en',
+    loadMessages: async (locale, namespace) => {
+      calls.push({ locale, namespace });
+      return locale === 'ru'
+        ? 'checkout-title = Checkout'
+        : 'checkout-fallback = Fallback';
+    },
+  });
+  const t = await runtime.forLocale('ru', { namespace: 'checkout', fallbackLocale: 'en' });
+  assert.equal(t('title'), 'Checkout');
+  assert.equal(t('fallback'), 'Fallback');
+  assert.deepEqual(calls, [
+    { locale: 'ru', namespace: 'checkout' },
+    { locale: 'en', namespace: 'checkout' },
+  ]);
+});

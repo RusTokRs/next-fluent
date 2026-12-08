@@ -13,6 +13,7 @@ import type {
   Translations,
   NamespaceArgs,
   NamespaceKeys,
+  NamespaceSelection,
 } from './types';
 import { createFluentBundle, createTranslator } from './bundle';
 import { warnAboutDroppedEntries } from './catalog-integrity';
@@ -26,6 +27,7 @@ import {
 } from './utils';
 import { cache } from 'react';
 import { getRequestStore, isRequestScopeActive } from './request-store';
+import { namespaceSelectionCacheKey, namespaceSelectionFromCacheKey } from './namespace-selection';
 
 let globalConfigFn: RequestConfigFn | null = null;
 let globalLocales: readonly string[] = ['en'];
@@ -363,8 +365,10 @@ async function resolveConfigFn(): Promise<RequestConfigFn | null> {
  * instance-scoped loaders used by `createI18n`.
  */
 const runConfigFn = cache(
-  (fn: RequestConfigFn, locale: string): Promise<RequestConfigResult> =>
-    Promise.resolve().then(() => fn({ locale }))
+  (fn: RequestConfigFn, locale: string, namespaceKey: string): Promise<RequestConfigResult> => {
+    const namespace = namespaceSelectionFromCacheKey(namespaceKey);
+    return Promise.resolve().then(() => fn({ locale, namespace }));
+  }
 );
 
 /**
@@ -381,7 +385,11 @@ function isCurrentRequestLocale(locale: string): boolean {
     canonical === canonicalizeLocale(requestLocale);
 }
 
-async function loadConfig(locale: string, override?: RequestConfigFn): Promise<RequestConfigResult> {
+async function loadConfig(
+  locale: string,
+  override?: RequestConfigFn,
+  namespace?: NamespaceSelection
+): Promise<RequestConfigResult> {
   // Locale values may originate in route params or explicit public API options.
   // Validate them before invoking application code: request configs commonly
   // use the locale to construct a catalog file path.
@@ -390,7 +398,7 @@ async function loadConfig(locale: string, override?: RequestConfigFn): Promise<R
   }
   const configFn = override ?? await resolveConfigFn();
   if (!configFn) return { locale, messages: '' };
-  const result = await runConfigFn(configFn, locale);
+  const result = await runConfigFn(configFn, locale, namespaceSelectionCacheKey(namespace));
   if (
     !result ||
     (typeof result.messages !== 'string' &&
@@ -439,13 +447,16 @@ export async function getMessages(localeArg?: string): Promise<MessageSource> {
   return (await loadConfig(locale)).messages;
 }
 
-export async function getRequestConfigSnapshot(localeArg?: string): Promise<RequestConfigResult & {
+export async function getRequestConfigSnapshot(
+  localeArg?: string,
+  namespace?: NamespaceSelection
+): Promise<RequestConfigResult & {
   locale: string;
   timeZone: string;
   now: Date;
 }> {
   const requestedLocale = localeArg ?? (await getLocale());
-  const result = await loadConfig(requestedLocale);
+  const result = await loadConfig(requestedLocale, undefined, namespace);
   const store = getRequestStore();
   const locale = (result.locale && canonicalizeLocale(result.locale)) || requestedLocale;
   const belongsToRequest = isCurrentRequestLocale(locale);
@@ -610,7 +621,7 @@ export async function forLocale(
   const store = getRequestStore();
   const config = explicitMessages !== undefined
     ? undefined
-    : await loadConfig(locale, requestConfig);
+    : await loadConfig(locale, requestConfig, namespace);
   const effectiveLocale = config?.locale ?? locale;
   fallbackLocale ??= config?.fallbackLocale;
   fallbackMessages ??= config?.fallbackMessages;
@@ -654,7 +665,7 @@ export async function forLocale(
     // order used by createTranslator.
     const fallbackBundles = await Promise.all(
       [...fallbacksToLoad].map(async (fbLocale) => {
-        const fbConfig = await loadConfig(fbLocale, requestConfig);
+        const fbConfig = await loadConfig(fbLocale, requestConfig, namespace);
         const resolvedFallbackLocale = fbConfig.locale ?? fbLocale;
         const fallbackFunctions = mergeFluentFunctions(fbConfig.functions, mergedFunctions);
         return createServerBundle(resolvedFallbackLocale, fbConfig.messages, {

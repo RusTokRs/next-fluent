@@ -3,6 +3,8 @@ import type {
   GetTranslationsOptions,
   I18nConfig,
   Navigation,
+  NamespaceSelection,
+  RequestConfigParams,
   Translations,
 } from './types';
 import { createI18nMiddleware } from './middleware';
@@ -48,9 +50,9 @@ export function createI18n(input: I18nConfig): I18nRuntime {
   const loadMessages = config.loadMessages;
   const defaultLocale = config.defaultLocale;
   const requestConfig = loadMessages
-    ? async ({ locale }: { locale?: string }) => {
+    ? async ({ locale, namespace }: RequestConfigParams) => {
       const target = locale ?? defaultLocale;
-      const msgs = await loadMessages(target);
+      const msgs = await loadMessages(target, namespace);
       return {
         locale: target,
         messages: msgs,

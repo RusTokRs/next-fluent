@@ -1,19 +1,37 @@
 import React from 'react';
 import { FluentProvider } from './client.js';
 import { getRequestConfigSnapshot } from './server.js';
+import type { MessageSource } from './catalog';
+import type { NamespaceSelection } from './types';
 
 export interface FluentServerProviderProps {
   children: React.ReactNode;
   locale?: string;
+  /** Load and forward only these namespaces (plus their referenced messages and terms). */
+  namespace?: NamespaceSelection;
+}
+
+async function selectNamespaceMessages(
+  messages: MessageSource | undefined,
+  namespace: NamespaceSelection | undefined
+): Promise<MessageSource | undefined> {
+  if (messages === undefined || namespace === undefined) return messages;
+  // Keep the full FTL parser out of the default provider dependency graph.
+  const { pickMessages } = await import('./pick-messages');
+  return pickMessages(messages, namespace);
 }
 
 /** Loads one request snapshot and forwards its serializable values to the client boundary. */
-export async function FluentServerProvider({ children, locale }: FluentServerProviderProps) {
-  const config = await getRequestConfigSnapshot(locale);
+export async function FluentServerProvider({ children, locale, namespace }: FluentServerProviderProps) {
+  const config = await getRequestConfigSnapshot(locale, namespace);
   const fallbackConfig = config.fallbackMessages === undefined &&
     config.fallbackLocale && config.fallbackLocale !== config.locale
-    ? await getRequestConfigSnapshot(config.fallbackLocale)
+    ? await getRequestConfigSnapshot(config.fallbackLocale, namespace)
     : undefined;
+  const [messages, fallbackMessages] = await Promise.all([
+    selectNamespaceMessages(config.messages, namespace),
+    selectNamespaceMessages(config.fallbackMessages ?? fallbackConfig?.messages, namespace),
+  ]);
   const defaultTranslationValues = config.defaultTranslationValues
     ? Object.fromEntries(Object.entries(config.defaultTranslationValues).filter(([, value]) =>
         typeof value !== 'function'
@@ -57,9 +75,9 @@ export async function FluentServerProvider({ children, locale }: FluentServerPro
 
   return React.createElement(FluentProvider, {
     locale: config.locale,
-    messages: config.messages,
+    messages,
     fallbackLocale: fallbackConfig?.locale ?? config.fallbackLocale,
-    fallbackMessages: config.fallbackMessages ?? fallbackConfig?.messages,
+    fallbackMessages,
     defaultTranslationValues,
     timeZone: config.timeZone,
     now: config.now,
