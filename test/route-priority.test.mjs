@@ -192,3 +192,23 @@ test('an absent optional catch-all does not consume a same-named string query pa
     '/ru/optional/path-segment?keep=1'
   );
 });
+
+
+test('route parameter names that exist on Object.prototype are handled as own values only', () => {
+  const pathnames = {
+    '/docs/[constructor]': { en: '/docs/[constructor]', ru: '/docs/[constructor]' },
+  };
+  const nav = createNavigation(config(pathnames));
+
+  assert.throws(
+    () => nav.getPathname({ locale: 'ru', href: { pathname: '/docs/[constructor]' } }),
+    /Missing route parameter: constructor/
+  );
+  assert.equal(
+    nav.getPathname({
+      locale: 'ru',
+      href: { pathname: '/docs/[constructor]', query: { constructor: '42', keep: '1' } },
+    }),
+    '/ru/docs/42?keep=1'
+  );
+});

@@ -170,7 +170,7 @@ export function renderTemplate(template: string, params: Params): string {
   for (const part of segments(template)) {
     const variable = parameter(part);
     if (!variable) { result.push(part); continue; }
-    const value = params[variable.name];
+    const value = Object.hasOwn(params, variable.name) ? params[variable.name] : undefined;
     if (value === undefined) {
       if (variable.kind === 'optional') continue;
       throw new Error(`[next-fluent] Missing route parameter: ${variable.name}`);
@@ -218,7 +218,7 @@ export function localizePath(
   for (const part of segments(target)) {
     const variable = parameter(part);
     if (!variable) continue;
-    const value = params[variable.name];
+    const value = Object.hasOwn(params, variable.name) ? params[variable.name] : undefined;
     // An absent optional catch-all is an empty array, not a path parameter.
     // Leave a same-named query string intact unless a real path value was supplied.
     if (value !== undefined && !(Array.isArray(value) && value.length === 0)) {
