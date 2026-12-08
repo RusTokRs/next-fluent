@@ -1,11 +1,12 @@
 # Индекс аудитов
 
-Шестьдесят пять проходов независимого инженерного аудита. Документы лежат в корне
+Шестьдесят шесть проходов независимого инженерного аудита. Документы лежат в корне
 репозитория; этот файл — только навигация и статус, чтобы не перечитывать
 историю целиком.
 
 | Проход | Документ | Дата | Объём | Статус |
 | --- | --- | --- | --- | --- |
+| V66-01–V66-02 | [`ENGINEERING_AUDIT_V66.md`](../ENGINEERING_AUDIT_V66.md) | 08.12.2026 | esbuild compatibility of assignment operator regex, equality/arrow false positives, regression assertion for destructured parameters | Source and tests corrected; build/CI still pending |
 | V65-01–V65-02 | [`ENGINEERING_AUDIT_V65.md`](../ENGINEERING_AUDIT_V65.md) | 08.12.2026 | Исправление regex escaping в reassignment scan, исключение default expressions параметров из анализа мутаций, точность тестов destructuring | Исправления внесены; generated dist и CI требуют синхронизации |
 | V64-01–V64-04 | [`ENGINEERING_AUDIT_V64.md`](../ENGINEERING_AUDIT_V64.md) | 08.12.2026 | Mutable translator reassignment, namespace imports, destructured/typed parameters, nested template argument parsing | Source/tests updated; generated dist still needs build synchronization; CI must rerun |
 | V63-01–V63-03 | [`ENGINEERING_AUDIT_V63.md`](../ENGINEERING_AUDIT_V63.md) | 08.12.2026 | Регрессии CI после V62, alias импортов, простые TS annotations, JSX id/spread | Исправления и регрессии внесены; требуется обновление dist и CI |

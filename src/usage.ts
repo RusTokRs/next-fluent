@@ -1193,10 +1193,11 @@ export function collectCallSites(file: SourceFile): {
   // 1b. Track mutable translator assignments. A simple assignment can point
   // at another supported factory or translator alias; any other write shadows
   // the old translator so later calls are not attributed to it.
-  const assignmentPattern = /(?<![\w$])([A-Za-z_$][\w$]*)\s*(\?\?=|&&=|\|\|=|\+=|-=|\*=|\/=|%=|=(?!=|>)|\+\+|--)/g;
+  const assignmentPattern = /(?<![\w$])([A-Za-z_$][\w$]*)\s*(\?\?=|&&=|\|\|=|\+=|-=|\*=|\/=|%=|=|\+\+|--)/g;
   for (const match of masked.matchAll(assignmentPattern)) {
     const name = match[1];
     const nameIndex = match.index;
+    if (match[2] === '=' && (masked[nameIndex + match[0].length] === '=' || masked[nameIndex + match[0].length] === '>')) continue;
     if (declarationNameIndexes.has(nameIndex)) continue;
     if (parameterRanges.some((range) => nameIndex >= range.start && nameIndex < range.end)) continue;
     let before = nameIndex - 1;
