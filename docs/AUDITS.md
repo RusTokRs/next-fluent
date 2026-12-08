@@ -1,11 +1,12 @@
 # Индекс аудитов
 
-Девяносто семь проходов независимого инженерного аудита. Документы лежат в корне
+Девяносто восемь проходов независимого инженерного аудита. Документы лежат в корне
 репозитория; этот файл — только навигация и статус, чтобы не перечитывать
 историю целиком.
 
 | Проход | Документ | Дата | Объём | Статус |
 | --- | --- | --- | --- | --- |
+| V98-01 | [`ENGINEERING_AUDIT_V98.md`](../ENGINEERING_AUDIT_V98.md) | 08.12.2026 | Enforce non-empty getLocale allow-lists and snapshot caller-owned options before request awaits | Source, unit and live Next.js regression cases committed; CI pending |
 | V97-01 | [`ENGINEERING_AUDIT_V97.md`](../ENGINEERING_AUDIT_V97.md) | 08.12.2026 | Prevent formatter cache aliasing when Intl reads inherited option properties | Source and regression test committed; CI pending; generated dist to be rebuilt from source |
 | V96-01 | [`ENGINEERING_AUDIT_V96.md`](../ENGINEERING_AUDIT_V96.md) | 08.12.2026 | Apply directional language-range matching to Accept-Language q=0 exclusions | All eight Node 22/24 × Next 15/16 × Linux/Windows matrix cells passed on main commit `2bedcb3`; dist synchronized; no npm publication |
 | V95-01 | [`ENGINEERING_AUDIT_V95.md`](../ENGINEERING_AUDIT_V95.md) | 08.12.2026 | Verify public declarations with the documented TypeScript 5.1 floor | Consumer contract installs and checks TS 5.1.6 in three resolution modes |

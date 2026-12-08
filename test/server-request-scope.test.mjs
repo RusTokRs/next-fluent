@@ -31,6 +31,7 @@ test('server locale and request-config validation rejects malformed options and 
   server.configureServerI18n(BASELINE);
   await assert.rejects(() => server.getLocale([]), /plain object/);
   await assert.rejects(() => server.getLocale({ locales: 'en' }), /locales.*array/);
+  await assert.rejects(() => server.getLocale({ locales: [] }), /locales.*non-empty array/);
   await assert.rejects(() => server.getLocale({ cookieNames: 'NEXT_LOCALE' }), /cookieNames.*array/);
   await assert.rejects(() => server.getLocale({ cookieNames: new Array(1) }), /cookieNames.*valid HTTP cookie names/);
 

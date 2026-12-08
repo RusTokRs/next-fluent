@@ -23,6 +23,23 @@ export const dynamic = 'force-dynamic';
 
 export default async function Probe() {
   const requestHeaders = await headers();
+  let localeFromOptions: string | undefined;
+  if (requestHeaders.get('x-probe-mutable-locales') === '1') {
+    const locales = ['en', 'ru'];
+    const pendingLocale = getLocale({ locales, defaultLocale: 'en' });
+    locales.splice(0, locales.length, 'fr');
+    localeFromOptions = await pendingLocale;
+  } else if (requestHeaders.get('x-probe-mutable-cookie-names') === '1') {
+    const cookieNames: string[] = [];
+    const pendingLocale = getLocale({ locales: ['en', 'ru'], defaultLocale: 'en', cookieNames });
+    cookieNames.push('NEXT_LOCALE');
+    localeFromOptions = await pendingLocale;
+  } else if (requestHeaders.get('x-probe-mutable-header-name') === '1') {
+    const options = { locales: ['en', 'ru'], defaultLocale: 'en', headerName: 'x-probe-original-locale' };
+    const pendingLocale = getLocale(options);
+    options.headerName = 'x-next-locale';
+    localeFromOptions = await pendingLocale;
+  }
   const formatsFirst = requestHeaders.get('x-probe-formats-first') === '1' ? await getFormats() : undefined;
   let cacheBefore = '';
   let cacheAfterMutation = '';
@@ -51,7 +68,7 @@ export default async function Probe() {
     }
     fallbackFunctionAfter = (await getTranslations({ locale: 'ru-x-cache' }))('computed');
   }
-  const locale = await getLocale();
+  const locale = localeFromOptions ?? await getLocale();
   const otherLocale = locale === 'ru' ? 'en' : 'ru';
   await getTranslations({ locale: otherLocale });
 

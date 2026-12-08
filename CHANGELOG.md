@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Server locale negotiation)
+
+- Reject an explicitly empty locale allow-list and snapshot own locale/cookie/header options before awaiting Next.js request APIs, so mutable caller configuration cannot change validation or request locale selection mid-flight.
+
 ### Fixed (Formatter cache)
 
 - Bypass formatter caching when an Intl option is inherited from the prototype chain, preventing prototype-pollution changes from reusing a formatter built with different effective options.

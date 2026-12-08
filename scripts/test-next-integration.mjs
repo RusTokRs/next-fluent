@@ -111,6 +111,28 @@ async function checkLocaleDetection(base, output) {
       hello: 'Hello Next Fluent',
     },
     {
+      label: 'mutating the locale allow-list cannot admit an unsupported request header',
+      headers: { 'x-probe-mutable-locales': '1', 'x-next-locale': 'fr' },
+      locale: 'en',
+      hello: 'Hello Next Fluent',
+    },
+    {
+      label: 'mutating the cookie-name list cannot enable an unconfigured cookie',
+      headers: { 'x-probe-mutable-cookie-names': '1', cookie: 'NEXT_LOCALE=ru' },
+      locale: 'en',
+      hello: 'Hello Next Fluent',
+    },
+    {
+      label: 'mutating the header name cannot change the selected request header',
+      headers: {
+        'x-probe-mutable-header-name': '1',
+        'x-probe-original-locale': 'ru',
+        'x-next-locale': 'fr',
+      },
+      locale: 'ru',
+      hello: 'Привет Next Fluent',
+    },
+    {
       label: 'accept-language',
       headers: { 'accept-language': 'ru-RU,ru;q=0.9' },
       locale: 'ru',

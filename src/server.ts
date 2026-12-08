@@ -172,32 +172,57 @@ export function setRequestLocale(locale: string, locales?: readonly string[]): v
 }
 
 export async function getLocale(options?: ServerI18nOptions): Promise<string> {
-  if (options !== undefined && (
-    typeof options !== 'object' || options === null || Array.isArray(options) ||
-    (Object.getPrototypeOf(options) !== Object.prototype && Object.getPrototypeOf(options) !== null)
-  )) {
-    throw new Error('[next-fluent] getLocale options must be a plain object.');
-  }
-  if (options?.locales !== undefined && !Array.isArray(options.locales)) {
-    throw new Error('[next-fluent] "locales" must be a non-empty array.');
+  if (options !== undefined) {
+    if (typeof options !== 'object' || options === null || Array.isArray(options)) {
+      throw new Error('[next-fluent] getLocale options must be a plain object.');
+    }
+    const prototype = Object.getPrototypeOf(options);
+    if (prototype !== Object.prototype && prototype !== null) {
+      throw new Error('[next-fluent] getLocale options must be a plain object.');
+    }
   }
 
-  const allowedLocales =
-    options?.locales && options.locales.length > 0
-      ? options.locales
-      : globalLocalesConfigured && globalLocales.length > 0
-        ? globalLocales
-        : undefined;
-  const requestedDefaultLocale = options?.defaultLocale ?? globalDefaultLocale;
+  // Capture own option values and clone caller-owned arrays before the first
+  // await. Validation and request resolution must use the exact same snapshot.
+  const suppliedLocales = options !== undefined && Object.hasOwn(options, 'locales')
+    ? options.locales
+    : undefined;
+  const suppliedDefaultLocale = options !== undefined && Object.hasOwn(options, 'defaultLocale')
+    ? options.defaultLocale
+    : undefined;
+  const suppliedCookieName = options !== undefined && Object.hasOwn(options, 'cookieName')
+    ? options.cookieName
+    : undefined;
+  const suppliedCookieNames = options !== undefined && Object.hasOwn(options, 'cookieNames')
+    ? options.cookieNames
+    : undefined;
+  const suppliedHeaderName = options !== undefined && Object.hasOwn(options, 'headerName')
+    ? options.headerName
+    : undefined;
+
+  if (suppliedLocales !== undefined &&
+      (!Array.isArray(suppliedLocales) || suppliedLocales.length === 0)) {
+    throw new Error('[next-fluent] "locales" must be a non-empty array.');
+  }
+  const requestedLocales = suppliedLocales === undefined ? undefined : [...suppliedLocales];
+  const requestedCookieNames = suppliedCookieNames === undefined
+    ? undefined
+    : Array.isArray(suppliedCookieNames)
+      ? [...suppliedCookieNames]
+      : suppliedCookieNames;
+  const allowedLocales = requestedLocales ?? (
+    globalLocalesConfigured && globalLocales.length > 0 ? globalLocales : undefined
+  );
+  const requestedDefaultLocale = suppliedDefaultLocale ?? globalDefaultLocale;
 
   if (options !== undefined) {
     validateI18nConfig({
       locales: allowedLocales ?? [requestedDefaultLocale],
       defaultLocale: requestedDefaultLocale,
-      cookieName: options.cookieName,
-      headerName: options.headerName,
+      cookieName: suppliedCookieName,
+      headerName: suppliedHeaderName,
     });
-    validateServerCookieNames(options.cookieNames);
+    validateServerCookieNames(requestedCookieNames);
   }
 
   // Resolve aliases to the exact spelling configured in the allow-list. When
@@ -211,15 +236,15 @@ export async function getLocale(options?: ServerI18nOptions): Promise<string> {
   if (store.locale) {
     const matched = matchSupportedLocale(store.locale, allowedLocales ?? globalLocales);
     if (matched) return matched;
-    if (options?.locales && options.locales.length > 0) {
+    if (requestedLocales !== undefined) {
       throw new Error(`[next-fluent] Unsupported request locale: ${store.locale}`);
     }
     return store.locale;
   }
 
-  const headerKey = options?.headerName ?? 'x-next-locale';
-  const cookieList = options?.cookieNames ?? [
-    ...(options?.cookieName ? [options.cookieName] : []),
+  const headerKey = suppliedHeaderName ?? 'x-next-locale';
+  const cookieList = requestedCookieNames ?? [
+    ...(suppliedCookieName ? [suppliedCookieName] : []),
     'NEXT_LOCALE',
   ];
 
@@ -278,7 +303,6 @@ export async function getLocale(options?: ServerI18nOptions): Promise<string> {
   store.locale = defLocale;
   return defLocale;
 }
-
 function isRequestConfigFn(value: unknown): value is RequestConfigFn {
   return typeof value === 'function';
 }
