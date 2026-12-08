@@ -25,4 +25,4 @@
 - Local tests were not run, per the repository owner's instruction. The push-triggered CI matrix #48126079723 completed all eight jobs: every test-suite and coverage-floor step passed; the Ubuntu Node 24 / Next 15 job recorded 935/935 tests.
 - The first matrix run failed only at the expected generated-`dist` synchronization gate, before generated output was committed.
 - Generated `dist/` was recovered from CI artifact #16197017625 and committed in `4aa0d1d`. The four changed generated-file blob SHAs match the artifact exactly.
-- Post-sync CI run #48127475064 is queued; no post-sync green result is claimed yet.
+- A post-sync CI rerun is pending; no post-sync green result is claimed yet.
