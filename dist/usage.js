@@ -657,6 +657,51 @@ function jsxIdArgument(content, masked, tagStart) {
   if (first === '"' || first === "'") return content.slice(i, skipLiteral(content, i));
   return /^[^\s/>]+/.exec(content.slice(i))?.[0];
 }
+function indexUsageScopes(masked) {
+  const scopes = [{ bindings: /* @__PURE__ */ new Map() }];
+  const ids = new Int32Array(masked.length + 1);
+  let current = 0;
+  const parents = [];
+  for (let index = 0; index < masked.length; index++) {
+    ids[index] = current;
+    if (masked[index] === "{") {
+      parents.push(current);
+      scopes.push({ parent: scopes[current], bindings: /* @__PURE__ */ new Map() });
+      current = scopes.length - 1;
+    } else if (masked[index] === "}") {
+      current = parents.pop() ?? 0;
+    }
+  }
+  ids[masked.length] = current;
+  return (index) => scopes[ids[index]];
+}
+function addUsageBinding(scope, name, binding) {
+  const entries = scope.bindings.get(name) ?? [];
+  entries.push(binding);
+  scope.bindings.set(name, entries);
+  return entries;
+}
+function visibleUsageBinding(scope, name, index) {
+  for (let current = scope; current; current = current.parent) {
+    const entries = current.bindings.get(name);
+    if (!entries) continue;
+    let low = 0;
+    let high = entries.length;
+    while (low < high) {
+      const middle = low + high >>> 1;
+      if (entries[middle].index < index) low = middle + 1;
+      else high = middle;
+    }
+    return low === 0 ? { binding: entries[0], beforeDeclaration: true } : { binding: entries[low - 1], beforeDeclaration: false };
+  }
+  return { beforeDeclaration: false };
+}
+function isAliasEnd(content, masked, end) {
+  let next = end;
+  while (next < masked.length && /\s/.test(masked[next])) next++;
+  if (next === masked.length || masked[next] === ";" || masked[next] === "}") return true;
+  return /[\r\n]/.test(content.slice(end, next)) && !/[([.\x60?+\-*/%&|^<>=!,:]/.test(masked[next]);
+}
 function collectCallSites(file) {
   const { content } = file;
   const masked = maskNonCode(content);
@@ -665,60 +710,102 @@ function collectCallSites(file) {
   const sites = [];
   const suppressed = ignoredLines(content);
   const found = [];
-  const factoryPattern = new RegExp(
-    `(?:const|let|var)\\s+([A-Za-z_$][\\w$]*)\\s*=\\s*(?:await\\s+)?(${FACTORIES.join("|")})\\s*\\(`,
-    "g"
+  const scopeAt = indexUsageScopes(masked);
+  const declarations = [];
+  const declarationPattern = /(?<![\w$])(const|let|var)\s+([A-Za-z_$][\w$]*)(?=\s*[=:;])/g;
+  const factoryInitializer = new RegExp(
+    "\\s*=\\s*(?:await\\s+)?(" + FACTORIES.join("|") + ")\\s*\\(",
+    "y"
   );
-  const bindingList = [];
-  for (let match = factoryPattern.exec(masked); match; match = factoryPattern.exec(masked)) {
-    const openParen = match.index + match[0].length - 1;
-    const name = match[1];
-    const args = readArgumentList(content, openParen);
-    const { namespace, known } = factoryNamespace(match[2], args ?? []);
-    bindingList.push({ index: match.index, name, namespace, known });
-    bindings.set(name, namespace);
+  const aliasInitializer = /\s*=\s*([A-Za-z_$][\w$]*)/y;
+  const touched = /* @__PURE__ */ new Set();
+  for (const match of masked.matchAll(declarationPattern)) {
+    const index = match.index;
+    const name = match[2];
+    const binding = {
+      index,
+      known: false,
+      translator: false,
+      immutable: match[1] === "const"
+    };
+    touched.add(addUsageBinding(scopeAt(index), name, binding));
+    declarations.push({ index, end: index + match[0].length, name, binding });
   }
-  const namespaceAt = (name, index) => {
-    const own = bindingList.filter((entry) => entry.name === name);
-    if (own.length === 0) return { namespace: void 0, known: false, ambiguous: false };
-    const preceding = own.filter((entry) => entry.index < index);
-    if (preceding.length > 0) {
-      const binding = preceding[preceding.length - 1];
-      return { namespace: binding.namespace, known: binding.known, ambiguous: false };
+  const parameterPatterns = [
+    /\bfunction\s*\*?\s*(?:[A-Za-z_$][\w$]*\s*)?\((\s*(?:[A-Za-z_$][\w$]*(?:\s*,\s*[A-Za-z_$][\w$]*)*\s*,?)?\s*)\)\s*\{/g,
+    /\((\s*(?:[A-Za-z_$][\w$]*(?:\s*,\s*[A-Za-z_$][\w$]*)*\s*,?)?\s*)\)\s*=>\s*\{/g,
+    /(?<![\w$])([A-Za-z_$][\w$]*)\s*=>\s*\{/g
+  ];
+  for (const pattern of parameterPatterns) {
+    for (const match of masked.matchAll(pattern)) {
+      const index = match.index + match[0].length - 1;
+      const scope = scopeAt(index + 1);
+      for (const rawName of match[1].split(",")) {
+        const name = rawName.trim();
+        if (!name) continue;
+        touched.add(addUsageBinding(scope, name, {
+          index,
+          known: false,
+          translator: false,
+          immutable: false
+        }));
+      }
     }
-    const distinct = new Set(
-      own.map((entry) => `${entry.known ? "readable" : "unreadable"}:${entry.namespace ?? ""}`)
-    );
-    if (distinct.size === 1) {
-      return { namespace: own[0].namespace, known: own[0].known, ambiguous: false };
+  }
+  for (const entries of touched) entries.sort((a, b) => a.index - b.index);
+  for (const { index, end, name, binding } of declarations) {
+    factoryInitializer.lastIndex = end;
+    const factory = factoryInitializer.exec(masked);
+    if (factory) {
+      const args = readArgumentList(content, factoryInitializer.lastIndex - 1);
+      if (args === void 0) continue;
+      const { namespace, known } = factoryNamespace(factory[1], args);
+      binding.namespace = namespace;
+      binding.known = known;
+      binding.translator = true;
+    } else if (binding.immutable) {
+      aliasInitializer.lastIndex = end;
+      const alias = aliasInitializer.exec(masked);
+      if (!alias || !isAliasEnd(content, masked, aliasInitializer.lastIndex)) continue;
+      const target = visibleUsageBinding(scopeAt(index), alias[1], index);
+      if (!target.binding?.translator || !target.binding.immutable || target.beforeDeclaration) continue;
+      binding.namespace = target.binding.namespace;
+      binding.known = target.binding.known;
+      binding.translator = true;
     }
-    return { namespace: void 0, known: false, ambiguous: true };
-  };
-  const bareNames = ["t", "translate"];
-  const names = /* @__PURE__ */ new Set([...bindings.keys(), ...bareNames]);
+    if (binding.translator) bindings.set(name, binding.namespace);
+  }
+  const bareNames = /* @__PURE__ */ new Set(["t", "translate"]);
   const methodAlternatives = CALL_METHODS.join("|");
   const callPattern = new RegExp(
-    `\\b(${[...names].map((name) => name.replace(/\$/g, "\\$")).join("|")})(?:\\s*\\?\\.\\s*|\\s*\\.\\s*)?(${methodAlternatives})?\\s*(?:\\?\\.)?\\s*\\(`,
+    "(?<![\\w$])([A-Za-z_$][\\w$]*)(?:(?:\\s*\\?\\.|\\s*\\.)\\s*(" + methodAlternatives + "))?\\s*(?:\\?\\.)?\\s*\\(",
     "g"
   );
-  for (let match = callPattern.exec(masked); match; match = callPattern.exec(masked)) {
+  for (const match of masked.matchAll(callPattern)) {
     const name = match[1];
-    if (FACTORIES.includes(name)) continue;
-    const openParen = match.index + match[0].length - 1;
-    const args = readArgumentList(content, openParen);
+    if (!bindings.has(name) && !bareNames.has(name) || FACTORIES.includes(name)) continue;
+    let before = match.index - 1;
+    while (before >= 0 && /\s/.test(masked[before])) before--;
+    if (masked[before] === "#" || masked[before] === "." && masked.slice(before - 2, before + 1) !== "...") continue;
+    const visible = visibleUsageBinding(scopeAt(match.index), name, match.index);
+    const binding = visible.binding;
+    const recognized = binding?.translator === true;
+    if (!recognized && !bareNames.has(name)) continue;
+    const known = binding?.translator === true && binding.known && !visible.beforeDeclaration;
+    const ambiguous = visible.beforeDeclaration || binding === void 0 && bindings.has(name);
+    const args = readArgumentList(content, match.index + match[0].length - 1);
     if (args === void 0) continue;
     const argument = args[0] ?? "";
-    const { namespace, known, ambiguous } = namespaceAt(name, match.index);
-    if (!known && staticString(argument) === void 0) continue;
+    if (!recognized && staticString(argument) === void 0) continue;
     found.push({
       index: match.index,
       site: {
         method: match[2],
         argument,
-        namespace,
+        namespace: known ? binding?.namespace : void 0,
         namespaceKnown: known,
         ambiguous,
-        namespaceNote: !known && !ambiguous && bindings.has(name) ? `"${name}" is created with a namespace argument that is not a string literal, so the key cannot be verified against one namespace.` : void 0
+        namespaceNote: recognized && !known && !ambiguous ? '"' + name + '" is created with a namespace argument that is not a string literal, so the key cannot be verified against one namespace.' : void 0
       }
     });
   }
@@ -826,7 +913,7 @@ function analyzeUsage(catalogs, sources, options = {}) {
           key,
           file: file.path,
           line: site.line,
-          message: `Several namespaces bind this translator in the file and the call precedes all of them, so the namespace cannot be determined statically.`
+          message: "No unambiguous translator declaration is visible at this call site, so the namespace cannot be determined statically."
         });
         continue;
       }
@@ -840,7 +927,7 @@ function analyzeUsage(catalogs, sources, options = {}) {
             if (candidate.startsWith(`${resolved}.`)) usedKeys.add(candidate);
           }
         }
-        if (site.method === "attrs" && !index.withAttributes.has(resolved)) {
+        if (site.method === "attrs" && !site.ignored && !index.withAttributes.has(resolved)) {
           issues.push({
             kind: "missing-attributes",
             key: resolved,
