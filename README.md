@@ -244,10 +244,6 @@ export default setRequestConfig(async ({ locale }) => {
 rejects absolute paths, traversal segments and unsupported extensions, and
 checks the resolved target after following symlinks. A symlink to a catalog
 outside the configured root is rejected; an in-root symlink remains supported.
-Only regular files are accepted (named pipes and other special files are rejected).
-The root and its parent directories must be controlled by the application, not
-concurrently writable by untrusted users; path checks do not provide a sandbox
-against arbitrary concurrent filesystem mutations.
 The lightweight `catalog-reader` entry is intended for server request loaders;
 the same functions are re-exported from `catalog-io` for CLI and tooling use.
 
@@ -513,8 +509,6 @@ primary and fallback catalogs before they cross the React Server Component
 boundary. A single namespace is passed as a string; multiple namespaces are a
 readonly array. `getTranslations('checkout')` passes its namespace to the same
 request loader. With no selection, existing full-catalog behavior is unchanged.
-Instance-scoped `createI18n` message loaders also validate fallback locale tags
-against the configured `locales` list and receive the matched configured spelling.
 
 `setRequestConfig` receives the optional `namespace` in its parameter object,
 and `createI18n({ loadMessages })` passes it as the loader's second argument:

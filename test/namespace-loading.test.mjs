@@ -202,3 +202,59 @@ test('createI18n validates and resolves locales at the fallback loader boundary'
     assert.deepEqual(calls, [{ locale: 'en', namespace: undefined }]);
   }
 });
+
+test('forLocale snapshots caller-owned fallback catalogs and default values before async loading', async () => {
+  const previous = server.getRequestConfig();
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  server.setRequestConfig(async ({ locale }) => {
+    await gate;
+    return { locale, messages: 'hello = Hello { $name }' };
+  });
+  try {
+    const fallbackMessages = ['fallback = Original'];
+    const defaultTranslationValues = { name: 'Original' };
+    const pending = server.forLocale('en', {
+      fallbackLocale: 'fr',
+      fallbackMessages,
+      defaultTranslationValues,
+    });
+    fallbackMessages[0] = 'fallback = Mutated';
+    defaultTranslationValues.name = 'Mutated';
+    release();
+
+    const t = await pending;
+    assert.equal(t('hello'), 'Hello Original');
+    assert.equal(t('fallback'), 'Original');
+  } finally {
+    release?.();
+    server.setRequestConfig(previous ?? undefined);
+  }
+});
+
+test('createI18n snapshots nested translation options before awaiting locale detection', async () => {
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const runtime = createI18n({
+    locales: ['en'],
+    defaultLocale: 'en',
+    loadMessages: async () => {
+      await gate;
+      return 'hello = Hello { $name }';
+    },
+  });
+  const fallbackMessages = ['fallback = Original'];
+  const defaultTranslationValues = { name: 'Original' };
+  const pending = runtime.getTranslations({
+    fallbackLocale: 'fr',
+    fallbackMessages,
+    defaultTranslationValues,
+  });
+  fallbackMessages[0] = 'fallback = Mutated';
+  defaultTranslationValues.name = 'Mutated';
+  release();
+
+  const t = await pending;
+  assert.equal(t('hello'), 'Hello Original');
+  assert.equal(t('fallback'), 'Original');
+});

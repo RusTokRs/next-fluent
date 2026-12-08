@@ -266,3 +266,17 @@ test('getFormatter uses the effective locale returned by request config', async 
   }
 });
 
+
+test('setRequestLocale wins when locale detection is already awaiting Next request APIs', async () => {
+  const resolved = await withNextRequest(
+    { 'x-next-locale': 'en' },
+    {},
+    async () => {
+      // getLocale() suspends at its dynamic import before it reads headers.
+      const pending = server.getLocale({ locales: ['en', 'ru'], defaultLocale: 'en' });
+      server.setRequestLocale('ru', ['en', 'ru']);
+      return pending;
+    }
+  );
+  assert.equal(resolved, 'ru');
+});

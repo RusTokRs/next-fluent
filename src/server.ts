@@ -28,6 +28,7 @@ import {
 import { cache } from 'react';
 import { getRequestStore, isRequestScopeActive } from './request-store';
 import { namespaceSelectionCacheKey, namespaceSelectionFromCacheKey } from './namespace-selection';
+import { snapshotTranslationOptions } from './translation-options';
 
 let globalConfigFn: RequestConfigFn | null = null;
 let globalLocales: readonly string[] = ['en'];
@@ -248,14 +249,17 @@ export async function getLocale(options?: ServerI18nOptions): Promise<string> {
     : canonicalizeLocale(requestedDefaultLocale) ?? requestedDefaultLocale;
 
   const store = getRequestStore();
-  if (store.locale) {
+  const resolveStoredLocale = (): string | undefined => {
+    if (!store.locale) return undefined;
     const matched = matchSupportedLocale(store.locale, allowedLocales ?? globalLocales);
     if (matched) return matched;
     if (requestedLocales !== undefined) {
       throw new Error(`[next-fluent] Unsupported request locale: ${store.locale}`);
     }
     return store.locale;
-  }
+  };
+  const storedLocale = resolveStoredLocale();
+  if (storedLocale !== undefined) return storedLocale;
 
   const headerKey = suppliedHeaderName ?? 'x-next-locale';
   const cookieList = requestedCookieNames ?? [
@@ -267,6 +271,12 @@ export async function getLocale(options?: ServerI18nOptions): Promise<string> {
     const { headers, cookies } = await import('next/headers.js').catch(() => import('next/headers'));
     const headerStore = await headers();
     const cookieStore = await cookies();
+
+    // A sibling component may have called setRequestLocale() while the
+    // asynchronous Next request APIs were resolving. An explicit route locale
+    // takes precedence over detection, even when getLocale() started first.
+    const concurrentStoredLocale = resolveStoredLocale();
+    if (concurrentStoredLocale !== undefined) return concurrentStoredLocale;
 
     // 1. Primary effective header with allow-list validation
     const rawHeader = headerStore.get(headerKey);
@@ -581,13 +591,16 @@ export async function forLocale(
   let useIsolating: boolean | undefined;
   let onError: OnErrorFn | undefined;
   let getMessageFallback: GetMessageFallbackFn | undefined;
+  const snapshot = options && typeof options === 'object'
+    ? snapshotTranslationOptions(options)
+    : options;
 
-  if (typeof options === 'string') {
-    namespace = options;
-  } else if (options) {
-    namespace = options.namespace;
-    fallbackLocale = options.fallbackLocale;
-    const suppliedFallbackLocales = options.fallbackLocales;
+  if (typeof snapshot === 'string') {
+    namespace = snapshot;
+  } else if (snapshot) {
+    namespace = snapshot.namespace;
+    fallbackLocale = snapshot.fallbackLocale;
+    const suppliedFallbackLocales = snapshot.fallbackLocales;
     if (suppliedFallbackLocales !== undefined) {
       if (!Array.isArray(suppliedFallbackLocales)) {
         throw new Error('[next-fluent] "fallbackLocales" must be an array of locale strings.');
@@ -609,16 +622,16 @@ export async function forLocale(
       }
       fallbackLocales = snapshot;
     }
-    fallbackMessages = options.fallbackMessages;
-    explicitMessages = options.messages;
-    defaultTranslationValues = options.defaultTranslationValues;
-    debug = options.debug ?? false;
-    strictNamespace = options.strictNamespace;
-    customFunctions = options.functions;
-    requestConfig = options.requestConfig;
-    useIsolating = options.useIsolating;
-    onError = options.onError;
-    getMessageFallback = options.getMessageFallback;
+    fallbackMessages = snapshot.fallbackMessages;
+    explicitMessages = snapshot.messages;
+    defaultTranslationValues = snapshot.defaultTranslationValues;
+    debug = snapshot.debug ?? false;
+    strictNamespace = snapshot.strictNamespace;
+    customFunctions = snapshot.functions;
+    requestConfig = snapshot.requestConfig;
+    useIsolating = snapshot.useIsolating;
+    onError = snapshot.onError;
+    getMessageFallback = snapshot.getMessageFallback;
   }
 
   // Validate even when explicit messages bypass the request loader.
@@ -709,12 +722,7 @@ export async function getTranslations(
   // fallback list before awaiting it, just as forLocale() does before loading
   // request configuration.
   const snapshot = typeof options === 'object' && options
-    ? {
-        ...options,
-        fallbackLocales: Array.isArray(options.fallbackLocales)
-          ? options.fallbackLocales.slice()
-          : options.fallbackLocales,
-      }
+    ? snapshotTranslationOptions(options)
     : options;
   const explicitLocale = typeof snapshot === 'object' && snapshot ? snapshot.locale : undefined;
   const locale = explicitLocale ?? (await getLocale());

@@ -18,6 +18,7 @@ import {
 import { canonicalizeLocale, matchSupportedLocale, validateI18nConfig } from './utils';
 import { snapshotRoutingConfig } from './routing';
 import type { MessageSource } from './catalog';
+import { snapshotTranslationOptions } from './translation-options';
 
 /**
  * Options accepted by `I18nRuntime.forLocale()`: everything the server entry
@@ -97,12 +98,7 @@ export function createI18n(input: I18nConfig): I18nRuntime {
       // Snapshot mutable fallback locales before getLocale() yields. Otherwise
       // a caller mutation can change the fallback catalog loaded for this call.
       const snapshot = typeof options === 'object' && options
-        ? {
-            ...options,
-            fallbackLocales: Array.isArray(options.fallbackLocales)
-              ? options.fallbackLocales.slice()
-              : options.fallbackLocales,
-          }
+        ? snapshotTranslationOptions(options)
         : options;
       const explicitLocale = typeof snapshot === 'object' && snapshot ? snapshot.locale : undefined;
       const locale = explicitLocale === undefined
