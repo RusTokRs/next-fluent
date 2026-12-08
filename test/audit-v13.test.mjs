@@ -21,7 +21,7 @@ import { analyzeUsage } from '../dist/usage.js';
 /** Wraps call sites in a component that creates its own translator. */
 function component(...body) {
   return [
-    "import { useTranslations } from 'next-fluent/client';",
+    "import { useTranslations } from '@rustokrs/next-fluent/client';",
     'export default function C() {',
     '  const t = useTranslations();',
     ...body,
@@ -124,7 +124,7 @@ test('comments cannot invent a call site', () => {
   const report = analyze(
     { alpha: 'Alpha', ghost: 'Ghost' },
     [
-      "import { useTranslations } from 'next-fluent/client';",
+      "import { useTranslations } from '@rustokrs/next-fluent/client';",
       "export default function C() {",
       '  const t = useTranslations();',
       "  // it's a note about t('ghost')",
@@ -202,7 +202,7 @@ test('a non-literal key is listed only where the translator is known', () => {
   // The second half is what keeps `const t = 5; t(3)` out of the report; it is
   // also why a component that takes `t` from props contributes nothing here.
   const known = analyze(CATALOG, [
-    "import { useTranslations } from 'next-fluent/client';",
+    "import { useTranslations } from '@rustokrs/next-fluent/client';",
     'export function A() {',
     '  const t = useTranslations();',
     "  return t('alpha');",
