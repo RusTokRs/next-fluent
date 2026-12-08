@@ -353,8 +353,9 @@ async function checkLocaleDetection(base, output) {
   const fallbackFunctionHtml = (await fallbackFunctionProbe.text()).replace(/[\u2068\u2069]/g, '');
   if (fallbackFunctionProbe.status !== 200 ||
       !fallbackFunctionHtml.includes('data-probe-fallback-function-before="first"') ||
-      !fallbackFunctionHtml.includes('data-probe-fallback-function-after="second"')) {
-    throw new Error(`Fallback bundle did not observe a replaced custom function.\n${fallbackFunctionHtml.slice(0, 1000)}\n${output}`);
+      !fallbackFunctionHtml.includes('data-probe-fallback-function-after="first"') ||
+      !fallbackFunctionHtml.includes('data-probe-fallback-function-frozen="true"')) {
+    throw new Error(`Fallback bundle did not preserve its frozen request-config function snapshot.\n${fallbackFunctionHtml.slice(0, 1000)}\n${output}`);
   }
 
   // A format-only consumer must negotiate the request locale before loading

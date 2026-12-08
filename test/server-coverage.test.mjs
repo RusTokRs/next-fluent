@@ -375,10 +375,12 @@ test('request-config snapshots custom Fluent function tables with stable cache i
     messages: 'hello = { WORD() }',
     functions,
   });
+  assert.equal(Object.isFrozen(snapshot.functions), true);
   functions.WORD = () => 'Mutated function';
   assert.equal(snapshot.functions.WORD(), 'Original function');
 
   const consumerSnapshot = snapshotRequestConfigResult(snapshot);
+  assert.equal(Object.isFrozen(consumerSnapshot.functions), true);
   assert.equal(consumerSnapshot.functions, snapshot.functions);
   assert.equal(consumerSnapshot.functions.WORD(), 'Original function');
 });

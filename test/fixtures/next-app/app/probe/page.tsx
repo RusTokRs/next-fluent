@@ -79,12 +79,13 @@ export default async function Probe() {
   }
   let fallbackFunctionBefore = '';
   let fallbackFunctionAfter = '';
+  let fallbackFunctionSnapshotFrozen = '';
   if (requestHeaders.get('x-probe-fallback-function') === '1') {
     fallbackFunctionBefore = (await getTranslations({ locale: 'ru-x-cache' }))('computed');
     const fallbackConfig = await getRequestConfigSnapshot('en-x-cache');
-    if (fallbackConfig.functions) {
-      fallbackConfig.functions.MARKER = () => 'second';
-    }
+    fallbackFunctionSnapshotFrozen = String(Boolean(
+      fallbackConfig.functions && Object.isFrozen(fallbackConfig.functions)
+    ));
     fallbackFunctionAfter = (await getTranslations({ locale: 'ru-x-cache' }))('computed');
   }
   const locale = localeFromOptions ?? await getLocale();
@@ -118,6 +119,7 @@ export default async function Probe() {
       data-probe-explicit-cache-after-clear={explicitCacheAfterClear}
       data-probe-fallback-function-before={fallbackFunctionBefore}
       data-probe-fallback-function-after={fallbackFunctionAfter}
+      data-probe-fallback-function-frozen={fallbackFunctionSnapshotFrozen}
       data-probe-config-marker={String(store.defaultTranslationValues?.configMarker ?? '')}
       data-probe-price={formatter.number(1234.5, 'price')}
       data-probe-messages={Array.isArray(messages) ? 'array' : typeof messages === 'string' ? String(messages.length) : 'json'}
