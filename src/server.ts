@@ -28,7 +28,7 @@ import {
 import { cache } from 'react';
 import { getRequestStore, isRequestScopeActive } from './request-store';
 import { namespaceSelectionCacheKey, namespaceSelectionFromCacheKey } from './namespace-selection';
-import { snapshotTranslationOptions } from './translation-options';
+import { snapshotRichTranslationValues, snapshotTranslationOptions } from './translation-options';
 
 let globalConfigFn: RequestConfigFn | null = null;
 let globalLocales: readonly string[] = ['en'];
@@ -445,7 +445,7 @@ async function loadConfig(
   const effectiveLocale = normalizedResult.locale ?? locale;
   if (!override && isCurrentRequestLocale(effectiveLocale)) {
     const store = getRequestStore();
-    store.defaultTranslationValues ??= normalizedResult.defaultTranslationValues;
+    store.defaultTranslationValues ??= snapshotRichTranslationValues(normalizedResult.defaultTranslationValues);
     store.timeZone ??= normalizedResult.timeZone;
     if (store.now === undefined && normalizedResult.now !== undefined) {
       store.now = new Date(normalizedResult.now.getTime());
@@ -491,7 +491,13 @@ export async function getRequestConfigSnapshot(
     store.timeZone = timeZone;
     store.now = new Date(now.getTime());
   }
-  return { ...result, locale, timeZone, now };
+  return {
+    ...result,
+    defaultTranslationValues: snapshotRichTranslationValues(result.defaultTranslationValues),
+    locale,
+    timeZone,
+    now,
+  };
 }
 
 function getSystemTimeZone(): string {

@@ -23,10 +23,24 @@ function snapshotMessageSource(source: MessageSource | undefined): MessageSource
   return snapshot;
 }
 
+/** Copy Date-valued defaults so neither the caller nor a sibling can mutate them. */
+export function snapshotRichTranslationValues(
+  values: RichTranslationValues | undefined
+): RichTranslationValues | undefined {
+  if (values === undefined) return undefined;
+  return Object.fromEntries(
+    Object.entries(values).map(([key, value]) => [
+      key,
+      value instanceof Date ? new Date(value.getTime()) : value,
+    ])
+  ) as RichTranslationValues;
+}
+
 /**
  * Snapshot caller-owned translation data before any asynchronous locale or
  * request-config lookup. Strings are immutable; JSON catalogs are serialized
- * to FTL now; arrays and default values get independent shallow copies.
+ * to FTL now; arrays and default values get independent copies, including Date
+ * values nested in the defaults map.
  */
 export function snapshotTranslationOptions<T extends TranslationOptions>(options: T): T {
   return {
@@ -36,8 +50,6 @@ export function snapshotTranslationOptions<T extends TranslationOptions>(options
     fallbackLocales: Array.isArray(options.fallbackLocales)
       ? options.fallbackLocales.slice()
       : options.fallbackLocales,
-    defaultTranslationValues: options.defaultTranslationValues === undefined
-      ? undefined
-      : { ...options.defaultTranslationValues },
+    defaultTranslationValues: snapshotRichTranslationValues(options.defaultTranslationValues),
   } as T;
 }

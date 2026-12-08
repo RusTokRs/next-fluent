@@ -292,3 +292,26 @@ test('getLocale does not swallow an unsupported concurrent setRequestLocale valu
     }
   );
 });
+
+test('request config snapshots Date-valued defaults on ingress and snapshot egress', async () => {
+  const previousConfig = server.getRequestConfig();
+  const originalDate = new Date('1970-01-02T00:00:00.000Z');
+  server.setRequestConfig(async ({ locale }) => ({
+    locale,
+    messages: 'date = { $when }',
+    defaultTranslationValues: { when: originalDate },
+  }));
+  try {
+    await withNextRequest({}, {}, async () => {
+      server.setRequestLocale('en', ['en']);
+      const snapshot = await server.getRequestConfigSnapshot('en');
+      snapshot.defaultTranslationValues.when.setTime(0);
+      originalDate.setTime(Date.parse('2026-01-01T00:00:00.000Z'));
+
+      const t = await server.forLocale('en');
+      assert.equal(t('date'), new Intl.DateTimeFormat('en').format(new Date('1970-01-02T00:00:00.000Z')));
+    });
+  } finally {
+    server.setRequestConfig(previousConfig ?? undefined);
+  }
+});

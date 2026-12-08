@@ -21,3 +21,6 @@
 ### Follow-up correction
 
 The post-await request-store check is intentionally outside the catch used for unavailable Next request APIs. This preserves the existing fail-closed behavior when a concurrently stored explicit locale conflicts with a per-call allow-list; a regression test covers that case.
+
+
+- **V120-03 (P2, mutable Date inside request defaults):** request-config default translation values can contain Date values accepted by Fluent. The request store and getRequestConfigSnapshot() previously retained/exposed those same Date objects, so mutating either the loader's Date or a returned snapshot could change formatting observed by sibling components. Clone Date-valued defaults on request-store ingress, snapshot egress, and caller-option capture.
