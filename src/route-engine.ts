@@ -126,11 +126,16 @@ export function findInternalPath(
   // An exact internal or localized parameterized template identifies a route,
   // not a concrete URL. Do not feed placeholder text such as "[id]" back as
   // the parameter value: the caller must supply it through the query object.
+  const actualSegments = segments(pathname);
   for (const internal of entries) {
     const templates = [internal, externalTemplate(internal, locale, pathnames)];
-    if (templates.includes(pathname) && segments(pathname).some(parameter)) {
-      return { template: internal, params: {} };
-    }
+    const isExplicitTemplate = templates.some((template) => {
+      const templateSegments = segments(template);
+      return templateSegments.length === actualSegments.length &&
+        templateSegments.some((segment) => parameter(segment) !== undefined) &&
+        templateSegments.every((segment, index) => segment === actualSegments[index]);
+    });
+    if (isExplicitTemplate) return { template: internal, params: {} };
   }
   // Public templates take precedence over internal fallbacks. Rank the actual
   // template being matched in each pass; a localized route may have a very

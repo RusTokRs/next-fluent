@@ -145,6 +145,14 @@ test('explicit internal and localized route templates require parameter values',
     () => nav.getPathname({ locale: 'ru', href: '/one/[id]' }),
     /Missing route parameter: id/,
   );
+  assert.throws(
+    () => nav.getPathname({ locale: 'ru', href: '/docs/[id]/' }),
+    /Missing route parameter: id/,
+  );
+  assert.throws(
+    () => nav.getPathname({ locale: 'ru', href: '/docs//[id]' }),
+    /Missing route parameter: id/,
+  );
   assert.equal(nav.getPathname({ locale: 'ru', href: {
     pathname: '/docs/[id]', query: { id: '42' },
   } }), '/ru/one/42');

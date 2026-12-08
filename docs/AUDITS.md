@@ -1,11 +1,12 @@
 # Индекс аудитов
 
-Восемьдесят пять проходов независимого инженерного аудита. Документы лежат в корне
+Восемьдесят шесть проходов независимого инженерного аудита. Документы лежат в корне
 репозитория; этот файл — только навигация и статус, чтобы не перечитывать
 историю целиком.
 
 | Проход | Документ | Дата | Объём | Статус |
 | --- | --- | --- | --- | --- |
+| V86-01 | [`ENGINEERING_AUDIT_V86.md`](../ENGINEERING_AUDIT_V86.md) | 08.12.2026 | Detect explicit route templates despite trailing or repeated separators | Source and regression cases committed; CI pending |
 | V85-01 | [`ENGINEERING_AUDIT_V85.md`](../ENGINEERING_AUDIT_V85.md) | 08.12.2026 | Require explicit values for internal and localized route-template parameters | Source and regression tests committed; CI pending |
 | V84-01 | [`ENGINEERING_AUDIT_V84.md`](../ENGINEERING_AUDIT_V84.md) | 08.12.2026 | Preserve consumed-name ordering and duplicate entries while excluding empty optional catch-all values | CI caught compatibility regression; implementation corrected; full CI pending |
 | V83-01 | [`ENGINEERING_AUDIT_V83.md`](../ENGINEERING_AUDIT_V83.md) | 08.12.2026 | Reject backslash route-parameter values before percent encoding | Source and two regression assertions committed; CI pending |

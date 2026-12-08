@@ -6,9 +6,9 @@
 
 ## Fix
 
-- Recognize exact internal and localized parameterized templates before normal route matching.
+- Recognize internal and localized parameterized templates by their path segments before normal route matching, including harmless trailing or repeated separators that the route matcher otherwise normalizes.
 - Return an empty parameter map for a template match. Required parameters now fail with the existing actionable `Missing route parameter` error unless supplied through the URL object's query/parameter object. Optional catch-all parameters remain optional.
-- Add regression tests for both internal and localized templates, and retain the positive case with an explicitly supplied `id`.
+- Add regression tests for internal and localized templates, trailing and repeated separators, and retain the positive case with an explicitly supplied `id`.
 
 ## Verification
 
