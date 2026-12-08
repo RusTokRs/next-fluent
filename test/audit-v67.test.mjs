@@ -28,12 +28,12 @@ test('typed destructuring and default assignments do not invalidate an outer tra
     "const t = useTranslations('nav');",
     'function Component(props: Props) {',
     '  const { t = fallback }: Props = props;',
-    "  t('orphan');",
+    "  t('hello');",
     '  const [label]: [string] = props.labels;',
     '}',
     "t('home');",
   ].join('\n'));
-  assert.deepEqual(report.usedKeys, ['nav-home']);
+  assert.deepEqual(report.usedKeys, ['hello', 'nav-home']);
   assert.ok(report.issues.some((issue) => issue.kind === 'unused' && issue.key === 'orphan'));
   assert.deepEqual(report.issues.filter((issue) => issue.kind === 'missing' || issue.kind === 'dynamic'), []);
 });

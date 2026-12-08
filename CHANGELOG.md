@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed (CLI)
 
+- Update the destructured-local regression to use a catalogued literal key, verifying that conventional prop translator calls remain discoverable without borrowing the enclosing namespace.
+
 - Preserve legacy static call-site analysis for conventional local `t()`/`translate()` names while preventing invalidated mutable translators from claiming stale keys. Track the invalidation state explicitly.
 - Use prefix maximum ends for overlapping parameter/destructuring exclusion ranges, so an inner short range cannot hide a still-active outer binding range.
 
