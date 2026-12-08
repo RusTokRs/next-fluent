@@ -75,6 +75,14 @@ test('getLocale reads and canonicalizes request headers and cookies through Next
   assert.equal(cookieLocale, 'zh-Hant');
 });
 
+test('getLocale rejects a null defaultLocale instead of silently using the global default', async () => {
+  server.configureServerI18n(BASELINE);
+  await assert.rejects(
+    server.getLocale({ defaultLocale: null }),
+    /Invalid "defaultLocale"/
+  );
+});
+
 test('getLocale validates detected values against the configured allow-list and honors precedence', async () => {
   server.configureServerI18n({ locales: ['en', 'ru'], defaultLocale: 'en' });
 
@@ -206,6 +214,37 @@ test('server config helpers cover messages, formatters, snapshots, and fallback 
     assert.ok(configCalls.includes('en'));
     assert.ok(configCalls.includes('ru'));
     assert.ok(configCalls.includes('de'));
+  } finally {
+    server.setRequestConfig(previousConfig ?? undefined);
+    server.configureServerI18n(BASELINE);
+  }
+});
+
+test('getTranslations snapshots fallbackLocales before awaiting locale resolution', async () => {
+  const previousConfig = server.getRequestConfig();
+  const calls = [];
+  server.configureServerI18n({ locales: ['en', 'de', 'fr'], defaultLocale: 'en' });
+  server.setRequestConfig(async ({ locale }) => {
+    calls.push(locale);
+    return {
+      locale,
+      messages: locale === 'de'
+        ? 'only-de = German fallback'
+        : locale === 'fr'
+          ? 'only-fr = French fallback'
+          : 'base = English',
+    };
+  });
+
+  try {
+    await withNextRequest({}, {}, async () => {
+      const fallbackLocales = ['de'];
+      const pending = server.getTranslations({ fallbackLocales });
+      fallbackLocales[0] = 'fr';
+      const t = await pending;
+      assert.equal(t('only-de'), 'German fallback');
+    });
+    assert.deepEqual(calls, ['en', 'de']);
   } finally {
     server.setRequestConfig(previousConfig ?? undefined);
     server.configureServerI18n(BASELINE);

@@ -15,7 +15,7 @@ import {
   getMessages as getServerMessages,
   type ForLocaleOptions,
 } from './server';
-import { validateI18nConfig } from './utils';
+import { canonicalizeLocale, validateI18nConfig } from './utils';
 import { snapshotRoutingConfig } from './routing';
 import type { MessageSource } from './catalog';
 
@@ -81,11 +81,21 @@ export function createI18n(input: I18nConfig): I18nRuntime {
     navigation: navigationInstance,
     getLocale: () => getLocale(serverOptions),
     getTranslations: async (options?: string | GetTranslationsOptions) => {
-      const explicitLocale = typeof options === 'object' && options ? options.locale : undefined;
+      // Snapshot mutable fallback locales before getLocale() yields. Otherwise
+      // a caller mutation can change the fallback catalog loaded for this call.
+      const snapshot = typeof options === 'object' && options
+        ? {
+            ...options,
+            fallbackLocales: Array.isArray(options.fallbackLocales)
+              ? options.fallbackLocales.slice()
+              : options.fallbackLocales,
+          }
+        : options;
+      const explicitLocale = typeof snapshot === 'object' && snapshot ? snapshot.locale : undefined;
       const locale = explicitLocale ?? (await getLocale(serverOptions));
-       return forLocale(locale, typeof options === 'string'
-         ? { namespace: options, requestConfig }
-         : { ...options, requestConfig });
+      return forLocale(locale, typeof snapshot === 'string'
+        ? { namespace: snapshot, requestConfig }
+        : { ...snapshot, requestConfig });
     },
     forLocale: (
       locale: string,
@@ -97,6 +107,12 @@ export function createI18n(input: I18nConfig): I18nRuntime {
     },
     getMessages: async (locale?: string) => {
       const targetLocale = locale ?? (await getLocale(serverOptions));
+      // This fast path calls the application loader directly instead of
+      // going through server.loadConfig(), so it must enforce the same
+      // locale boundary before a loader can use the value in a catalog path.
+      if (!canonicalizeLocale(targetLocale)) {
+        throw new Error('[next-fluent] Invalid request locale.');
+      }
       if (loadMessages) {
         return loadMessages(targetLocale);
       }

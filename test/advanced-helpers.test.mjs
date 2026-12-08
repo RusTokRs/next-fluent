@@ -80,6 +80,47 @@ test('call-time translation values override defaultTranslationValues', () => {
   assert.equal(t('header', { platform: 'NextFluent Custom' }), 'Powered by NextFluent Custom');
 });
 
+test('createI18n.getMessages validates explicit locales before invoking the loader', async () => {
+  const calls = [];
+  const runtime = createI18n({
+    locales: ['en'],
+    defaultLocale: 'en',
+    loadMessages: (locale) => {
+      calls.push(locale);
+      return 'hello = Hello';
+    },
+  });
+
+  await assert.rejects(runtime.getMessages('../../private'), /Invalid request locale/);
+  assert.deepEqual(calls, []);
+  assert.equal(await runtime.getMessages('en'), 'hello = Hello');
+  assert.deepEqual(calls, ['en']);
+});
+
+test('createI18n.getTranslations snapshots fallbackLocales before resolving the request locale', async () => {
+  const calls = [];
+  const runtime = createI18n({
+    locales: ['en', 'de', 'fr'],
+    defaultLocale: 'en',
+    loadMessages: async (locale) => {
+      calls.push(locale);
+      return locale === 'de'
+        ? 'only-de = German fallback'
+        : locale === 'fr'
+          ? 'only-fr = French fallback'
+          : 'base = English';
+    },
+  });
+
+  const fallbackLocales = ['de'];
+  const pending = runtime.getTranslations({ fallbackLocales });
+  fallbackLocales[0] = 'fr';
+  const t = await pending;
+
+  assert.equal(t('only-de'), 'German fallback');
+  assert.deepEqual(calls, ['en', 'de']);
+});
+
 test('createI18n exposes getFormatter, getStaticParams, and navigation on runtime', async () => {
   const runtime = createI18n({
     locales: ['en', 'ru'],

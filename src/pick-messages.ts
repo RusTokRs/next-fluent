@@ -1,6 +1,7 @@
 import { FluentSerializer, Resource, Visitor, type Message, type MessageReference, type Term, type TermReference } from '@fluent/syntax';
 import { effectiveMessages, junkEntries, parseFtlSources, unparsableCatalogError } from './ftl-parse';
 import { stripCatalogBom, toFluentSource, type MessageSource } from './catalog';
+import { withKebabKey } from './utils';
 import type { NamespaceSelection } from './types';
 import { namespaceSelectionToArray } from './namespace-selection';
 
@@ -48,7 +49,9 @@ function referencedEntries(entry: Message | Term): { terms: Set<string>; message
 }
 
 function matchesNamespace(id: string, namespace: string): boolean {
-  return id === namespace || id.startsWith(`${namespace}.`) || id.startsWith(`${namespace}-`);
+  // Match the same dot-to-hyphen namespace spelling used by buildKeyCandidates().
+  const prefix = withKebabKey(namespace.trim());
+  return id === prefix || id.startsWith(`${prefix}-`);
 }
 
 function matchesAnyNamespace(id: string, namespaces: readonly string[]): boolean {
@@ -84,9 +87,22 @@ export function pickMessages(
   // dependencies would disappear from the pruned payload without a trace.
   // Unrelated entries in other namespaces are pruned by design.
   const junk = junkEntries(resource);
-  const broken = junk.filter(
-    (entry) => entry.id !== undefined && matchesAnyNamespace(entry.id, namespaces)
-  );
+  const messagesById = new Map<string, Message>();
+  const termsById = new Map<string, Term>();
+  for (const entry of resource.body) {
+    if (entry.type === 'Message') messagesById.set(entry.id.name, entry);
+    else if (entry.type === 'Term') termsById.set(entry.id.name, entry);
+  }
+
+  // Junk is not a complete declaration. If a valid definition with the same
+  // id exists, Fluent keeps that definition and pruning must use it too.
+  const broken = junk.filter((entry) => {
+    if (entry.id === undefined || !matchesAnyNamespace(entry.id, namespaces)) return false;
+    const hasCompleteDefinition = entry.id.startsWith('-')
+      ? termsById.has(entry.id.slice(1))
+      : messagesById.has(entry.id);
+    return !hasCompleteDefinition;
+  });
   if (broken.length > 0) {
     const label = namespaces.length === 1
       ? `The "${namespaces[0]}" namespace`
@@ -108,13 +124,6 @@ export function pickMessages(
   const collectBrokenDependency = (id: string) => {
     for (const entry of junkById.get(id) ?? []) brokenDependencies.add(entry);
   };
-
-  const messagesById = new Map<string, Message>();
-  const termsById = new Map<string, Term>();
-  for (const entry of resource.body) {
-    if (entry.type === 'Message') messagesById.set(entry.id.name, entry);
-    else if (entry.type === 'Term') termsById.set(entry.id.name, entry);
-  }
 
   const keptMessageIds = new Set<string>();
   const keptTermIds = new Set<string>();

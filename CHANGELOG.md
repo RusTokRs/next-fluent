@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Namespace selection and request validation)
+
+- Match dotted namespace paths against the same kebab-case FTL ids used by translators, and ignore malformed declarations when a complete definition with the same ID remains effective.
+- Validate explicit locales passed to `createI18n().getMessages()` before calling application loaders; reject an explicit null `defaultLocale` instead of silently falling back to the global default.
+- Snapshot mutable `fallbackLocales` before `getTranslations()` awaits request-locale resolution, preserving the caller's selection for both global and instance-scoped loaders.
+
 ### Added (Namespace-aware loading)
 
 - Pass one or more requested namespaces to request-config and `createI18n` message loaders, allowing applications to read only the catalog files a route needs.

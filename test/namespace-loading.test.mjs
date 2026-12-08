@@ -30,6 +30,23 @@ test('pickMessages accepts multiple namespaces and keeps transitive references',
   assert.throws(() => pickMessages(CATALOG, sparse), /sparse/);
 });
 
+test('pickMessages matches dotted namespaces to the kebab-case FTL ids used by translators', () => {
+  const catalog = [
+    'app-nav-dashboard = Dashboard',
+    'app-nav-settings = Settings',
+    'marketing-title = Public',
+  ].join('\n');
+
+  const expected = ['app-nav-dashboard', 'app-nav-settings'];
+  assert.deepEqual(listMessageKeys(pickMessages(catalog, 'app.nav')).sort(), expected);
+  assert.deepEqual(listMessageKeys(pickMessages(catalog, ' app.nav ')).sort(), expected);
+});
+
+test('pickMessages ignores malformed declarations superseded by a complete definition', () => {
+  const catalog = 'checkout-title = {\n\ncheckout-title = Ready\n';
+  assert.deepEqual(listMessageKeys(pickMessages(catalog, 'checkout')), ['checkout-title']);
+});
+
 test('pickMessages rejects malformed transitive message and term dependencies', () => {
   const brokenMessage = 'checkout-title = { common-greeting }\ncommon-greeting = {\n';
   assert.throws(

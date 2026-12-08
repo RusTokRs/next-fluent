@@ -484,7 +484,9 @@ interpolate (`{ common-greeting }`, followed transitively). A reference is part
 of a message's meaning, so dropping it would leave the client bundle with a
 placeable that cannot be resolved and the key rendered in its place. Pass
 `{ keepTerms: false }` to leave the shared terms behind; message references are
-always kept.
+always kept. Dotted namespace paths use the same dot-to-hyphen mapping as
+translators: for example, `'app.nav'` selects FTL ids such as
+`app-nav-dashboard`. Surrounding whitespace is ignored.
 
 For an automatic server-to-client boundary, pass the same selection to
 `FluentServerProvider`:

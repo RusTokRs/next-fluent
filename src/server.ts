@@ -227,7 +227,9 @@ export async function getLocale(options?: ServerI18nOptions): Promise<string> {
   const allowedLocales = requestedLocales ?? (
     globalLocalesConfigured && globalLocales.length > 0 ? globalLocales : undefined
   );
-  const requestedDefaultLocale = suppliedDefaultLocale ?? globalDefaultLocale;
+  const requestedDefaultLocale = suppliedDefaultLocale === undefined
+    ? globalDefaultLocale
+    : suppliedDefaultLocale;
 
   if (options !== undefined) {
     validateI18nConfig({
@@ -703,7 +705,18 @@ export function getTranslations<
 export async function getTranslations(
   options?: string | ({ locale?: string } & GetTranslationsOptions)
 ): Promise<Translations> {
-  const explicitLocale = typeof options === 'object' && options ? options.locale : undefined;
+  // getLocale() is asynchronous. Snapshot the options object and its mutable
+  // fallback list before awaiting it, just as forLocale() does before loading
+  // request configuration.
+  const snapshot = typeof options === 'object' && options
+    ? {
+        ...options,
+        fallbackLocales: Array.isArray(options.fallbackLocales)
+          ? options.fallbackLocales.slice()
+          : options.fallbackLocales,
+      }
+    : options;
+  const explicitLocale = typeof snapshot === 'object' && snapshot ? snapshot.locale : undefined;
   const locale = explicitLocale ?? (await getLocale());
-  return forLocale(locale, options);
+  return forLocale(locale, snapshot);
 }
