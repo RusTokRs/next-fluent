@@ -1,6 +1,6 @@
 # Migrating from next-intl to next-fluent
 
-next-fluent implements the routing and API surface next-intl established, but
+The npm package is `@rustokrs/next-fluent` (the project and CLI are named `next-fluent`). It implements the routing and API surface next-intl established, but
 formats messages with [Project Fluent](https://projectfluent.org/) instead of
 ICU. This guide covers the mechanical migration; the conceptual differences are
 at the end.
@@ -63,7 +63,7 @@ message value while its siblings become attributes:
 
 ```ts
 // src/i18n/routing.ts
-import { defineRouting } from 'next-fluent/routing';
+import { defineRouting } from '@rustokrs/next-fluent/routing';
 
 export const routing = defineRouting({
   locales: ['en', 'de'],
@@ -95,7 +95,7 @@ The cookie default is another behavioural difference to check: next-intl writes 
 
 ```ts
 // middleware.ts (Next 15) or proxy.ts (Next 16)
-import { createI18nMiddleware } from 'next-fluent/middleware';
+import { createI18nMiddleware } from '@rustokrs/next-fluent/middleware';
 import { routing } from './src/i18n/routing';
 
 export default createI18nMiddleware(routing);
@@ -109,7 +109,7 @@ keep `/ueber-uns` canonical instead of redirecting to `/about`.
 
 ## 4. Server API
 
-| next-intl (`next-intl/server`) | next-fluent (`next-fluent/server`) |
+| next-intl (`next-intl/server`) | next-fluent (`@rustokrs/next-fluent/server`) |
 | --- | --- |
 | `getRequestConfig` | `setRequestConfig` |
 | `getTranslations(namespace?)` | `getTranslations(namespace?)` |
@@ -128,7 +128,7 @@ development rather than silently doing nothing.
 
 ```ts
 // src/i18n/navigation.ts
-import { createNavigation } from 'next-fluent/navigation';
+import { createNavigation } from '@rustokrs/next-fluent/navigation';
 import { routing } from './routing';
 
 export const { Link, redirect, usePathname, useRouter, getPathname } =
@@ -181,7 +181,7 @@ Or through the Next.js plugin, which regenerates during `next dev`:
 
 ```js
 // next.config.mjs
-import createNextFluentPlugin from 'next-fluent/plugin';
+import createNextFluentPlugin from '@rustokrs/next-fluent/plugin';
 const withNextFluent = createNextFluentPlugin('./src/i18n/request.ts', {
   typegen: { input: './messages', output: './next-fluent.d.ts' },
 });
