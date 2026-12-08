@@ -748,9 +748,11 @@ npx next-fluent check --input messages --reference en
 # [next-fluent] 2 issue(s) found.
 ```
 
-Missing, extra, duplicated and unparsable keys are reported per locale and the
-command exits non-zero, so translation gaps fail the build instead of shipping a
-fallback string. The same engine is available programmatically as
+Missing, extra, duplicated and unparsable keys are reported per locale. The
+check also validates Fluent message/term references, referenced message
+attributes, valueless message references, and cyclic dependency graphs. The
+`missing-reference` and `cyclic-reference` issue kinds fail the command before
+a broken catalog ships. The same engine is available programmatically as
 `checkCatalogs()` from `@rustokrs/next-fluent/check`.
 
 The server runtime reports the same class of problem from the other side: Fluent's
@@ -904,7 +906,7 @@ The analyzer never writes to a catalog. It is also available programmatically as
 | `createMessagesDeclaration` | ✅ plugin `typegen` option | regenerates during `next dev` |
 | JSON catalogs | ✅ | accepted wherever FTL text is, plus in the CLI |
 | — | `pickMessages()` | prune a catalog to one namespace for client payloads |
-| — | `next-fluent check` | cross-locale missing/extra/duplicate/parse report |
+| — | `next-fluent check` | cross-locale missing/extra/duplicate/parse and Fluent-reference report |
 | Message extraction from source | ✅ by design | not needed: the catalog is the source of truth, so `t('unknown')` is a compile error. `next-fluent check --usage` covers the other direction — dead keys and unverifiable call sites |
 
 ## Releasing
