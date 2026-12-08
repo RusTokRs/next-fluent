@@ -272,10 +272,12 @@ console.log(JSON.stringify(Object.keys(c)));`],
         `import { defineRouting } from '@rustokrs/next-fluent/routing';\n` +
         `import { createI18nMiddleware } from '@rustokrs/next-fluent/middleware';\n` +
         `import { getTranslations } from '@rustokrs/next-fluent/server';\n` +
+        `import { readCatalogFromRoot } from '@rustokrs/next-fluent/catalog-reader';\n` +
         `// @ts-expect-error The default root entry must not expose server-only APIs.\n` +
         `import { getMessages as getMessagesFromDefaultRoot } from '@rustokrs/next-fluent';\n\n` +
         `const routing = defineRouting({ locales: ['en', 'ru'], defaultLocale: 'en' });\n` +
         `const middleware = createI18nMiddleware(routing);\n` +
+        `export { readCatalogFromRoot };\n` +
         `const withNextFluent: ReturnType<typeof createNextFluentPlugin> = createNextFluentPlugin();\n\n` +
         `export default withNextFluent({ reactStrictMode: true });\n` +
         `export { middleware };\n` +

@@ -1,10 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { readCatalog, readCatalogFromRoot } from './catalog-reader';
-export { readCatalog, readCatalogFromRoot } from './catalog-reader';
+import { readCatalog } from './catalog-reader';
 import { generateTypeDeclarations } from './typegen';
 import { canonicalizeLocale } from './utils';
 import { validateTypegenCatalogOutput, writeTypegenCatalogOutput } from './catalog-output';
+
+export { readCatalog, readCatalogFromRoot } from './catalog-reader';
 
 /**
  * Node-side catalog I/O shared by the CLI and the Next.js plugin.
