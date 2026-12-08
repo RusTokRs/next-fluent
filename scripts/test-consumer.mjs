@@ -339,7 +339,7 @@ console.log(JSON.stringify(Object.keys(c)));`],
         );
     }
 
-    await writeFile(path.join(consumer, 'server-condition.mts'), ${JSON.stringify(serverFile)});
+    await writeFile(path.join(consumer, 'server-condition.mts'), "import {\n  FluentServerProvider,\n  getMessages,\n  getTranslations,\n} from 'next-fluent';\n\nexport async function renderOnServer() {\n  const [t, messages] = await Promise.all([getTranslations(), getMessages()]);\n  return { greeting: t('greeting'), messages };\n}\n\nvoid FluentServerProvider;\n");
     const reactServerMode = {
       compilerOptions: {
         strict: true,
@@ -363,7 +363,7 @@ console.log(JSON.stringify(Object.keys(c)));`],
       encoding: 'utf8',
     });
     if (serverCondition.status === 0) ok('root react-server condition exposes server APIs');
-    else bad('root react-server condition', (serverCondition.stdout + serverCondition.stderr).trim().split('\\n').slice(0, 6).join('\\n      '));
+    else bad('root react-server condition', (serverCondition.stdout + serverCondition.stderr).trim().split('\n').slice(0, 6).join('\n      '));
 
     // Negative control: the harness above must actually be able to fail, or a
     // green run proves nothing.
