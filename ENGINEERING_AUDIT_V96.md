@@ -14,4 +14,4 @@
 
 - Reproduced both directions against the CI-built package artifact before changing the implementation.
 - CI run 48058425674 completed all eight Node 22/24 × Next 15/16 × Linux/Windows matrix cells. ESLint, TypeScript, consumer contracts, unit/integration tests, Edge compatibility, coverage, real Next.js builds, multi-domain browser routing and bundle-size checks passed in every cell. Each job failed only at the final check-dist gate because dist/utils.js and dist/cjs/utils.cjs were stale.
-- Synchronized those two files from the CI-generated artifact 16167590526; final PR CI rerun is pending.
+- Synchronized those two files from the CI-generated artifact 16167590526; PR CI rerun triggered on the synchronized tree and its final result is pending.
