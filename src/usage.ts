@@ -857,53 +857,60 @@ const JSX_ORIGIN = '<FormattedMessage>';
  * text, because the masked copy no longer holds the key.
  */
 function jsxIdArgument(content: string, masked: string, tagStart: number): string | undefined {
+  let argument: string | undefined;
   let depth = 0;
-  let end = masked.length;
-  for (let i = tagStart; i < masked.length; i++) {
+  const attribute = /id\s*=/y;
+  const spread = /\{\s*\.\.\./y;
+  for (let i = tagStart + '<FormattedMessage'.length; i < masked.length; i++) {
     const ch = masked[i];
-    if (ch === '{') depth++;
-    else if (ch === '}') depth = Math.max(0, depth - 1);
-    else if (ch === '>' && depth === 0) {
-      end = i;
-      break;
+    if (depth === 0 && ch === '>') return argument;
+    if (ch === '{') {
+      // A later spread can overwrite a preceding explicit id; a later
+      // explicit id can in turn overwrite the spread.
+      spread.lastIndex = i;
+      if (depth === 0 && spread.test(masked)) {
+        if (argument !== undefined) argument = '...props';
+      }
+      depth++;
+      continue;
+    }
+    if (ch === '}') {
+      depth = Math.max(0, depth - 1);
+      continue;
+    }
+    if (depth !== 0 || !/\s/.test(masked[i - 1])) continue;
+    attribute.lastIndex = i;
+    if (!attribute.exec(masked)) continue;
+
+    let valueStart = attribute.lastIndex;
+    while (valueStart < content.length && /\s/.test(content[valueStart])) valueStart++;
+    const first = content[valueStart];
+    if (first === '{') {
+      let braces = 1;
+      let end = valueStart + 1;
+      for (; end < masked.length; end++) {
+        if (masked[end] === '{') braces++;
+        else if (masked[end] === '}' && --braces === 0) break;
+      }
+      if (braces !== 0) return undefined;
+      argument = stripComments(content.slice(valueStart + 1, end)).trim();
+      i = end;
+    } else if (first === '"' || first === "'") {
+      // JSX attribute text is not a JavaScript string literal: backslashes
+      // are literal characters. Entity decoding is deliberately conservative.
+      const end = content.indexOf(first, valueStart + 1);
+      if (end === -1) return undefined;
+      const raw = content.slice(valueStart + 1, end);
+      argument = /&(?:#\d+|#x[\da-f]+|[a-z][\w]*);/i.test(raw)
+        ? 'JSX entity expression'
+        : JSON.stringify(raw);
+      i = end;
+    } else {
+      argument = /^[^\s/>]+/.exec(content.slice(valueStart))?.[0];
+      i = valueStart + (argument?.length ?? 0) - 1;
     }
   }
-
-  const tag = masked.slice(tagStart, end);
-  const attribute = /(?:^|\s)id\s*=/.exec(tag);
-  if (!attribute) return undefined;
-
-  let i = tagStart + attribute.index + attribute[0].length;
-  while (i < content.length && /\s/.test(content[i])) i++;
-  const first = content[i];
-
-  if (first === '{') {
-    let braces = 0;
-    let quote: string | undefined;
-    for (let j = i; j < content.length; j++) {
-      const ch = content[j];
-      if (quote) {
-        if (ch === '\\') j++;
-        else if (ch === quote) quote = undefined;
-        continue;
-      }
-      if (ch === '"' || ch === "'" || ch === '`') {
-        quote = ch;
-        continue;
-      }
-      if (ch === '{') braces++;
-      else if (ch === '}') {
-        braces--;
-        if (braces === 0) return content.slice(i + 1, j).trim();
-      }
-    }
-    return undefined;
-  }
-
-  if (first === '"' || first === "'") return content.slice(i, skipLiteral(content, i));
-
-  // A bare attribute value (`id=key`): not a literal, handled as a dynamic site.
-  return /^[^\s/>]+/.exec(content.slice(i))?.[0];
+  return undefined;
 }
 
 interface UsageBinding {
@@ -963,9 +970,14 @@ function visibleUsageBinding(
       if (entries[middle].index < index) low = middle + 1;
       else high = middle;
     }
-    return low === 0
-      ? { binding: entries[0], beforeDeclaration: true }
-      : { binding: entries[low - 1], beforeDeclaration: false };
+    if (low > 0) return { binding: entries[low - 1], beforeDeclaration: false };
+    // Preserve the established forward-reference behavior for a single
+    // translator in this scope (for example a helper invoked after setup).
+    // Never use a declaration from a sibling scope to infer its namespace.
+    return {
+      binding: entries[0],
+      beforeDeclaration: entries.length !== 1 || !entries[0].translator,
+    };
   }
   return { beforeDeclaration: false };
 }
@@ -978,6 +990,47 @@ function isAliasEnd(content: string, masked: string, end: number): boolean {
   if (next === masked.length || masked[next] === ';' || masked[next] === '}') return true;
   return /[\r\n]/.test(content.slice(end, next)) &&
     !/[([.\x60?+\-*/%&|^<>=!,:]/.test(masked[next]);
+}
+
+/** Recognize named factory imports from the package, not arbitrary modules.
+ * Use masked code for syntax and the original source for the module literal. */
+function importedFactories(content: string, masked: string): Map<string, string> {
+  const aliases = new Map<string, string>(FACTORIES.map((name) => [name, name]));
+  const imports = /\bimport\s*\{([^{}]*)\}\s*from\b/g;
+  for (const match of masked.matchAll(imports)) {
+    let start = match.index + match[0].length;
+    // Comments between "from" and the literal are valid import syntax.
+    while (start < content.length) {
+      if (/\s/.test(content[start])) { start++; continue; }
+      if (content.startsWith('//', start)) {
+        const end = content.indexOf('\n', start + 2);
+        start = end === -1 ? content.length : end + 1;
+        continue;
+      }
+      if (content.startsWith('/*', start)) {
+        const end = content.indexOf('*/', start + 2);
+        start = end === -1 ? content.length : end + 2;
+        continue;
+      }
+      break;
+    }
+    const end = scanStringLiteral(content, start);
+    if (end === -1 || (content[start] !== "'" && content[start] !== '"')) continue;
+    const moduleName = staticString(content.slice(start, end));
+    for (const specifier of match[1].split(',')) {
+      const named = /^\s*([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?\s*$/.exec(specifier);
+      if (!named) continue;
+      const imported = named[1];
+      const local = named[2] ?? imported;
+      const allowed = moduleName === 'next-fluent' ||
+        (moduleName === 'next-fluent/client' && imported === 'useTranslations') ||
+        (moduleName === 'next-fluent/server' && imported === 'getTranslations') ||
+        (moduleName === 'next-fluent/factory' && imported === 'createTranslator');
+      if (allowed && FACTORIES.includes(imported)) aliases.set(local, imported);
+      else aliases.delete(local);
+    }
+  }
+  return aliases;
 }
 
 /** Finds translator bindings and the call sites that use them. */
@@ -1002,10 +1055,11 @@ export function collectCallSites(file: SourceFile): {
   const scopeAt = indexUsageScopes(masked);
   const declarations: { index: number; end: number; name: string; binding: UsageBinding }[] = [];
   const declarationPattern = /(?<![\w$])(const|let|var)\s+([A-Za-z_$][\w$]*)(?=\s*[=:;])/g;
-  const factoryInitializer = new RegExp(
-    '\\s*=\\s*(?:await\\s+)?(' + FACTORIES.join('|') + ')\\s*\\(',
-    'y'
-  );
+  const factories = importedFactories(content, masked);
+  // A bounded, simple qualified type annotation (optionally with a
+  // non-nested type-argument list). Complex types remain unrecognized.
+  const annotation = /\s*:\s*[A-Za-z_$][\w$]*(?:\s*\.\s*[A-Za-z_$][\w$]*)*(?:\s*<[^<>{};=()\r\n]*>)?/y;
+  const factoryInitializer = /\s*=\s*(?:await\s+)?([A-Za-z_$][\w$]*)\s*\(/y;
   const aliasInitializer = /\s*=\s*([A-Za-z_$][\w$]*)/y;
   const touched = new Set<UsageBinding[]>();
 
@@ -1043,17 +1097,22 @@ export function collectCallSites(file: SourceFile): {
   for (const entries of touched) entries.sort((a, b) => a.index - b.index);
 
   for (const { index, end, name, binding } of declarations) {
-    factoryInitializer.lastIndex = end;
+    annotation.lastIndex = end;
+    const initializerStart = annotation.exec(masked) ? annotation.lastIndex : end;
+    factoryInitializer.lastIndex = initializerStart;
     const factory = factoryInitializer.exec(masked);
-    if (factory) {
+    const factoryName = factory && factories.get(factory[1]);
+    // A local declaration shadows a factory import / conventional name.
+    if (factory && factoryName &&
+        !visibleUsageBinding(scopeAt(index), factory[1], index).binding) {
       const args = readArgumentList(content, factoryInitializer.lastIndex - 1);
       if (args === undefined) continue;
-      const { namespace, known } = factoryNamespace(factory[1], args);
+      const { namespace, known } = factoryNamespace(factoryName, args);
       binding.namespace = namespace;
       binding.known = known;
       binding.translator = true;
     } else if (binding.immutable) {
-      aliasInitializer.lastIndex = end;
+      aliasInitializer.lastIndex = initializerStart;
       const alias = aliasInitializer.exec(masked);
       if (!alias || !isAliasEnd(content, masked, aliasInitializer.lastIndex)) continue;
       const target = visibleUsageBinding(scopeAt(index), alias[1], index);
@@ -1079,7 +1138,7 @@ export function collectCallSites(file: SourceFile): {
 
   for (const match of masked.matchAll(callPattern)) {
     const name = match[1];
-    if ((!bindings.has(name) && !bareNames.has(name)) || FACTORIES.includes(name)) continue;
+    if (!bindings.has(name) && (!bareNames.has(name) || factories.has(name))) continue;
     let before = match.index - 1;
     while (before >= 0 && /\s/.test(masked[before])) before--;
     if (masked[before] === '#' ||
@@ -1097,7 +1156,11 @@ export function collectCallSites(file: SourceFile): {
     const args = readArgumentList(content, match.index + match[0].length - 1);
     if (args === undefined) continue;
     const argument = args[0] ?? '';
-    if (!recognized && staticString(argument) === undefined) continue;
+    // A conventional name used in a separate component may receive the
+    // translator through props. Keep the existing file-level evidence for
+    // dynamic-key reporting, without borrowing the sibling's namespace.
+    const possiblyPassedTranslator = binding === undefined && bindings.has(name);
+    if (!recognized && !possiblyPassedTranslator && staticString(argument) === undefined) continue;
     found.push({
       index: match.index,
       site: {

@@ -790,6 +790,9 @@ What it reads: every call shape of a translator — `t()`, `t?.()`, `t.rich()`,
 create one (`useTranslations`, `getTranslations` and `createTranslator`,
 including the namespace in its options argument), and
 `<FormattedMessage id="checkout-title" />`, which counts as a render of that key.
+Only the component's top-level `id` attribute is read; an overriding spread
+after that attribute makes its value dynamic. JSX entity-encoded IDs are
+currently treated as unverifiable.
 A literal may carry a type-level suffix (`t('key' as const)` or
 `t('key' satisfies Key)`): the compiler erases it, so the key is still known. An
 argument that is an *expression* (`t('key-' + suffix)`) is unverifiable rather
@@ -803,12 +806,15 @@ factory binding even if its namespace is also non-literal. Simple brace scopes,
 ordinary local declarations and simple function parameters prevent a sibling
 or shadowed binding from supplying the wrong namespace. Immutable aliases
 such as `const tr = t;` preserve the recognized namespace. The scanner recognizes
-ASCII identifiers including leading `$`, but is not a full JavaScript/TypeScript
-symbol resolver (complex parameters, reassignment, import aliases and typed
-declarations may remain unverifiable). When the file does not create the translator (a
-component that receives `t` from props, a callback parameter, an import), an
-expression argument is left alone: a name like `t` may not be a translator at all,
-and `const t = 5; t(3)` must not appear in the report. A *literal* key through
+ASCII identifiers including leading `$`, named factory import aliases from
+next-fluent entry points, and simple type annotations. It is not a full
+JavaScript/TypeScript symbol resolver: complex parameters, reassignment,
+namespace imports and complex types may remain unverifiable. A single visible
+forward declaration can resolve an earlier call, but sibling declarations
+never supply a namespace. A conventional name passed through props in a file
+that creates a translator with that name is still reported as dynamic when its
+key is unreadable. Without such evidence, unrelated expression calls such as
+`const t = 5; t(3)` are left alone. A *literal* key through
 such a translator is still matched against every namespace, and if it matches
 nothing it is reported as `dynamic` — never as `missing`.
 
