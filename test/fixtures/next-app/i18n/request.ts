@@ -1,4 +1,4 @@
-import { setRequestConfig } from 'next-fluent/server';
+import { setRequestConfig } from '@rustokrs/next-fluent/server';
 
 export default setRequestConfig(({ locale }) => {
   const resolvedLocale = locale ?? 'en';
