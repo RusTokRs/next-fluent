@@ -361,7 +361,7 @@ async function resolveConfigFn(): Promise<RequestConfigFn | null> {
 /**
  * Request-scoped dedupe of config loader invocations. `cache()` memoizes within
  * a React request/render scope, so repeated `getTranslations()` calls in one
- * request run `loadMessages` once per (loader, locale) — including the
+ * request run `loadMessages` once per (loader, locale, namespace selection) — including the
  * instance-scoped loaders used by `createI18n`.
  */
 const runConfigFn = cache(
@@ -396,9 +396,10 @@ async function loadConfig(
   if (!canonicalizeLocale(locale)) {
     throw new Error('[next-fluent] Invalid request locale.');
   }
+  const namespaceKey = namespaceSelectionCacheKey(namespace);
   const configFn = override ?? await resolveConfigFn();
   if (!configFn) return { locale, messages: '' };
-  const result = await runConfigFn(configFn, locale, namespaceSelectionCacheKey(namespace));
+  const result = await runConfigFn(configFn, locale, namespaceKey);
   if (
     !result ||
     (typeof result.messages !== 'string' &&
@@ -618,6 +619,8 @@ export async function forLocale(
     getMessageFallback = options.getMessageFallback;
   }
 
+  // Validate even when explicit messages bypass the request loader.
+  namespaceSelectionCacheKey(namespace);
   const store = getRequestStore();
   const config = explicitMessages !== undefined
     ? undefined

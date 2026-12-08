@@ -30,6 +30,20 @@ test('pickMessages accepts multiple namespaces and keeps transitive references',
   assert.throws(() => pickMessages(CATALOG, sparse), /sparse/);
 });
 
+test('namespace selections are validated even when no request loader is configured', async () => {
+  const previous = server.getRequestConfig();
+  try {
+    server.setRequestConfig(undefined);
+    await assert.rejects(server.forLocale('en', '../private'), /path-safe/);
+    await assert.rejects(
+      server.forLocale('en', { messages: 'hello = Hello', namespace: '../private' }),
+      /path-safe/
+    );
+  } finally {
+    server.setRequestConfig(previous ?? undefined);
+  }
+});
+
 test('forLocale forwards a namespace to request config and its fallback loader', async () => {
   const previous = server.getRequestConfig();
   const calls = [];
