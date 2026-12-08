@@ -376,7 +376,8 @@ async function loadConfig(locale: string, override?: RequestConfigFn): Promise<R
   }
   // Instance-scoped loaders and configs for other locales must not leak
   // side-channel values into the active request's shared store.
-  if (!override && isCurrentRequestLocale(locale)) {
+  const effectiveLocale = normalizedResult.locale ?? locale;
+  if (!override && isCurrentRequestLocale(effectiveLocale)) {
     const store = getRequestStore();
     store.defaultTranslationValues ??= normalizedResult.defaultTranslationValues;
     store.timeZone ??= normalizedResult.timeZone;
@@ -406,7 +407,7 @@ export async function getRequestConfigSnapshot(localeArg?: string): Promise<Requ
   const result = await loadConfig(requestedLocale);
   const store = getRequestStore();
   const locale = (result.locale && canonicalizeLocale(result.locale)) || requestedLocale;
-  const belongsToRequest = isCurrentRequestLocale(requestedLocale);
+  const belongsToRequest = isCurrentRequestLocale(locale);
   const timeZone = result.timeZone ?? (
     belongsToRequest ? store.timeZone ?? getTimeZone() : getSystemTimeZone()
   );
@@ -451,7 +452,7 @@ export async function getFormatter(options?: {
   const locale = options?.locale ?? (await getLocale());
   const config = await loadConfig(locale);
   const store = getRequestStore();
-  const requestDefaults = isCurrentRequestLocale(locale) ? store : undefined;
+  const requestDefaults = isCurrentRequestLocale(config.locale ?? locale) ? store : undefined;
   const timeZone = options?.timeZone ?? config.timeZone ??
     requestDefaults?.timeZone ?? getSystemTimeZone();
   return createFormatter({
@@ -550,7 +551,7 @@ export async function forLocale(
   const effectiveLocale = config?.locale ?? locale;
   fallbackLocale ??= config?.fallbackLocale;
   fallbackMessages ??= config?.fallbackMessages;
-  const requestDefaults = !requestConfig && isCurrentRequestLocale(locale) ? store : undefined;
+  const requestDefaults = !requestConfig && isCurrentRequestLocale(effectiveLocale) ? store : undefined;
   defaultTranslationValues ??= config?.defaultTranslationValues ?? requestDefaults?.defaultTranslationValues;
   strictNamespace ??= config?.strictNamespace ?? requestDefaults?.strictNamespace;
   useIsolating ??= config?.useIsolating ?? requestDefaults?.useIsolating;

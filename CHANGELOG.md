@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Server request isolation)
+
+- Keep request-scoped locale defaults isolated when a request-config loader resolves the requested locale to a different effective locale; snapshots and formatters no longer borrow or overwrite another locale's time zone, clock, or other defaults.
+
 ### Fixed (Release tooling)
 
 - Verify consumer imports and declarations against the actual npm tarball rather than a repository symlink; resolve ESM imports from the isolated consumer and retain the CI-selected peer versions.
