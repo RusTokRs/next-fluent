@@ -280,3 +280,15 @@ test('setRequestLocale wins when locale detection is already awaiting Next reque
   );
   assert.equal(resolved, 'ru');
 });
+
+test('getLocale does not swallow an unsupported concurrent setRequestLocale value', async () => {
+  await withNextRequest(
+    { 'x-next-locale': 'en' },
+    {},
+    async () => {
+      const pending = server.getLocale({ locales: ['en'], defaultLocale: 'en' });
+      server.setRequestLocale('ru', ['ru']);
+      await assert.rejects(pending, /Unsupported request locale: ru/);
+    }
+  );
+});

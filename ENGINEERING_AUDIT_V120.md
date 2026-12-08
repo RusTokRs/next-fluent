@@ -16,3 +16,8 @@
 - No local tests were run at the owner's request.
 - V119's dependency security audit passed. Its main CI matrix was still in progress when V120 was prepared; three completed matrix cells had passed build, lint, typecheck, consumer contract and tests through the final `check-dist` step, where they failed only because tracked `dist/` had not yet been regenerated and committed.
 - The V120 CI run will produce a fresh `generated-dist` artifact on the designated Ubuntu Node 22 / Next 15 matrix cell. The artifact must be synchronized in a follow-up commit; `dist/` is not hand-edited.
+
+
+### Follow-up correction
+
+The post-await request-store check is intentionally outside the catch used for unavailable Next request APIs. This preserves the existing fail-closed behavior when a concurrently stored explicit locale conflicts with a per-call allow-list; a regression test covers that case.

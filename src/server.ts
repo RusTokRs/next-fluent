@@ -267,17 +267,23 @@ export async function getLocale(options?: ServerI18nOptions): Promise<string> {
     'NEXT_LOCALE',
   ];
 
+  let headerStore: { get(name: string): string | null } | undefined;
+  let cookieStore: { get(name: string): { value: string } | undefined } | undefined;
   try {
     const { headers, cookies } = await import('next/headers.js').catch(() => import('next/headers'));
-    const headerStore = await headers();
-    const cookieStore = await cookies();
+    headerStore = await headers();
+    cookieStore = await cookies();
+  } catch {
+    // Outside request context (e.g. build time or static export)
+  }
 
-    // A sibling component may have called setRequestLocale() while the
-    // asynchronous Next request APIs were resolving. An explicit route locale
-    // takes precedence over detection, even when getLocale() started first.
-    const concurrentStoredLocale = resolveStoredLocale();
-    if (concurrentStoredLocale !== undefined) return concurrentStoredLocale;
+  // This check deliberately sits outside the request-API catch: an explicit
+  // locale that conflicts with this call's allow-list must remain an error.
+  // A sibling may have called setRequestLocale() while headers/cookies awaited.
+  const concurrentStoredLocale = resolveStoredLocale();
+  if (concurrentStoredLocale !== undefined) return concurrentStoredLocale;
 
+  if (headerStore && cookieStore) {
     // 1. Primary effective header with allow-list validation
     const rawHeader = headerStore.get(headerKey);
     if (allowedLocales) {
@@ -321,8 +327,6 @@ export async function getLocale(options?: ServerI18nOptions): Promise<string> {
         return resolved;
       }
     }
-  } catch {
-    // Outside request context (e.g. build time or static export)
   }
 
   store.locale = defLocale;

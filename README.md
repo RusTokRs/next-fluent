@@ -923,9 +923,7 @@ The analyzer never writes to a catalog. It is also available programmatically as
 ## Releasing
 
 Releases are cut from `main` by publishing a GitHub Release (or running the
-**Publish** workflow manually, which defaults to `npm publish --dry-run`). A real
-manual publication requires the `main` branch, not a tag named `main`. Release
-tags must match the package version and point to a commit reachable from `main`. The
+**Publish** workflow manually, which defaults to `npm publish --dry-run`). The
 workflow runs the full gate — `npm run check`, i.e. build, `dist` freshness,
 lint, types, edge bundle, unit tests, consumer contract, size budgets, typegen
 types and both Next integrations — and only then publishes with provenance.

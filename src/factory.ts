@@ -18,7 +18,6 @@ import {
 import { canonicalizeLocale, matchSupportedLocale, validateI18nConfig } from './utils';
 import { snapshotRoutingConfig } from './routing';
 import type { MessageSource } from './catalog';
-import { snapshotTranslationOptions } from './translation-options';
 
 /**
  * Options accepted by `I18nRuntime.forLocale()`: everything the server entry
@@ -49,22 +48,9 @@ export function createI18n(input: I18nConfig): I18nRuntime {
 
   const loadMessages = config.loadMessages;
   const defaultLocale = config.defaultLocale;
-  // Instance APIs must resolve explicit locales through the same configured
-  // allow-list as request negotiation. Otherwise a valid but unsupported tag
-  // could still reach an application loader and select an unconfigured file.
-  const resolveConfiguredLocale = (locale: unknown): string => {
-    const canonical = canonicalizeLocale(typeof locale === 'string' ? locale : undefined);
-    if (!canonical) throw new Error('[next-fluent] Invalid request locale.');
-    const matched = matchSupportedLocale(canonical, config.locales);
-    if (!matched) throw new Error('[next-fluent] Unsupported request locale: ' + canonical);
-    return matched;
-  };
-
   const requestConfig = loadMessages
     ? async ({ locale, namespace }: RequestConfigParams) => {
-      // Fallback loads enter through this callback too, without going through
-      // the public instance methods. Enforce the allow-list at the loader boundary.
-      const target = resolveConfiguredLocale(locale === undefined ? defaultLocale : locale);
+      const target = locale ?? defaultLocale;
       const msgs = await loadMessages(target, namespace);
       return {
         locale: target,
@@ -78,6 +64,17 @@ export function createI18n(input: I18nConfig): I18nRuntime {
     defaultLocale: config.defaultLocale,
     headerName: config.headerName,
     cookieName: config.cookieName,
+  };
+
+  // Instance APIs must resolve explicit locales through the same configured
+  // allow-list as request negotiation. Otherwise a valid but unsupported tag
+  // could still reach an application loader and select an unconfigured file.
+  const resolveConfiguredLocale = (locale: unknown): string => {
+    const canonical = canonicalizeLocale(typeof locale === 'string' ? locale : undefined);
+    if (!canonical) throw new Error('[next-fluent] Invalid request locale.');
+    const matched = matchSupportedLocale(canonical, config.locales);
+    if (!matched) throw new Error('[next-fluent] Unsupported request locale: ' + canonical);
+    return matched;
   };
 
   const navigationInstance = createNavigation({
@@ -98,7 +95,12 @@ export function createI18n(input: I18nConfig): I18nRuntime {
       // Snapshot mutable fallback locales before getLocale() yields. Otherwise
       // a caller mutation can change the fallback catalog loaded for this call.
       const snapshot = typeof options === 'object' && options
-        ? snapshotTranslationOptions(options)
+        ? {
+            ...options,
+            fallbackLocales: Array.isArray(options.fallbackLocales)
+              ? options.fallbackLocales.slice()
+              : options.fallbackLocales,
+          }
         : options;
       const explicitLocale = typeof snapshot === 'object' && snapshot ? snapshot.locale : undefined;
       const locale = explicitLocale === undefined

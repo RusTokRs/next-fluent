@@ -314,9 +314,7 @@ if (command === 'check') {
     hardUsageIssues.length > 0 ||
     (options.strictUsage && softUsageIssues.length > 0);
 
-  // stdout can be asynchronous when redirected to a pipe. Let Node drain
-  // the complete report (especially JSON) instead of terminating mid-write.
-  process.exitCode = failed ? 1 : 0;
+  process.exit(failed ? 1 : 0);
 }
 
 // ---------------------------------------------------------------------------
