@@ -7,7 +7,7 @@ name: Publish
 #
 # Authentication: with the repository's `NPM_TOKEN` secret set, that token is
 # used. Without it, npm's trusted publishing (OIDC) is used — configure this
-# repository as a trusted publisher for the package on npmjs.com and no secret
+# repository as a trusted publisher for @rustokrs/next-fluent on npmjs.com and no secret
 # is needed at all.
 
 on:
