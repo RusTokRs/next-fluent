@@ -203,12 +203,18 @@ export function localizePath(
     }
   }
   const target = externalTemplate(match.template, targetLocale, pathnames);
-  return { pathname: renderTemplate(target, params), consumed: Object.keys(match.params).concat(
-    segments(target).flatMap((part) => {
-      const value = parameter(part);
-      return value ? [value.name] : [];
-    })
-  ) };
+  // An absent optional catch-all is represented by an empty array so it can
+  // still render as an omitted segment. It is not a path value, however, and
+  // must not consume a same-named search parameter from a string href.
+  const consumed = new Set<string>();
+  for (const part of segments(target)) {
+    const variable = parameter(part);
+    if (!variable) continue;
+    const value = params[variable.name];
+    if (value === undefined || (Array.isArray(value) && value.length === 0)) continue;
+    consumed.add(variable.name);
+  }
+  return { pathname: renderTemplate(target, params), consumed: [...consumed] };
 }
 
 export function rewriteLocalizedPath(

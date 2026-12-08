@@ -1,11 +1,12 @@
 # Индекс аудитов
 
-Восемьдесят один проход независимого инженерного аудита. Документы лежат в корне
+Восемьдесят два прохода независимого инженерного аудита. Документы лежат в корне
 репозитория; этот файл — только навигация и статус, чтобы не перечитывать
 историю целиком.
 
 | Проход | Документ | Дата | Объём | Статус |
 | --- | --- | --- | --- | --- |
+| V82-01 | [`ENGINEERING_AUDIT_V82.md`](../ENGINEERING_AUDIT_V82.md) | 08.12.2026 | Do not consume search parameters for an absent optional catch-all path value | Source and regression test committed; CI pending |
 | V81-01 | [`ENGINEERING_AUDIT_V81.md`](../ENGINEERING_AUDIT_V81.md) | 08.12.2026 | Rebase client bundle ceilings after V42/V58 routing and URL-safety correctness work; retain measured headroom | CI rebaseline documented; functional matrix passed; generated dist sync remains open |
 | V80-01 | [`ENGINEERING_AUDIT_V80.md`](../ENGINEERING_AUDIT_V80.md) | 08.12.2026 | Reject encoded slash segments that conceal decoded dot-segment traversal while preserving harmless encoded slashes | Source and regression cases committed; CI pending; bundle-size and dist-sync gates remain open |
 | V79-01 | [`ENGINEERING_AUDIT_V79.md`](../ENGINEERING_AUDIT_V79.md) | 08.12.2026 | Deduplicate encoded path-segment safety checks shared by navigation, route engine and locale-prefix validation | Refactor committed; CI will measure exact bundle delta and regression tests |
