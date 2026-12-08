@@ -7,10 +7,10 @@ The high-performance Project Fluent alternative to `next-intl`.
 ## Features
 
 - **Project Fluent Engine**: Full support for Mozilla Fluent syntax, asymmetric localization, terms (`-brand`), complex pluralization (`one`/`few`/`many`), selectors, and variables via official `@fluent/bundle`.
-- **First-Class App Router Support**: Strict separation between Server Components (`next-fluent/server`) and Client Components (`next-fluent/client`), fully compatible with React 19.
+- **First-Class App Router Support**: Strict separation between Server Components (`@rustokrs/next-fluent/server`) and Client Components (`@rustokrs/next-fluent/client`), fully compatible with React 19.
 - **Rich Text & React Node Interpolation** (via `t.rich()` / `<FormattedMessage>`): Pass React components directly into message variables (`{ user: <UserProfile /> }`) and format interactive tags (`<link>docs</link>`, `<br>`). Plain `t()` always returns a string and refuses React-element interpolation.
 - **Locale-Aware Routing & Navigation**: Centralized `defineRouting` with localized pathnames (`/about` -> `/about-us` / `/o-nas`), custom domain routing, and automatic URL rewriting without 404s.
-- **Next.js Webpack & Turbopack Plugin**: Seamless zero-boilerplate configuration binding via `next-fluent/plugin`.
+- **Next.js Webpack & Turbopack Plugin**: Seamless zero-boilerplate configuration binding via `@rustokrs/next-fluent/plugin`.
 - **Synchronized Request Snapshot**: `<FluentServerProvider>` passes messages, fallback messages, serializable default values, time zone, and `now` from the server request snapshot to Client Components. A configured `fallbackLocale` without `fallbackMessages` loads the fallback catalog; explicitly empty fallback messages suppress that load.
 - **Full Type Safety**: Type generation powered by `@fluent/syntax` AST with TypeScript declaration merging (`declare global { interface FluentMessages extends AppMessages {} }`) and automatic namespace key autocompletion.
 - **Static Rendering**: `setRequestLocale()` keeps localized routes prerenderable (`●`/`○` in `next build`); the CI fixture asserts it.
@@ -25,8 +25,10 @@ The high-performance Project Fluent alternative to `next-intl`.
 ## Installation
 
 ```bash
-npm install next-fluent
+npm install @rustokrs/next-fluent
 ```
+
+The npm package is scoped as `@rustokrs/next-fluent`; the CLI command remains `next-fluent`.
 
 ### Cache Components (Next.js 16)
 
@@ -37,7 +39,7 @@ reads request data inside `<Suspense>` prerenders as **Partial Prerender**:
 ```tsx
 import { Suspense } from 'react';
 import { headers } from 'next/headers';
-import { getTranslations } from 'next-fluent/server';
+import { getTranslations } from '@rustokrs/next-fluent/server';
 
 async function Greeting() {
   const ua = (await headers()).get('user-agent');   // dynamic
@@ -92,7 +94,7 @@ not dropped.
 Wrap your Next.js config with `createNextFluentPlugin` to automatically bind your server request config across Webpack and Turbopack:
 
 ```javascript
-import createNextFluentPlugin from 'next-fluent/plugin';
+import createNextFluentPlugin from '@rustokrs/next-fluent/plugin';
 
 const withNextFluent = createNextFluentPlugin('./src/i18n/request.ts');
 
@@ -107,7 +109,7 @@ plugin ships a real CJS build whose `module.exports` *is* the factory, so there
 is no `.default` to remember:
 
 ```javascript
-const createNextFluentPlugin = require('next-fluent/plugin');
+const createNextFluentPlugin = require('@rustokrs/next-fluent/plugin');
 
 const withNextFluent = createNextFluentPlugin('./src/i18n/request.ts');
 
@@ -122,7 +124,7 @@ module.exports = withNextFluent(nextConfig);
 Define your locales, prefixes, and optional localized URL slugs:
 
 ```typescript
-import { defineRouting } from 'next-fluent/routing';
+import { defineRouting } from '@rustokrs/next-fluent/routing';
 
 export const routing = defineRouting({
   locales: ['en', 'ru', 'de'] as const,
@@ -217,7 +219,7 @@ omitted port.
 Configure message catalogs and request-level settings:
 
 ```typescript
-import { setRequestConfig } from 'next-fluent/server';
+import { setRequestConfig } from '@rustokrs/next-fluent/server';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { routing } from './routing';
@@ -241,7 +243,7 @@ export default setRequestConfig(async ({ locale }) => {
 Enable automatic URL prefixing, internal rewrites for App Router `[locale]` folders, and `Accept-Language` detection:
 
 ```typescript
-import { createI18nMiddleware } from 'next-fluent/middleware';
+import { createI18nMiddleware } from '@rustokrs/next-fluent/middleware';
 import { routing } from './src/i18n/routing';
 
 export default createI18nMiddleware(routing);
@@ -257,13 +259,13 @@ export const config = {
 
 Catalog fallback uses structural parents, symmetric CLDR regional-script equivalents, and the same-language regional parent table from CLDR 48.2. Region-qualified requests can try their likely-script spelling even when it matches the language default (`ru-RU → ru-Cyrl-RU → ru-Cyrl`); an explicit script is removed only when it matches the region's likely script (`en-Latn-GB → en-GB → en-001`). Conflicting scripts are never discarded (`az-Latn-IR` does not fall back through `az-IR`). Unknown `Zzzz` script and `ZZ` region markers retain exact catalog priority but are treated as absent for later fallback. Regional inheritance never introduces another language. Exact configured extension-bearing identities remain supported for compatibility. Locale tags are bounded to 64 UTF-8 bytes before parsing and to 64 bytes after canonicalization.
 
-For custom host negotiation, import `parseAcceptLanguage` or `acceptedLanguageRanges` from `next-fluent/utils`. Both bound the raw header to 4096 UTF-8 bytes and 64 comma-separated ranges, skip malformed ranges, and use exact integer thousandths. The former retains wildcard and q=0 preferences; the latter returns distinct positive, non-wildcard canonical locales. `resolveAcceptLanguage` uses the same syntax boundary, with its existing supported-locale and wildcard policy.
+For custom host negotiation, import `parseAcceptLanguage` or `acceptedLanguageRanges` from `@rustokrs/next-fluent/utils`. Both bound the raw header to 4096 UTF-8 bytes and 64 comma-separated ranges, skip malformed ranges, and use exact integer thousandths. The former retains wildcard and q=0 preferences; the latter returns distinct positive, non-wildcard canonical locales. `resolveAcceptLanguage` uses the same syntax boundary, with its existing supported-locale and wildcard policy.
 
 `getLocale()` prefers, in order: the locale forwarded by the middleware, the locale cookie, `Accept-Language`, and finally `defaultLocale`. The last two need a list of locales to choose *from* — without one the browser's preference is never consulted and every request falls back to the default. Declare the list once, in a module only the server imports:
 
 ```typescript
 // src/i18n/server-config.ts
-import { configureServerI18n } from 'next-fluent/server';
+import { configureServerI18n } from '@rustokrs/next-fluent/server';
 import { routing } from './routing';
 
 configureServerI18n({ locales: routing.locales, defaultLocale: routing.defaultLocale });
@@ -280,9 +282,9 @@ Without this module, `Accept-Language` detection is silently inert and `createI1
 
 ```tsx
 import { notFound } from 'next/navigation';
-import { FluentServerProvider } from 'next-fluent/server-provider';
-import { setRequestLocale, getStaticParams } from 'next-fluent/server';
-import { getLocaleDirection, hasLocale } from 'next-fluent';
+import { FluentServerProvider } from '@rustokrs/next-fluent/server-provider';
+import { setRequestLocale, getStaticParams } from '@rustokrs/next-fluent/server';
+import { getLocaleDirection, hasLocale } from '@rustokrs/next-fluent';
 import { routing } from '@/i18n/routing';
 
 export function generateStaticParams() {
@@ -322,7 +324,7 @@ Custom Fluent functions and callback-based rich values must be registered in a C
 Create type-safe, locale-aware navigation components and hooks:
 
 ```typescript
-import { createNavigation } from 'next-fluent/navigation';
+import { createNavigation } from '@rustokrs/next-fluent/navigation';
 import { routing } from './routing';
 
 export const { Link, redirect, usePathname, useRouter, getPathname, config } =
@@ -356,7 +358,7 @@ back to `defaultLocale`. Pass `locale` explicitly when the switch is the point o
 ### Server Components (RSC)
 
 ```tsx
-import { getTranslations } from 'next-fluent/server';
+import { getTranslations } from '@rustokrs/next-fluent/server';
 
 export default async function StorePage() {
   const t = await getTranslations('Storefront');
@@ -375,7 +377,7 @@ export default async function StorePage() {
 ```tsx
 'use client';
 
-import { useTranslations, useLocale } from 'next-fluent/client';
+import { useTranslations, useLocale } from '@rustokrs/next-fluent/client';
 import { Link } from '@/i18n/navigation';
 
 export function Navigation() {
@@ -466,7 +468,7 @@ and compares the effective (last) message definition, including its attributes.
 ### Sending a client component only what it renders
 
 ```tsx
-import { pickMessages } from 'next-fluent/messages';
+import { pickMessages } from '@rustokrs/next-fluent/messages';
 
 <FluentProvider
   locale={locale}
@@ -492,8 +494,8 @@ payload with missing text.
 Route missing or unformattable messages into your own monitoring instead of the console:
 
 ```ts
-import { setRequestConfig } from 'next-fluent/server';
-import { FluentErrorCode } from 'next-fluent';
+import { setRequestConfig } from '@rustokrs/next-fluent/server';
+import { FluentErrorCode } from '@rustokrs/next-fluent';
 
 export default setRequestConfig(async ({ locale }) => ({
   locale,
@@ -555,7 +557,7 @@ request config, and every message can call them:
 
 ```ts
 // src/i18n/request.ts
-import { createDefaultFunctions } from 'next-fluent';
+import { createDefaultFunctions } from '@rustokrs/next-fluent';
 
 export default setRequestConfig(async ({ locale }) => ({
   locale,
@@ -583,7 +585,7 @@ is the same for all of them — define them on the client side too:
 
 ```tsx
 'use client';
-import { FluentProvider } from 'next-fluent';
+import { FluentProvider } from '@rustokrs/next-fluent';
 import { BRL } from '@/i18n/functions';   // a module both sides can import
 
 export function ClientProviders({ locale, messages, children }) {
@@ -656,7 +658,7 @@ Or let the Next.js plugin regenerate during `next dev`:
 
 ```js
 // next.config.mjs
-import createNextFluentPlugin from 'next-fluent/plugin';
+import createNextFluentPlugin from '@rustokrs/next-fluent/plugin';
 
 const withNextFluent = createNextFluentPlugin('./src/i18n/request.ts', {
   typegen: { input: './messages', output: './src/types/i18n.d.ts' },
@@ -710,7 +712,7 @@ npx next-fluent check --input messages --reference en
 Missing, extra, duplicated and unparsable keys are reported per locale and the
 command exits non-zero, so translation gaps fail the build instead of shipping a
 fallback string. The same engine is available programmatically as
-`checkCatalogs()` from `next-fluent/check`.
+`checkCatalogs()` from `@rustokrs/next-fluent/check`.
 
 The server runtime reports the same class of problem from the other side: Fluent's
 runtime parser drops a message it cannot read *without any error*, so the only
@@ -832,7 +834,7 @@ such a translator is still matched against every namespace, and if it matches
 nothing it is reported as `dynamic` — never as `missing`.
 
 The analyzer never writes to a catalog. It is also available programmatically as
-`analyzeUsage()` / `formatUsageReport()` from `next-fluent/usage`.
+`analyzeUsage()` / `formatUsageReport()` from `@rustokrs/next-fluent/usage`.
 
 ---
 
