@@ -13,7 +13,7 @@ import * as server from '../dist/server.js';
 const silent = { onError: () => {} };
 
 // ---------------------------------------------------------------------------
-// plugin.ts — the config wrapper that wires `next-fluent/config` and typegen
+// plugin.ts — the config wrapper that wires `@rustokrs/next-fluent/config` and typegen
 // ---------------------------------------------------------------------------
 
 test('the plugin aliases next-fluent/config for webpack and turbopack', () => {
@@ -24,11 +24,11 @@ test('the plugin aliases next-fluent/config for webpack and turbopack', () => {
   // assert the destination, not the separator style.
   const pointsAtRequestConfig = (value) =>
     value.split(path.sep).join('/').endsWith('src/i18n/request.ts');
-  assert.ok(pointsAtRequestConfig(config.turbopack.resolveAlias['next-fluent/config']));
+  assert.ok(pointsAtRequestConfig(config.turbopack.resolveAlias['@rustokrs/next-fluent/config']));
   assert.equal(config.turbopack.resolveAlias.other, './other.ts', 'existing aliases must survive');
 
   const webpackConfig = config.webpack({ resolve: { alias: { keep: 'keep' } } }, {});
-  assert.ok(pointsAtRequestConfig(webpackConfig.resolve.alias['next-fluent/config']));
+  assert.ok(pointsAtRequestConfig(webpackConfig.resolve.alias['@rustokrs/next-fluent/config']));
   assert.equal(webpackConfig.resolve.alias.keep, 'keep');
   // The plugin owns the aliases it was asked to add, not the whole config.
   assert.equal(config.webpack({}, {}).resolve.alias.keep, undefined);
@@ -47,7 +47,7 @@ test('the plugin chains an existing webpack function', () => {
   const result = config.webpack({ resolve: { alias: {} } }, { isServer: true });
   assert.deepEqual(calls, [{ isServer: true }]);
   assert.equal(result.marked, true);
-  assert.ok(result.resolve.alias['next-fluent/config']);
+  assert.ok(result.resolve.alias['@rustokrs/next-fluent/config']);
 });
 
 test('typegen runs while the config is evaluated', (t) => {
