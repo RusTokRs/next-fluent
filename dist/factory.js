@@ -14,9 +14,9 @@ function createI18n(input) {
   const middlewareFn = createI18nMiddleware(config);
   const loadMessages = config.loadMessages;
   const defaultLocale = config.defaultLocale;
-  const requestConfig = loadMessages ? async ({ locale }) => {
+  const requestConfig = loadMessages ? async ({ locale, namespace }) => {
     const target = locale ?? defaultLocale;
-    const msgs = await loadMessages(target);
+    const msgs = await loadMessages(target, namespace);
     return {
       locale: target,
       messages: msgs

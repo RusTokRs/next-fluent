@@ -1,5 +1,5 @@
 import type { FluentFunction } from '@fluent/bundle';
-import type { DefaultKey, Formatter, Formats, FluentMessages, GetMessageFallbackFn, GetTranslationsOptions, OnErrorFn, RequestConfigFn, RequestConfigResult, RichTranslationValues, Translations, NamespaceArgs, NamespaceKeys } from './types';
+import type { DefaultKey, Formatter, Formats, FluentMessages, GetMessageFallbackFn, GetTranslationsOptions, OnErrorFn, RequestConfigFn, RequestConfigResult, RichTranslationValues, Translations, NamespaceArgs, NamespaceKeys, NamespaceSelection } from './types';
 import { type MessageSource } from './catalog';
 export interface ServerI18nOptions {
     locales?: readonly string[];
@@ -40,7 +40,7 @@ export { getRequestStore, type RequestStore } from './request-store';
 export declare function setRequestLocale(locale: string, locales?: readonly string[]): void;
 export declare function getLocale(options?: ServerI18nOptions): Promise<string>;
 export declare function getMessages(localeArg?: string): Promise<MessageSource>;
-export declare function getRequestConfigSnapshot(localeArg?: string): Promise<RequestConfigResult & {
+export declare function getRequestConfigSnapshot(localeArg?: string, namespace?: NamespaceSelection): Promise<RequestConfigResult & {
     locale: string;
     timeZone: string;
     now: Date;

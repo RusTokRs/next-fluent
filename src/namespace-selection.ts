@@ -42,7 +42,7 @@ export function normalizeNamespaceSelection(
 /** Stable cache identity for a loader's namespace selection. */
 export function namespaceSelectionCacheKey(value: NamespaceSelection | undefined): string {
   const normalized = normalizeNamespaceSelection(value);
-  return normalized === undefined ? '' : JSON.stringify(normalized)!;
+  return normalized === undefined ? '' : JSON.stringify(normalized);
 }
 
 /** Restore a normalized selection from the opaque cache key. */

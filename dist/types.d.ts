@@ -7,6 +7,8 @@ import type { MessageSource } from './catalog';
 export type { OnErrorFn, GetMessageFallbackFn, MessageFallbackArgs } from './errors';
 export { FluentError, FluentErrorCode } from './errors';
 export type NonEmptyArray<T> = readonly [T, ...T[]];
+/** One namespace or a set of namespaces requested from a message loader. */
+export type NamespaceSelection = string | readonly string[];
 export type FluentArgs = Record<string, FluentVariable>;
 export type TagRenderFn = (children: React.ReactNode) => React.ReactNode;
 export type RichTranslationValues = Record<string, FluentVariable | TagRenderFn | React.ReactNode>;
@@ -205,6 +207,8 @@ export interface NavigationRedirectOptions<Locales extends readonly string[] = r
 }
 export interface RequestConfigParams {
     locale?: string;
+    /** Namespace(s) requested by a namespaced translator or FluentServerProvider. */
+    namespace?: NamespaceSelection;
 }
 export interface RequestConfigResult {
     locale?: string;
@@ -306,5 +310,6 @@ export interface I18nConfig {
     localeCookie?: boolean | LocaleCookieConfig;
     localeDetection?: boolean;
     alternateLinks?: boolean;
-    loadMessages?: (locale: string) => Promise<MessageSource> | MessageSource;
+    /** Load the whole catalog when namespace is omitted, or the requested namespace(s) when supplied. */
+    loadMessages?: (locale: string, namespace?: NamespaceSelection) => Promise<MessageSource> | MessageSource;
 }

@@ -1,6 +1,7 @@
 import { FluentSerializer, Resource, Visitor } from "@fluent/syntax";
 import { effectiveMessages, junkEntries, parseFtlSources, unparsableCatalogError } from "./ftl-parse.js";
 import { stripCatalogBom, toFluentSource } from "./catalog.js";
+import { namespaceSelectionToArray } from "./namespace-selection.js";
 class ReferenceCollector extends Visitor {
   terms = /* @__PURE__ */ new Set();
   messages = /* @__PURE__ */ new Set();
@@ -27,15 +28,20 @@ function referencedEntries(entry) {
 function matchesNamespace(id, namespace) {
   return id === namespace || id.startsWith(`${namespace}.`) || id.startsWith(`${namespace}-`);
 }
+function matchesAnyNamespace(id, namespaces) {
+  return namespaces.some((namespace) => matchesNamespace(id, namespace));
+}
 function pickMessages(messages, namespace, options = {}) {
   const source = toFluentSource(messages);
-  if (!namespace) return typeof source === "string" ? source : source.map(stripCatalogBom).join("\n");
+  const namespaces = namespaceSelectionToArray(namespace);
+  if (!namespaces) return typeof source === "string" ? source : source.map(stripCatalogBom).join("\n");
   const resource = parseFtlSources(source, "The catalog");
   const broken = junkEntries(resource).filter(
-    (entry) => entry.id !== void 0 && matchesNamespace(entry.id, namespace)
+    (entry) => entry.id !== void 0 && matchesAnyNamespace(entry.id, namespaces)
   );
   if (broken.length > 0) {
-    throw unparsableCatalogError(broken, `The "${namespace}" namespace`);
+    const label = namespaces.length === 1 ? `The "${namespaces[0]}" namespace` : `The namespaces ${namespaces.map((item) => `"${item}"`).join(", ")}`;
+    throw unparsableCatalogError(broken, label);
   }
   const messagesById = /* @__PURE__ */ new Map();
   const termsById = /* @__PURE__ */ new Map();
@@ -47,7 +53,7 @@ function pickMessages(messages, namespace, options = {}) {
   const keptTermIds = /* @__PURE__ */ new Set();
   const queue = [];
   for (const entry of messagesById.values()) {
-    if (matchesNamespace(entry.id.name, namespace)) {
+    if (matchesAnyNamespace(entry.id.name, namespaces)) {
       keptMessageIds.add(entry.id.name);
       queue.push(entry);
     }

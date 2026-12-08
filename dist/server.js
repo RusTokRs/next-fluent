@@ -10,6 +10,7 @@ import {
 } from "./utils.js";
 import { cache } from "react";
 import { getRequestStore, isRequestScopeActive } from "./request-store.js";
+import { namespaceSelectionCacheKey, namespaceSelectionFromCacheKey } from "./namespace-selection.js";
 let globalConfigFn = null;
 let globalLocales = ["en"];
 let globalDefaultLocale = "en";
@@ -213,7 +214,10 @@ async function resolveConfigFn() {
   return null;
 }
 const runConfigFn = cache(
-  (fn, locale) => Promise.resolve().then(() => fn({ locale }))
+  (fn, locale, namespaceKey) => {
+    const namespace = namespaceSelectionFromCacheKey(namespaceKey);
+    return Promise.resolve().then(() => fn({ locale, namespace }));
+  }
 );
 function isCurrentRequestLocale(locale) {
   if (!isRequestScopeActive()) return false;
@@ -221,13 +225,14 @@ function isCurrentRequestLocale(locale) {
   const canonical = canonicalizeLocale(locale);
   return requestLocale !== void 0 && canonical !== void 0 && canonical === canonicalizeLocale(requestLocale);
 }
-async function loadConfig(locale, override) {
+async function loadConfig(locale, override, namespace) {
   if (!canonicalizeLocale(locale)) {
     throw new Error("[next-fluent] Invalid request locale.");
   }
+  const namespaceKey = namespaceSelectionCacheKey(namespace);
   const configFn = override ?? await resolveConfigFn();
   if (!configFn) return { locale, messages: "" };
-  const result = await runConfigFn(configFn, locale);
+  const result = await runConfigFn(configFn, locale, namespaceKey);
   if (!result || typeof result.messages !== "string" && !isFluentSourceArray(result.messages) && !isJsonCatalog(result.messages)) {
     throw new Error(
       "[next-fluent] Request config must return messages as FTL text, an array of FTL sources, or a JSON catalog object."
@@ -261,9 +266,9 @@ async function getMessages(localeArg) {
   const locale = localeArg ?? await getLocale();
   return (await loadConfig(locale)).messages;
 }
-async function getRequestConfigSnapshot(localeArg) {
+async function getRequestConfigSnapshot(localeArg, namespace) {
   const requestedLocale = localeArg ?? await getLocale();
-  const result = await loadConfig(requestedLocale);
+  const result = await loadConfig(requestedLocale, void 0, namespace);
   const store = getRequestStore();
   const locale = result.locale && canonicalizeLocale(result.locale) || requestedLocale;
   const belongsToRequest = isCurrentRequestLocale(locale);
@@ -367,8 +372,9 @@ async function forLocale(locale, options) {
     onError = options.onError;
     getMessageFallback = options.getMessageFallback;
   }
+  namespaceSelectionCacheKey(namespace);
   const store = getRequestStore();
-  const config = explicitMessages !== void 0 ? void 0 : await loadConfig(locale, requestConfig);
+  const config = explicitMessages !== void 0 ? void 0 : await loadConfig(locale, requestConfig, namespace);
   const effectiveLocale = config?.locale ?? locale;
   fallbackLocale ??= config?.fallbackLocale;
   fallbackMessages ??= config?.fallbackMessages;
@@ -399,7 +405,7 @@ async function forLocale(locale, options) {
   if (fallbacksToLoad.size > 0) {
     const fallbackBundles = await Promise.all(
       [...fallbacksToLoad].map(async (fbLocale) => {
-        const fbConfig = await loadConfig(fbLocale, requestConfig);
+        const fbConfig = await loadConfig(fbLocale, requestConfig, namespace);
         const resolvedFallbackLocale = fbConfig.locale ?? fbLocale;
         const fallbackFunctions = mergeFluentFunctions(fbConfig.functions, mergedFunctions);
         return createServerBundle(resolvedFallbackLocale, fbConfig.messages, {
