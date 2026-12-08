@@ -783,7 +783,7 @@ monorepo keeps half its call sites — with the real path of every visited
 directory and file remembered, so a link that reaches its own ancestor terminates
 and a file behind two links is counted once, not twice. A file outside the
 default list is not scanned, so a message used only from one will be reported as
-unused; `--allow-unused` silences that report if your project needs it.
+unused; `--allow-unused` silences that report if your project needs it. A scan that cannot inspect a source directory or symlink fails with the affected path; it never produces an unused-key report from a partial tree.
 
 What it reads: every call shape of a translator — `t()`, `t?.()`, `t.rich()`,
 `t.rich?.()`, `t.attrs()`, `t.raw()`, `t.has()`, `t.plain()` — the factories that
