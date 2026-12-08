@@ -29,6 +29,7 @@ import { cache } from 'react';
 import { getRequestStore, isRequestScopeActive } from './request-store';
 import { namespaceSelectionCacheKey, namespaceSelectionFromCacheKey } from './namespace-selection';
 import { snapshotRichTranslationValues, snapshotTranslationOptions } from './translation-options';
+import { cloneFormats, snapshotRequestConfigResult } from './request-config-snapshot';
 
 let globalConfigFn: RequestConfigFn | null = null;
 let globalLocales: readonly string[] = ['en'];
@@ -383,7 +384,11 @@ async function resolveConfigFn(): Promise<RequestConfigFn | null> {
 const runConfigFn = cache(
   (fn: RequestConfigFn, locale: string, namespaceKey: string): Promise<RequestConfigResult> => {
     const namespace = namespaceSelectionFromCacheKey(namespaceKey);
-    return Promise.resolve().then(() => fn({ locale, namespace }));
+    return Promise.resolve()
+      .then(() => fn({ locale, namespace }))
+      // Capture application-owned mutable data once per request-config cache
+      // key. Subsequent consumers receive independent copies from loadConfig.
+      .then((result) => snapshotRequestConfigResult(result) as RequestConfigResult);
   }
 );
 
@@ -415,7 +420,12 @@ async function loadConfig(
   const namespaceKey = namespaceSelectionCacheKey(namespace);
   const configFn = override ?? await resolveConfigFn();
   if (!configFn) return { locale, messages: '' };
-  const result = await runConfigFn(configFn, locale, namespaceKey);
+  // Never expose the React-cached snapshot itself: getMessages() and
+  // getRequestConfigSnapshot() return caller-visible data, while later
+  // translations in this render must continue to see the original config.
+  const result = snapshotRequestConfigResult(
+    await runConfigFn(configFn, locale, namespaceKey)
+  ) as RequestConfigResult;
   if (
     !result ||
     (typeof result.messages !== 'string' &&
@@ -450,7 +460,7 @@ async function loadConfig(
     if (store.now === undefined && normalizedResult.now !== undefined) {
       store.now = new Date(normalizedResult.now.getTime());
     }
-    store.formats ??= normalizedResult.formats;
+    store.formats ??= cloneFormats(normalizedResult.formats);
     store.useIsolating ??= normalizedResult.useIsolating;
     store.onError ??= normalizedResult.onError;
     store.getMessageFallback ??= normalizedResult.getMessageFallback;
@@ -494,6 +504,8 @@ export async function getRequestConfigSnapshot(
   return {
     ...result,
     defaultTranslationValues: snapshotRichTranslationValues(result.defaultTranslationValues),
+    functions: result.functions ? { ...result.functions } : undefined,
+    formats: cloneFormats(result.formats),
     locale,
     timeZone,
     now,
@@ -549,10 +561,10 @@ export function getStaticParams(locales?: readonly string[]): { locale: string }
  */
 export async function getFormats(): Promise<Formats | undefined> {
   const store = getRequestStore();
-  if (store.formats) return store.formats;
+  if (store.formats) return cloneFormats(store.formats);
   const locale = await getLocale();
   const config = await loadConfig(locale);
-  return config.formats ?? store.formats;
+  return cloneFormats(config.formats ?? store.formats);
 }
 
 export interface ForLocaleOptions {

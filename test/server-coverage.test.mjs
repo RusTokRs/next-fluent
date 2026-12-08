@@ -315,3 +315,97 @@ test('request config snapshots Date-valued defaults on ingress and snapshot egre
     server.setRequestConfig(previousConfig ?? undefined);
   }
 });
+
+test('request config snapshots named formats and never exposes the request-store object', async () => {
+  const previousConfig = server.getRequestConfig();
+  const formats = {
+    dateTime: { short: { dateStyle: 'short' } },
+    number: { compact: { notation: 'compact' } },
+  };
+  server.setRequestConfig(() => ({
+    locale: 'en',
+    messages: 'date = Date',
+    timeZone: 'UTC',
+    formats,
+  }));
+
+  try {
+    await withNextRequest({}, {}, async () => {
+      server.setRequestLocale('en', ['en']);
+      const snapshot = await server.getRequestConfigSnapshot('en');
+      assert.notEqual(snapshot.formats, formats);
+      assert.notEqual(snapshot.formats.dateTime, formats.dateTime);
+      assert.notEqual(snapshot.formats.dateTime.short, formats.dateTime.short);
+
+      formats.dateTime.short.dateStyle = 'long';
+      snapshot.formats.dateTime.short.dateStyle = 'full';
+      const firstRead = await server.getFormats();
+      assert.equal(firstRead.dateTime.short.dateStyle, 'short');
+      firstRead.dateTime.short.dateStyle = 'medium';
+      assert.equal((await server.getFormats()).dateTime.short.dateStyle, 'short');
+
+      const formatter = await server.getFormatter();
+      const date = new Date('2026-01-02T03:04:05.000Z');
+      assert.equal(
+        formatter.dateTime(date, 'short'),
+        new Intl.DateTimeFormat('en', { dateStyle: 'short', timeZone: 'UTC' }).format(date)
+      );
+    });
+  } finally {
+    server.setRequestConfig(previousConfig ?? undefined);
+  }
+});
+
+test('request config catalog arrays and JSON objects are snapshotted before reuse', async () => {
+  const previousConfig = server.getRequestConfig();
+  const ftlMessages = ['hello = Original array'];
+  server.setRequestConfig(() => ({ locale: 'en', messages: ftlMessages }));
+
+  try {
+    await withNextRequest({}, {}, async () => {
+      server.setRequestLocale('en', ['en']);
+      const returned = await server.getMessages('en');
+      ftlMessages[0] = 'hello = Mutated by loader';
+      returned[0] = 'hello = Mutated by consumer';
+      const translator = await server.forLocale('en');
+      assert.equal(translator('hello'), 'Original array');
+    });
+
+    const jsonMessages = { greeting: { title: 'Original JSON' } };
+    server.setRequestConfig(() => ({ locale: 'en', messages: jsonMessages }));
+    await withNextRequest({}, {}, async () => {
+      server.setRequestLocale('en', ['en']);
+      const returned = await server.getMessages('en');
+      returned.greeting.title = 'Mutated by consumer';
+      jsonMessages.greeting.title = 'Mutated by loader';
+      const translator = await server.forLocale('en');
+      assert.equal(translator('greeting.title'), 'Original JSON');
+    });
+  } finally {
+    server.setRequestConfig(previousConfig ?? undefined);
+  }
+});
+
+test('request config snapshots custom Fluent function tables without changing cache identity', async () => {
+  const previousConfig = server.getRequestConfig();
+  const functions = { WORD: () => 'Original function' };
+  server.setRequestConfig(() => ({
+    locale: 'en',
+    messages: 'hello = { WORD() }',
+    functions,
+  }));
+
+  try {
+    await withNextRequest({}, {}, async () => {
+      server.setRequestLocale('en', ['en']);
+      const first = await server.forLocale('en');
+      assert.equal(first('hello'), 'Original function');
+      functions.WORD = () => 'Mutated function';
+
+      const second = await server.forLocale('en');
+      assert.equal(second('hello'), 'Original function');
+    });
+  } finally {
+    server.setRequestConfig(previousConfig ?? undefined);
+  }
+});
