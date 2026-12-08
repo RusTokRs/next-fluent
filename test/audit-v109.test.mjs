@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -11,6 +11,7 @@ test('relative module scanner covers imports, re-exports, side effects, dynamic 
     "import { value } from './static';",
     "export { other } from './re-export';",
     "const lazy = import('./dynamic');",
+    "const parent = import('../parent');",
     "const common = require('./common');",
     "import React from 'react';",
   ].join('\n');
@@ -20,30 +21,32 @@ test('relative module scanner covers imports, re-exports, side effects, dynamic 
     './static',
     './re-export',
     './dynamic',
+    '../parent',
     './common',
   ]);
 });
 
-test('CommonJS dependency closure includes modules reached only through dynamic and side-effect imports', async () => {
+test('CommonJS dependency closure includes dynamic, side-effect and nested parent-relative imports', async () => {
   const directory = await mkdtemp(path.join(tmpdir(), 'next-fluent-build-graph-'));
   try {
+    await mkdir(path.join(directory, 'nested'), { recursive: true });
     await Promise.all([
       writeFile(
         path.join(directory, 'plugin.ts'),
         [
-          "import './side-effect';",
+          "import './nested/side-effect';",
           "export { staticValue } from './static';",
           "export async function load() { return import('./dynamic'); }",
         ].join('\n')
       ),
-      writeFile(path.join(directory, 'side-effect.ts'), "export { helper } from './helper';\n"),
+      writeFile(path.join(directory, 'nested/side-effect.ts'), "export { helper } from '../helper';\n"),
       writeFile(path.join(directory, 'static.ts'), 'export const staticValue = 1;\n'),
       writeFile(path.join(directory, 'dynamic.ts'), 'export const dynamicValue = 2;\n'),
       writeFile(path.join(directory, 'helper.ts'), "import './plugin';\nexport const helper = true;\n"),
     ]);
 
     const closure = await collectLocalClosure('plugin', directory);
-    assert.deepEqual([...closure].sort(), ['dynamic', 'helper', 'plugin', 'side-effect', 'static']);
+    assert.deepEqual([...closure].sort(), ['dynamic', 'helper', 'nested/side-effect', 'plugin', 'static']);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

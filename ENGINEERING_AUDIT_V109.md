@@ -6,9 +6,9 @@
 
 ## Fix
 
-- Add one shared relative-module scanner covering import declarations, re-exports, side-effect imports, dynamic imports and `require()`.
+- Add one shared relative-module scanner covering import declarations, re-exports, side-effect imports, dynamic imports, `require()` and nested `../` references inside `src/`; paths escaping `src/` fail with an explicit diagnostic.
 - Use the scanner both when collecting the plugin's CommonJS dependency closure and when verifying emitted relative imports.
-- Add regression tests for all supported import forms, recursive closure traversal and cycles.
+- Add regression tests for all supported import forms, nested parent-relative traversal, recursive closure traversal and cycles.
 
 ## Verification
 
