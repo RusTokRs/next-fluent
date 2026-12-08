@@ -1,4 +1,4 @@
-import { setRequestLocale } from 'next-fluent/server';
+import { setRequestLocale } from '@rustokrs/next-fluent/server';
 import { routing } from '../../../i18n/routing';
 
 export default async function About({ params }: { params: Promise<{ locale: string }> }) {
