@@ -59,7 +59,8 @@ test('a percent sign that is not an escape survives a round trip', () => {
   assert.equal(renderTemplate('/sale/[code]', { code: '50%' }), '/sale/50%25');
   const localized = localizePath('/sale/50%', 'en', 'ru', pathnames);
   assert.equal(localized.pathname, '/sale/50%25');
-  assert.deepEqual(localized.consumed, ['code', 'code']);
+  // Each consumed route parameter is reported once, even when it appears in both match and target templates.
+  assert.deepEqual(localized.consumed, ['code']);
 });
 
 test('valid percent-encoding is decoded before matching and re-encoded after', () => {
@@ -72,11 +73,13 @@ test('an optional catch-all matches both its full and its bare URL', () => {
   const pathnames = { '/docs/[[...slug]]': '/docs/[[...slug]]' };
   assert.deepEqual(localizePath('/docs/a/b', 'en', 'ru', pathnames), {
     pathname: '/docs/a/b',
-    consumed: ['slug', 'slug'],
+    consumed: ['slug'],
   });
+  // An empty optional catch-all contributes no path value and must not consume
+  // a same-named query parameter from a string href.
   assert.deepEqual(localizePath('/docs', 'en', 'ru', pathnames), {
     pathname: '/docs',
-    consumed: ['slug', 'slug'],
+    consumed: [],
   });
 });
 

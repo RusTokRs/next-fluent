@@ -24,11 +24,12 @@ Reviewed the current `main` request-config, server formatter, instance factory, 
 - Mutate a namespace array immediately after calling `getRequestConfigSnapshot()`; verify the loader receives the original normalized selection.
 - Mutate the time-zone option after starting global and instance `getFormatter()`; verify both formatters use the invocation-time zone.
 - Update the real Next.js integration fixture to verify public request-snapshot isolation and explicit-source bundle-cache invalidation independently.
+- Update the earlier V14 route-engine expectations to require unique consumed parameter names and to leave an empty optional catch-all unconsumed.
 - Keep tests that import the Next middleware/factory entry out of the request-storage harness file so Next 16 captures the intended AsyncLocalStorage implementation.
 - Verify optional catch-all query preservation, localized public-route precedence over internal fallbacks, safe handling of parameter names that collide with Object.prototype properties, and preservation of special named Intl format keys during request-config cloning.
 
 ## Verification
 
 - No local tests or build commands were run, as requested by the repository owner.
-- Observed CI run [48147676212](https://github.com/RusTokRs/next-fluent/actions/runs/48147676212): build, ESLint, TypeScript, generated consumer types, consumer contract, unit tests, edge compatibility and coverage passed in the matrix. The Next.js integration failed on the obsolete V121-incompatible assertion; `check-dist` failed because tracked generated output was stale.
-- The V122 source, regression tests and documentation are committed directly to `main`. CI must generate the updated `dist/` artifact, which will then be synchronized in a follow-up commit. No test result is claimed until the updated workflow reports it.
+- Observed CI run [48155887556](https://github.com/RusTokRs/next-fluent/actions/runs/48155887556): build, ESLint, TypeScript, generated consumer types, consumer contract, edge compatibility and coverage completed; the unit suite failed on two legacy V14 expectations that still required duplicate consumed parameter names and treated an empty optional catch-all as consumed. `check-dist` failed because tracked generated output was stale; the workflow successfully uploaded the exact generated `dist/` artifact.
+- No local tests or build commands were run, as requested by the repository owner. The two stale test expectations are being corrected; a follow-up CI run will verify them. A `workflow_run` sync job is being added to copy the build artifact back to tracked `dist/` on `main` without hand-editing generated files. No test result is claimed until the updated workflow reports it.
