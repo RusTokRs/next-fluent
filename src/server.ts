@@ -34,18 +34,38 @@ let globalLocalesConfigured = false;
 
 const VALID_SERVER_COOKIE_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 
-function validateServerCookieNames(cookieNames?: readonly string[]): void {
-  if (cookieNames === undefined) return;
+function snapshotServerLocales(locales: unknown): readonly string[] | undefined {
+  if (locales === undefined) return undefined;
+  if (!Array.isArray(locales) || locales.length === 0) {
+    throw new Error('[next-fluent] "locales" must be a non-empty array.');
+  }
+  const entries: readonly unknown[] = locales;
+  const snapshot: string[] = [];
+  for (let index = 0; index < entries.length; index++) {
+    const locale = entries[index];
+    if (!Object.hasOwn(entries, index) || typeof locale !== 'string') {
+      throw new Error('[next-fluent] "locales" must contain only locale strings.');
+    }
+    snapshot.push(locale);
+  }
+  return snapshot;
+}
+
+function snapshotServerCookieNames(cookieNames: unknown): readonly string[] | undefined {
+  if (cookieNames === undefined) return undefined;
   if (!Array.isArray(cookieNames)) {
     throw new Error('[next-fluent] "cookieNames" must be an array of valid HTTP cookie names.');
   }
   const names: readonly unknown[] = cookieNames;
+  const snapshot: string[] = [];
   for (let index = 0; index < names.length; index++) {
     const name = names[index];
     if (!Object.hasOwn(names, index) || typeof name !== 'string' || !VALID_SERVER_COOKIE_NAME.test(name)) {
       throw new Error('[next-fluent] "cookieNames" must contain only valid HTTP cookie names.');
     }
+    snapshot.push(name);
   }
+  return snapshot;
 }
 
 export interface ServerI18nOptions {
@@ -184,7 +204,7 @@ export async function getLocale(options?: ServerI18nOptions): Promise<string> {
 
   // Capture own option values and clone caller-owned arrays before the first
   // await. Validation and request resolution must use the exact same snapshot.
-  const suppliedLocales = options !== undefined && Object.hasOwn(options, 'locales')
+  const suppliedLocales: unknown = options !== undefined && Object.hasOwn(options, 'locales')
     ? options.locales
     : undefined;
   const suppliedDefaultLocale = options !== undefined && Object.hasOwn(options, 'defaultLocale')
@@ -193,25 +213,15 @@ export async function getLocale(options?: ServerI18nOptions): Promise<string> {
   const suppliedCookieName = options !== undefined && Object.hasOwn(options, 'cookieName')
     ? options.cookieName
     : undefined;
-  const suppliedCookieNames = options !== undefined && Object.hasOwn(options, 'cookieNames')
+  const suppliedCookieNames: unknown = options !== undefined && Object.hasOwn(options, 'cookieNames')
     ? options.cookieNames
     : undefined;
   const suppliedHeaderName = options !== undefined && Object.hasOwn(options, 'headerName')
     ? options.headerName
     : undefined;
 
-  const suppliedLocalesIsArray = suppliedLocales === undefined || Array.isArray(suppliedLocales);
-  if (!suppliedLocalesIsArray || (suppliedLocales !== undefined && suppliedLocales.length === 0)) {
-    throw new Error('[next-fluent] "locales" must be a non-empty array.');
-  }
-  const requestedLocales = suppliedLocales === undefined ? undefined : [...suppliedLocales];
-  const suppliedCookieNamesIsArray =
-    suppliedCookieNames === undefined || Array.isArray(suppliedCookieNames);
-  if (!suppliedCookieNamesIsArray) validateServerCookieNames(suppliedCookieNames);
-  const requestedCookieNames = suppliedCookieNames === undefined
-    ? undefined
-    : [...suppliedCookieNames];
-  validateServerCookieNames(requestedCookieNames);
+  const requestedLocales = snapshotServerLocales(suppliedLocales);
+  const requestedCookieNames = snapshotServerCookieNames(suppliedCookieNames);
   const allowedLocales = requestedLocales ?? (
     globalLocalesConfigured && globalLocales.length > 0 ? globalLocales : undefined
   );
