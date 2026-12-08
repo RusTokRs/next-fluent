@@ -1,14 +1,23 @@
 import type { NamespaceSelection } from './types';
 
+function isSafeNamespaceName(namespace: string): boolean {
+  return namespace.length > 0 && namespace !== '.' && namespace !== '..' &&
+    !namespace.includes('/') && !namespace.includes('\\') && !namespace.includes('\0');
+}
+
 const INVALID_NAMESPACE =
-  '[next-fluent] "namespace" must be a non-empty string or a non-empty array of non-empty strings.';
+  '[next-fluent] "namespace" must contain non-empty, path-safe namespace names.';
 
 /** Validate and snapshot a namespace selection before it reaches application code. */
 export function normalizeNamespaceSelection(
   value: NamespaceSelection | undefined
 ): NamespaceSelection | undefined {
   if (value === undefined) return undefined;
-  if (typeof value === 'string') return value === '' ? undefined : value;
+  if (typeof value === 'string') {
+    if (value === '') return undefined;
+    if (!isSafeNamespaceName(value)) throw new TypeError(INVALID_NAMESPACE);
+    return value;
+  }
   if (!Array.isArray(value) || value.length === 0) throw new TypeError(INVALID_NAMESPACE);
 
   const entries: readonly unknown[] = value;
@@ -19,7 +28,7 @@ export function normalizeNamespaceSelection(
       throw new TypeError('[next-fluent] "namespace" must not be a sparse array.');
     }
     const namespace = entries[index];
-    if (typeof namespace !== 'string' || namespace.length === 0) {
+    if (typeof namespace !== 'string' || !isSafeNamespaceName(namespace)) {
       throw new TypeError(INVALID_NAMESPACE);
     }
     if (!seen.has(namespace)) {

@@ -24,6 +24,7 @@ test('pickMessages accepts multiple namespaces and keeps transitive references',
   assert.ok(!selected.includes('marketing-title'));
   assert.throws(() => pickMessages(CATALOG, []), /namespace/);
   assert.throws(() => pickMessages(CATALOG, ['checkout', '']), /namespace/);
+  assert.throws(() => pickMessages(CATALOG, '../private'), /path-safe/);
   const sparse = new Array(2);
   sparse[1] = 'checkout';
   assert.throws(() => pickMessages(CATALOG, sparse), /sparse/);
