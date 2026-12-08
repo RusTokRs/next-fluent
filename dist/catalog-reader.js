@@ -70,8 +70,10 @@ async function readCatalogFromRoot(root, ...segments) {
   }
   let descriptor;
   try {
+    if (!(await fs.promises.stat(realPath)).isFile()) throw new Error("not a regular file");
     const noFollow = process.platform === "win32" ? 0 : fs.constants.O_NOFOLLOW ?? 0;
-    descriptor = await fs.promises.open(realPath, fs.constants.O_RDONLY | noFollow);
+    const nonBlock = process.platform === "win32" ? 0 : fs.constants.O_NONBLOCK ?? 0;
+    descriptor = await fs.promises.open(realPath, fs.constants.O_RDONLY | noFollow | nonBlock);
     if (!(await descriptor.stat()).isFile()) throw new Error("not a regular file");
     const content = await descriptor.readFile({ encoding: "utf8" });
     return parseCatalogContent(candidate, content);

@@ -1,7 +1,7 @@
 import type { Formatter, GetTranslationsOptions, I18nConfig, Navigation, Translations } from './types';
 import { createI18nMiddleware } from './middleware';
 import { type ForLocaleOptions } from './server';
-import type { MessageSource } from './catalog';
+import { type MessageSource } from './catalog';
 /**
  * Options accepted by `I18nRuntime.forLocale()`: everything the server entry
  * takes, minus the instance-scoped request loader the runtime supplies itself.

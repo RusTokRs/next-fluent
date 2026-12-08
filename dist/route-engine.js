@@ -95,13 +95,17 @@ function findInternalPath(pathname, locale, pathnames) {
   if (!pathnames) return null;
   const entries = Object.keys(pathnames);
   const actualSegments = segments(pathname);
+  const isExplicitTemplate = (template) => {
+    const templateSegments = segments(template);
+    return templateSegments.length === actualSegments.length && templateSegments.some((segment) => parameter(segment) !== null) && templateSegments.every((segment, index) => segment === actualSegments[index]);
+  };
   for (const internal of entries) {
-    const templates = [internal, externalTemplate(internal, locale, pathnames)];
-    const isExplicitTemplate = templates.some((template) => {
-      const templateSegments = segments(template);
-      return templateSegments.length === actualSegments.length && templateSegments.some((segment) => parameter(segment) !== void 0) && templateSegments.every((segment, index) => segment === actualSegments[index]);
-    });
-    if (isExplicitTemplate) return { template: internal, params: {} };
+    if (isExplicitTemplate(externalTemplate(internal, locale, pathnames))) {
+      return { template: internal, params: {} };
+    }
+  }
+  for (const internal of entries) {
+    if (isExplicitTemplate(internal)) return { template: internal, params: {} };
   }
   for (const localized of [true, false]) {
     let best = null;
@@ -133,7 +137,7 @@ function renderTemplate(template, params) {
       result.push(part);
       continue;
     }
-    const value = params[variable.name];
+    const value = Object.hasOwn(params, variable.name) ? params[variable.name] : void 0;
     if (value === void 0) {
       if (variable.kind === "optional") continue;
       throw new Error(`[next-fluent] Missing route parameter: ${variable.name}`);
@@ -164,12 +168,16 @@ function localizePath(pathname, sourceLocale, targetLocale, pathnames, query, lo
     }
   }
   const target = externalTemplate(match.template, targetLocale, pathnames);
-  return { pathname: renderTemplate(target, params), consumed: Object.keys(match.params).concat(
-    segments(target).flatMap((part) => {
-      const value = parameter(part);
-      return value ? [value.name] : [];
-    })
-  ) };
+  const consumed = /* @__PURE__ */ new Set();
+  for (const part of segments(target)) {
+    const variable = parameter(part);
+    if (!variable) continue;
+    const value = Object.hasOwn(params, variable.name) ? params[variable.name] : void 0;
+    if (value !== void 0 && !(Array.isArray(value) && value.length === 0)) {
+      consumed.add(variable.name);
+    }
+  }
+  return { pathname: renderTemplate(target, params), consumed: [...consumed] };
 }
 function rewriteLocalizedPath(pathname, locale, pathnames) {
   const match = findInternalPath(pathname, locale, pathnames);

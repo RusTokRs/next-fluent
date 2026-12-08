@@ -10,7 +10,14 @@ import {
 } from "./utils.js";
 import { cache } from "react";
 import { getRequestStore, isRequestScopeActive } from "./request-store.js";
-import { namespaceSelectionCacheKey, namespaceSelectionFromCacheKey } from "./namespace-selection.js";
+import {
+  namespaceSelectionCacheKey,
+  namespaceSelectionFromCacheKey,
+  normalizeNamespaceSelection
+} from "./namespace-selection.js";
+import { snapshotRichTranslationValues, snapshotTranslationOptions } from "./translation-options.js";
+import { cloneFormats, snapshotRequestConfigResult } from "./request-config-snapshot.js";
+import { resolveStoredRequestLocale } from "./request-locale.js";
 let globalConfigFn = null;
 let globalLocales = ["en"];
 let globalDefaultLocale = "en";
@@ -128,23 +135,25 @@ async function getLocale(options) {
   }
   const defLocale = allowedLocales ? matchSupportedLocale(requestedDefaultLocale, allowedLocales) ?? requestedDefaultLocale : canonicalizeLocale(requestedDefaultLocale) ?? requestedDefaultLocale;
   const store = getRequestStore();
-  if (store.locale) {
-    const matched = matchSupportedLocale(store.locale, allowedLocales ?? globalLocales);
-    if (matched) return matched;
-    if (requestedLocales !== void 0) {
-      throw new Error(`[next-fluent] Unsupported request locale: ${store.locale}`);
-    }
-    return store.locale;
-  }
+  const resolveStoredLocale = () => resolveStoredRequestLocale(store.locale, allowedLocales ?? globalLocales, requestedLocales);
+  const storedLocale = resolveStoredLocale();
+  if (storedLocale !== void 0) return storedLocale;
   const headerKey = suppliedHeaderName ?? "x-next-locale";
   const cookieList = requestedCookieNames ?? [
     ...suppliedCookieName ? [suppliedCookieName] : [],
     "NEXT_LOCALE"
   ];
+  let headerStore;
+  let cookieStore;
   try {
     const { headers, cookies } = await import("next/headers.js").catch(() => import("next/headers"));
-    const headerStore = await headers();
-    const cookieStore = await cookies();
+    headerStore = await headers();
+    cookieStore = await cookies();
+  } catch {
+  }
+  const concurrentStoredLocale = resolveStoredLocale();
+  if (concurrentStoredLocale !== void 0) return concurrentStoredLocale;
+  if (headerStore && cookieStore) {
     const rawHeader = headerStore.get(headerKey);
     if (allowedLocales) {
       const validHeaderLocale = matchSupportedLocale(rawHeader, allowedLocales);
@@ -183,7 +192,6 @@ async function getLocale(options) {
         return resolved;
       }
     }
-  } catch {
   }
   store.locale = defLocale;
   return defLocale;
@@ -216,7 +224,7 @@ async function resolveConfigFn() {
 const runConfigFn = cache(
   (fn, locale, namespaceKey) => {
     const namespace = namespaceSelectionFromCacheKey(namespaceKey);
-    return Promise.resolve().then(() => fn({ locale, namespace }));
+    return Promise.resolve().then(() => fn({ locale, namespace })).then((result) => snapshotRequestConfigResult(result));
   }
 );
 function isCurrentRequestLocale(locale) {
@@ -232,7 +240,9 @@ async function loadConfig(locale, override, namespace) {
   const namespaceKey = namespaceSelectionCacheKey(namespace);
   const configFn = override ?? await resolveConfigFn();
   if (!configFn) return { locale, messages: "" };
-  const result = await runConfigFn(configFn, locale, namespaceKey);
+  const result = snapshotRequestConfigResult(
+    await runConfigFn(configFn, locale, namespaceKey)
+  );
   if (!result || typeof result.messages !== "string" && !isFluentSourceArray(result.messages) && !isJsonCatalog(result.messages)) {
     throw new Error(
       "[next-fluent] Request config must return messages as FTL text, an array of FTL sources, or a JSON catalog object."
@@ -249,12 +259,12 @@ async function loadConfig(locale, override, namespace) {
   const effectiveLocale = normalizedResult.locale ?? locale;
   if (!override && isCurrentRequestLocale(effectiveLocale)) {
     const store = getRequestStore();
-    store.defaultTranslationValues ??= normalizedResult.defaultTranslationValues;
+    store.defaultTranslationValues ??= snapshotRichTranslationValues(normalizedResult.defaultTranslationValues);
     store.timeZone ??= normalizedResult.timeZone;
     if (store.now === void 0 && normalizedResult.now !== void 0) {
       store.now = new Date(normalizedResult.now.getTime());
     }
-    store.formats ??= normalizedResult.formats;
+    store.formats ??= cloneFormats(normalizedResult.formats);
     store.useIsolating ??= normalizedResult.useIsolating;
     store.onError ??= normalizedResult.onError;
     store.getMessageFallback ??= normalizedResult.getMessageFallback;
@@ -267,8 +277,9 @@ async function getMessages(localeArg) {
   return (await loadConfig(locale)).messages;
 }
 async function getRequestConfigSnapshot(localeArg, namespace) {
+  const selectedNamespace = normalizeNamespaceSelection(namespace);
   const requestedLocale = localeArg ?? await getLocale();
-  const result = await loadConfig(requestedLocale, void 0, namespace);
+  const result = await loadConfig(requestedLocale, void 0, selectedNamespace);
   const store = getRequestStore();
   const locale = result.locale && canonicalizeLocale(result.locale) || requestedLocale;
   const belongsToRequest = isCurrentRequestLocale(locale);
@@ -279,7 +290,15 @@ async function getRequestConfigSnapshot(localeArg, namespace) {
     store.timeZone = timeZone;
     store.now = new Date(now.getTime());
   }
-  return { ...result, locale, timeZone, now };
+  return {
+    ...result,
+    defaultTranslationValues: snapshotRichTranslationValues(result.defaultTranslationValues),
+    functions: result.functions ? { ...result.functions } : void 0,
+    formats: cloneFormats(result.formats),
+    locale,
+    timeZone,
+    now
+  };
 }
 function getSystemTimeZone() {
   try {
@@ -299,12 +318,14 @@ function getNow() {
   return new Date(store.now.getTime());
 }
 async function getFormatter(options) {
-  const locale = options?.locale ?? await getLocale();
+  const requestedLocale = options?.locale;
+  const requestedTimeZone = options?.timeZone;
+  const locale = requestedLocale ?? await getLocale();
   const config = await loadConfig(locale);
   const effectiveLocale = config.locale ?? locale;
   const store = getRequestStore();
   const requestDefaults = isCurrentRequestLocale(effectiveLocale) ? store : void 0;
-  const timeZone = options?.timeZone ?? config.timeZone ?? requestDefaults?.timeZone ?? getSystemTimeZone();
+  const timeZone = requestedTimeZone ?? config.timeZone ?? requestDefaults?.timeZone ?? getSystemTimeZone();
   return createFormatter({
     locale: effectiveLocale,
     timeZone,
@@ -317,10 +338,10 @@ function getStaticParams(locales) {
 }
 async function getFormats() {
   const store = getRequestStore();
-  if (store.formats) return store.formats;
+  if (store.formats) return cloneFormats(store.formats);
   const locale = await getLocale();
   const config = await loadConfig(locale);
-  return config.formats ?? store.formats;
+  return cloneFormats(config.formats ?? store.formats);
 }
 async function forLocale(locale, options) {
   let namespace;
@@ -336,18 +357,19 @@ async function forLocale(locale, options) {
   let useIsolating;
   let onError;
   let getMessageFallback;
-  if (typeof options === "string") {
-    namespace = options;
-  } else if (options) {
-    namespace = options.namespace;
-    fallbackLocale = options.fallbackLocale;
-    const suppliedFallbackLocales = options.fallbackLocales;
+  const snapshot = options && typeof options === "object" ? snapshotTranslationOptions(options) : options;
+  if (typeof snapshot === "string") {
+    namespace = snapshot;
+  } else if (snapshot) {
+    namespace = snapshot.namespace;
+    fallbackLocale = snapshot.fallbackLocale;
+    const suppliedFallbackLocales = snapshot.fallbackLocales;
     if (suppliedFallbackLocales !== void 0) {
       if (!Array.isArray(suppliedFallbackLocales)) {
         throw new Error('[next-fluent] "fallbackLocales" must be an array of locale strings.');
       }
       const entries = suppliedFallbackLocales;
-      const snapshot = [];
+      const snapshot2 = [];
       for (let index = 0; index < entries.length; index++) {
         if (!Object.hasOwn(entries, index)) {
           throw new Error('[next-fluent] "fallbackLocales" must not be sparse.');
@@ -357,20 +379,20 @@ async function forLocale(locale, options) {
         if (typeof fallback !== "string" || !canonicalizeLocale(fallback)) {
           throw new Error('[next-fluent] "fallbackLocales" must contain only valid locale strings.');
         }
-        snapshot.push(fallback);
+        snapshot2.push(fallback);
       }
-      fallbackLocales = snapshot;
+      fallbackLocales = snapshot2;
     }
-    fallbackMessages = options.fallbackMessages;
-    explicitMessages = options.messages;
-    defaultTranslationValues = options.defaultTranslationValues;
-    debug = options.debug ?? false;
-    strictNamespace = options.strictNamespace;
-    customFunctions = options.functions;
-    requestConfig = options.requestConfig;
-    useIsolating = options.useIsolating;
-    onError = options.onError;
-    getMessageFallback = options.getMessageFallback;
+    fallbackMessages = snapshot.fallbackMessages;
+    explicitMessages = snapshot.messages;
+    defaultTranslationValues = snapshot.defaultTranslationValues;
+    debug = snapshot.debug ?? false;
+    strictNamespace = snapshot.strictNamespace;
+    customFunctions = snapshot.functions;
+    requestConfig = snapshot.requestConfig;
+    useIsolating = snapshot.useIsolating;
+    onError = snapshot.onError;
+    getMessageFallback = snapshot.getMessageFallback;
   }
   namespaceSelectionCacheKey(namespace);
   const store = getRequestStore();
@@ -427,10 +449,7 @@ async function forLocale(locale, options) {
   });
 }
 async function getTranslations(options) {
-  const snapshot = typeof options === "object" && options ? {
-    ...options,
-    fallbackLocales: Array.isArray(options.fallbackLocales) ? options.fallbackLocales.slice() : options.fallbackLocales
-  } : options;
+  const snapshot = typeof options === "object" && options ? snapshotTranslationOptions(options) : options;
   const explicitLocale = typeof snapshot === "object" && snapshot ? snapshot.locale : void 0;
   const locale = explicitLocale ?? await getLocale();
   return forLocale(locale, snapshot);

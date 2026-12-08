@@ -1,0 +1,21 @@
+import { type MessageSource } from './catalog';
+import type { FluentFunction, RichTranslationValues } from './types';
+interface TranslationOptions {
+    messages?: MessageSource;
+    fallbackMessages?: MessageSource;
+    fallbackLocales?: readonly string[];
+    defaultTranslationValues?: RichTranslationValues;
+    functions?: Record<string, FluentFunction>;
+}
+/** Copy the caller's function map while keeping one stable private cache identity. */
+export declare function snapshotFluentFunctions(functions: Record<string, FluentFunction> | undefined): Record<string, FluentFunction> | undefined;
+/** Copy Date-valued defaults so neither the caller nor a sibling can mutate them. */
+export declare function snapshotRichTranslationValues(values: RichTranslationValues | undefined): RichTranslationValues | undefined;
+/**
+ * Snapshot caller-owned translation data before any asynchronous locale or
+ * request-config lookup. Strings are immutable; JSON catalogs are serialized
+ * to FTL now; arrays and default values get independent copies, including Date
+ * values nested in the defaults map.
+ */
+export declare function snapshotTranslationOptions<T extends TranslationOptions>(options: T): T;
+export {};

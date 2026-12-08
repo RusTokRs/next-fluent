@@ -40,6 +40,11 @@ export { getRequestStore, type RequestStore } from './request-store';
 export declare function setRequestLocale(locale: string, locales?: readonly string[]): void;
 export declare function getLocale(options?: ServerI18nOptions): Promise<string>;
 export declare function getMessages(localeArg?: string): Promise<MessageSource>;
+/**
+ * Return caller-owned copies of request config data. The public `functions`
+ * map is mutable, but changing it never changes the frozen private function
+ * table or cached translations used by this request.
+ */
 export declare function getRequestConfigSnapshot(localeArg?: string, namespace?: NamespaceSelection): Promise<RequestConfigResult & {
     locale: string;
     timeZone: string;
