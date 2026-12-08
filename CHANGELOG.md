@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Navigation)
+
+- Share one internal path-segment safety check across locale-prefix validation, URL resolution and localized route-template validation. This removes three copies of the same decode/traversal/control-byte loop while preserving each caller's distinct slash and delimiter policy.
+
 ### Fixed (CLI)
 
 - Remove the duplicated `collectCallSites` JSDoc comment that caused a generated declaration-file diff despite an unchanged public signature.

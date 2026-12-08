@@ -1,11 +1,12 @@
 # Индекс аудитов
 
-Семьдесят восемь проходов независимого инженерного аудита. Документы лежат в корне
+Семьдесят девять проходов независимого инженерного аудита. Документы лежат в корне
 репозитория; этот файл — только навигация и статус, чтобы не перечитывать
 историю целиком.
 
 | Проход | Документ | Дата | Объём | Статус |
 | --- | --- | --- | --- | --- |
+| V79-01 | [`ENGINEERING_AUDIT_V79.md`](../ENGINEERING_AUDIT_V79.md) | 08.12.2026 | Deduplicate encoded path-segment safety checks shared by navigation, route engine and locale-prefix validation | Refactor committed; CI will measure exact bundle delta and regression tests |
 | V78-01 | [`ENGINEERING_AUDIT_V78.md`](../ENGINEERING_AUDIT_V78.md) | 08.12.2026 | Remove duplicated JSDoc on collectCallSites to restore generated usage.d.ts | Источник исправлен; build output declaration should match committed dist |
 | V77-01 | [`ENGINEERING_AUDIT_V77.md`](../ENGINEERING_AUDIT_V77.md) | 08.12.2026 | Next integration harness: regex for bidi isolates must remove only U+2068/U+2069, not literal u/digits | Исправлена причина ложного падения fallback-function probe |
 | V76-01–V76-02 | [`ENGINEERING_AUDIT_V76.md`](../ENGINEERING_AUDIT_V76.md) | 08.12.2026 | esbuild size diagnostics from outputs.inputs; run integration and dist checks despite size-gate failure | Diagnostics fixed; all independent gates remain mandatory |

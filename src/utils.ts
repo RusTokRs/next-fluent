@@ -1,4 +1,5 @@
 import type { LocalePrefixConfig, LocalePrefixMode } from './types';
+import { hasUnsafePathSegment } from './path-safety';
 
 const MAX_LOCALE_TAG_LENGTH = 64;
 export const MAX_ACCEPT_LANGUAGE_LEN = 4096;
@@ -397,19 +398,6 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 
 function isLocalePrefixMode(value: unknown): value is LocalePrefixMode {
   return typeof value === 'string' && LOCALE_PREFIX_MODES.some((mode) => mode === value);
-}
-
-function hasUnsafePathSegment(path: string): boolean {
-  return path.split('/').some((segment) => {
-    try {
-      const decoded = decodeURIComponent(segment);
-      return decoded === '.' || decoded === '..' || decoded.includes('/') || decoded.includes('\\') ||
-        // eslint-disable-next-line no-control-regex -- reject control characters after URL decoding
-        /[\u0000-\u001f\u007f]/.test(decoded);
-    } catch {
-      return true;
-    }
-  });
 }
 
 /** Throws on malformed `localePrefix` maps so misconfiguration fails at boot. */

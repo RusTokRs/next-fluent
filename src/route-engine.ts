@@ -1,5 +1,6 @@
 import type { DomainConfig, Pathnames } from './types';
 import { compileTrustedHosts, matchConfiguredLocale, validateLocalePrefix } from './utils';
+import { hasUnsafePathSegment } from './path-safety';
 import type { TrustedHostPattern } from './utils';
 
 type Params = Record<string, string | string[]>;
@@ -30,25 +31,7 @@ function isSafePathnameTemplate(value: unknown): value is string {
   ) return false;
   if (value === '/') return true;
   if (value.endsWith('/')) return false;
-
-  for (const segment of value.slice(1).split('/')) {
-    if (!segment) return false;
-    try {
-      const decoded = decodeURIComponent(segment);
-      if (
-        decoded === '.' || decoded === '..' || decoded.includes('/') || decoded.includes('\\') ||
-        // eslint-disable-next-line no-control-regex -- reject control characters after URL decoding
-        /[\u0000-\u001f\u007f]/.test(decoded)
-      ) return false;
-    } catch {
-      return false;
-    }
-  }
-  return true;
-}
-
-function isUnknownArray(value: unknown): value is readonly unknown[] {
-  return Array.isArray(value);
+  return value.slice(1).split('/').every(Boolean) && !hasUnsafePathSegment(value);
 }
 
 function routeParamValue(value: unknown): string | string[] | undefined {
@@ -56,7 +39,7 @@ function routeParamValue(value: unknown): string | string[] | undefined {
   if (typeof value === 'number' || typeof value === 'bigint' || typeof value === 'boolean') {
     return String(value);
   }
-  if (!isUnknownArray(value)) return undefined;
+  if (!Array.isArray(value)) return undefined;
 
   const result: string[] = [];
   for (const item of value) {
