@@ -176,7 +176,7 @@ export async function getLocale(options?: ServerI18nOptions): Promise<string> {
     if (typeof options !== 'object' || options === null || Array.isArray(options)) {
       throw new Error('[next-fluent] getLocale options must be a plain object.');
     }
-    const prototype = Object.getPrototypeOf(options);
+    const prototype: unknown = Object.getPrototypeOf(options);
     if (prototype !== Object.prototype && prototype !== null) {
       throw new Error('[next-fluent] getLocale options must be a plain object.');
     }
@@ -200,16 +200,18 @@ export async function getLocale(options?: ServerI18nOptions): Promise<string> {
     ? options.headerName
     : undefined;
 
-  if (suppliedLocales !== undefined &&
-      (!Array.isArray(suppliedLocales) || suppliedLocales.length === 0)) {
+  const suppliedLocalesIsArray = suppliedLocales === undefined || Array.isArray(suppliedLocales);
+  if (!suppliedLocalesIsArray || (suppliedLocales !== undefined && suppliedLocales.length === 0)) {
     throw new Error('[next-fluent] "locales" must be a non-empty array.');
   }
   const requestedLocales = suppliedLocales === undefined ? undefined : [...suppliedLocales];
+  const suppliedCookieNamesIsArray =
+    suppliedCookieNames === undefined || Array.isArray(suppliedCookieNames);
+  if (!suppliedCookieNamesIsArray) validateServerCookieNames(suppliedCookieNames);
   const requestedCookieNames = suppliedCookieNames === undefined
     ? undefined
-    : Array.isArray(suppliedCookieNames)
-      ? [...suppliedCookieNames]
-      : suppliedCookieNames;
+    : [...suppliedCookieNames];
+  validateServerCookieNames(requestedCookieNames);
   const allowedLocales = requestedLocales ?? (
     globalLocalesConfigured && globalLocales.length > 0 ? globalLocales : undefined
   );
@@ -222,7 +224,6 @@ export async function getLocale(options?: ServerI18nOptions): Promise<string> {
       cookieName: suppliedCookieName,
       headerName: suppliedHeaderName,
     });
-    validateServerCookieNames(requestedCookieNames);
   }
 
   // Resolve aliases to the exact spelling configured in the allow-list. When
