@@ -1,11 +1,12 @@
 # Индекс аудитов
 
-Девяносто три прохода независимого инженерного аудита. Документы лежат в корне
+Девяносто четыре прохода независимого инженерного аудита. Документы лежат в корне
 репозитория; этот файл — только навигация и статус, чтобы не перечитывать
 историю целиком.
 
 | Проход | Документ | Дата | Объём | Статус |
 | --- | --- | --- | --- | --- |
+| V94-01 | [`ENGINEERING_AUDIT_V94.md`](../ENGINEERING_AUDIT_V94.md) | 08.12.2026 | Verify root browser and react-server conditional export/type contracts against the packed tarball | Consumer contract extended; CI pending |
 | V93-01 | [`ENGINEERING_AUDIT_V93.md`](../ENGINEERING_AUDIT_V93.md) | 08.12.2026 | Install the explicit Next.js major in every CI matrix cell | Matrix install made independent of the default devDependency |
 | V92-01 | [`ENGINEERING_AUDIT_V92.md`](../ENGINEERING_AUDIT_V92.md) | 08.12.2026 | Validate release tag/package version and require main for manual publishing | Guard and regression tests committed; CI pending |
 | V91-01 | [`ENGINEERING_AUDIT_V91.md`](../ENGINEERING_AUDIT_V91.md) | 08.12.2026 | Isolate request-store side channels by the resolved request-config locale | Source and real Next request regression committed; CI pending |

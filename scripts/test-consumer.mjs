@@ -13,6 +13,8 @@
  *      and `require()` of an ESM module returns a namespace, not the factory
  *   4. an ESM `next.config.mjs` works
  *   5. both module systems typecheck, including the `.d.cts` for the CJS entry
+ *   6. the root `react-server` condition exposes server APIs while the default
+ *      root remains browser-safe
  *
  * Run with `npm run test:consumer`; wired into `npm run ci`.
  */
@@ -267,7 +269,9 @@ console.log(JSON.stringify(Object.keys(c)));`],
       `import createNextFluentPlugin from 'next-fluent/plugin';\n` +
         `import { defineRouting } from 'next-fluent/routing';\n` +
         `import { createI18nMiddleware } from 'next-fluent/middleware';\n` +
-        `import { getTranslations } from 'next-fluent/server';\n\n` +
+        `import { getTranslations } from 'next-fluent/server';\n` +
+        `// @ts-expect-error The default root entry must not expose server-only APIs.\n` +
+        `import { getMessages as getMessagesFromDefaultRoot } from 'next-fluent';\n\n` +
         `const routing = defineRouting({ locales: ['en', 'ru'], defaultLocale: 'en' });\n` +
         `const middleware = createI18nMiddleware(routing);\n` +
         `const withNextFluent: ReturnType<typeof createNextFluentPlugin> = createNextFluentPlugin();\n\n` +
@@ -334,6 +338,32 @@ console.log(JSON.stringify(Object.keys(c)));`],
           (result.stdout + result.stderr).trim().split('\n').slice(0, 6).join('\n      ')
         );
     }
+
+    await writeFile(path.join(consumer, 'server-condition.mts'), ${JSON.stringify(serverFile)});
+    const reactServerMode = {
+      compilerOptions: {
+        strict: true,
+        target: 'es2022',
+        jsx: 'preserve',
+        noEmit: true,
+        skipLibCheck: true,
+        types: ['node'],
+        module: 'nodenext',
+        moduleResolution: 'nodenext',
+        customConditions: ['react-server'],
+      },
+      include: ['server-condition.mts'],
+    };
+    await writeFile(
+      path.join(consumer, 'tsconfig.react-server.json'),
+      JSON.stringify(reactServerMode, null, 2)
+    );
+    const serverCondition = spawnSync(process.execPath, [tsc, '-p', 'tsconfig.react-server.json'], {
+      cwd: consumer,
+      encoding: 'utf8',
+    });
+    if (serverCondition.status === 0) ok('root react-server condition exposes server APIs');
+    else bad('root react-server condition', (serverCondition.stdout + serverCondition.stderr).trim().split('\\n').slice(0, 6).join('\\n      '));
 
     // Negative control: the harness above must actually be able to fail, or a
     // green run proves nothing.
