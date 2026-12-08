@@ -95,71 +95,35 @@ export interface CollectedSite extends CallSite {
  *
  * Returns `undefined` when the call is never closed.
  */
-function readArgumentList(code: string, openParen: number): string[] | undefined {
+function readArgumentList(
+  code: string,
+  openParen: number,
+  lexicalMask: string
+): string[] | undefined {
   const args: string[] = [];
-  let buffer = '';
+  let start = openParen + 1;
   let depth = 1;
-  let quote: string | undefined;
-  let comment: 'line' | 'block' | undefined;
 
-  for (let i = openParen + 1; i < code.length; i++) {
-    const ch = code[i];
-    if (comment === 'line') {
-      if (ch === '\n') comment = undefined;
-      continue;
-    }
-    if (comment === 'block') {
-      if (ch === '*' && code[i + 1] === '/') {
-        comment = undefined;
-        i++;
-      }
-      continue;
-    }
-    if (quote) {
-      buffer += ch;
-      if (ch === '\\') {
-        buffer += code[i + 1] ?? '';
-        i++;
-        continue;
-      }
-      if (ch === quote) quote = undefined;
-      continue;
-    }
-    if (ch === '/' && code[i + 1] === '/') {
-      comment = 'line';
-      i++;
-      continue;
-    }
-    if (ch === '/' && code[i + 1] === '*') {
-      comment = 'block';
-      i++;
-      continue;
-    }
-    if (ch === '"' || ch === "'" || ch === '`') {
-      quote = ch;
-      buffer += ch;
-      continue;
-    }
+  // Strings, comments and regex literals are blanked in the shared mask.
+  // Template interpolation delimiters remain visible for correct balancing.
+  for (let index = openParen + 1; index < lexicalMask.length; index++) {
+    const ch = lexicalMask[index];
     if (ch === '(' || ch === '{' || ch === '[') {
       depth++;
-      buffer += ch;
       continue;
     }
     if (ch === ')' || ch === '}' || ch === ']') {
       depth--;
       if (depth === 0) {
-        args.push(buffer.trim());
+        args.push(stripComments(code.slice(start, index)).trim());
         return args;
       }
-      buffer += ch;
       continue;
     }
     if (ch === ',' && depth === 1) {
-      args.push(buffer.trim());
-      buffer = '';
-      continue;
+      args.push(stripComments(code.slice(start, index)).trim());
+      start = index + 1;
     }
-    buffer += ch;
   }
   return undefined;
 }
@@ -678,8 +642,12 @@ function regexAllowed(
  * but the code inside `${…}` stays visible, because that is where real call
  * sites live.
  */
-function maskNonCode(source: string, options: { commentsOnly?: boolean } = {}): string {
+function maskNonCode(
+  source: string,
+  options: { commentsOnly?: boolean; preserveTemplateDelimiters?: boolean } = {}
+): string {
   const commentsOnly = options.commentsOnly ?? false;
+  const preserveTemplateDelimiters = options.preserveTemplateDelimiters ?? false;
   const out = source.split('');
   const blank = (from: number, to: number): void => {
     for (let i = from; i < to && i < out.length; i++) {
@@ -717,8 +685,10 @@ function maskNonCode(source: string, options: { commentsOnly?: boolean } = {}): 
         continue;
       }
       if (ch === '$' && source[i + 1] === '{') {
-        out[i] = ' ';
-        out[i + 1] = ' ';
+        if (!preserveTemplateDelimiters) {
+          out[i] = ' ';
+          out[i + 1] = ' ';
+        }
         stack.push(1);
         i += 2;
         continue;
@@ -738,7 +708,7 @@ function maskNonCode(source: string, options: { commentsOnly?: boolean } = {}): 
       if (ch === '}') {
         if (top === 1) {
           stack.pop();
-          out[i] = ' ';
+          if (!preserveTemplateDelimiters) out[i] = ' ';
           i++;
           continue;
         }
@@ -919,6 +889,8 @@ interface UsageBinding {
   known: boolean;
   translator: boolean;
   immutable: boolean;
+  /** A function parameter may receive a translator from a caller. */
+  parameter?: boolean;
 }
 
 interface UsageScope {
@@ -958,7 +930,7 @@ function visibleUsageBinding(
   scope: UsageScope,
   name: string,
   index: number
-): { binding?: UsageBinding; beforeDeclaration: boolean } {
+): { binding?: UsageBinding; beforeDeclaration: boolean; scope?: UsageScope } {
   for (let current: UsageScope | undefined = scope; current; current = current.parent) {
     const entries = current.bindings.get(name);
     if (!entries) continue;
@@ -970,13 +942,14 @@ function visibleUsageBinding(
       if (entries[middle].index < index) low = middle + 1;
       else high = middle;
     }
-    if (low > 0) return { binding: entries[low - 1], beforeDeclaration: false };
+    if (low > 0) return { binding: entries[low - 1], beforeDeclaration: false, scope: current };
     // Preserve the established forward-reference behavior for a single
     // translator in this scope (for example a helper invoked after setup).
     // Never use a declaration from a sibling scope to infer its namespace.
     return {
       binding: entries[0],
       beforeDeclaration: entries.length !== 1 || !entries[0].translator,
+      scope: current,
     };
   }
   return { beforeDeclaration: false };
@@ -994,46 +967,129 @@ function isAliasEnd(content: string, masked: string, end: number): boolean {
 
 /** Recognize named factory imports from the package, not arbitrary modules.
  * Use masked code for syntax and the original source for the module literal. */
+/** Read the module string after an import's "from", allowing comments. */
+function importModuleName(content: string, afterFrom: number): string | undefined {
+  let start = afterFrom;
+  while (start < content.length) {
+    if (/\s/.test(content[start])) { start++; continue; }
+    if (content.startsWith('//', start)) {
+      const end = content.indexOf('\n', start + 2);
+      start = end === -1 ? content.length : end + 1;
+      continue;
+    }
+    if (content.startsWith('/*', start)) {
+      const end = content.indexOf('*/', start + 2);
+      start = end === -1 ? content.length : end + 2;
+      continue;
+    }
+    break;
+  }
+  const end = scanStringLiteral(content, start);
+  if (end === -1 || (content[start] !== "'" && content[start] !== '"')) return undefined;
+  return staticString(content.slice(start, end));
+}
+
+/** Resolve named and namespace imports from supported next-fluent entry points. */
 function importedFactories(content: string, masked: string): Map<string, string> {
   const aliases = new Map<string, string>(FACTORIES.map((name) => [name, name]));
+  const isAllowed = (moduleName: string | undefined, imported: string): boolean =>
+    moduleName === 'next-fluent' ||
+    (moduleName === 'next-fluent/client' && imported === 'useTranslations') ||
+    (moduleName === 'next-fluent/server' && imported === 'getTranslations') ||
+    (moduleName === 'next-fluent/factory' && imported === 'createTranslator');
+
   const imports = /\bimport\s*\{([^{}]*)\}\s*from\b/g;
   for (const match of masked.matchAll(imports)) {
-    let start = match.index + match[0].length;
-    // Comments between "from" and the literal are valid import syntax.
-    while (start < content.length) {
-      if (/\s/.test(content[start])) { start++; continue; }
-      if (content.startsWith('//', start)) {
-        const end = content.indexOf('\n', start + 2);
-        start = end === -1 ? content.length : end + 1;
-        continue;
-      }
-      if (content.startsWith('/*', start)) {
-        const end = content.indexOf('*/', start + 2);
-        start = end === -1 ? content.length : end + 2;
-        continue;
-      }
-      break;
-    }
-    const end = scanStringLiteral(content, start);
-    if (end === -1 || (content[start] !== "'" && content[start] !== '"')) continue;
-    const moduleName = staticString(content.slice(start, end));
+    const moduleName = importModuleName(content, match.index + match[0].length);
     for (const specifier of match[1].split(',')) {
       const named = /^\s*([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?\s*$/.exec(specifier);
       if (!named) continue;
       const imported = named[1];
       const local = named[2] ?? imported;
-      const allowed = moduleName === 'next-fluent' ||
-        (moduleName === 'next-fluent/client' && imported === 'useTranslations') ||
-        (moduleName === 'next-fluent/server' && imported === 'getTranslations') ||
-        (moduleName === 'next-fluent/factory' && imported === 'createTranslator');
-      if (allowed && FACTORIES.includes(imported)) aliases.set(local, imported);
+      if (FACTORIES.includes(imported) && isAllowed(moduleName, imported)) aliases.set(local, imported);
       else aliases.delete(local);
+    }
+  }
+
+  const namespaces = /\bimport\s*\*\s*as\s+([A-Za-z_$][\w$]*)\s*from\b/g;
+  for (const match of masked.matchAll(namespaces)) {
+    const moduleName = importModuleName(content, match.index + match[0].length);
+    for (const factory of FACTORIES) {
+      if (isAllowed(moduleName, factory)) aliases.set(match[1] + '.' + factory, factory);
     }
   }
   return aliases;
 }
 
-/** Finds translator bindings and the call sites that use them. */
+/** Split a binding pattern at commas outside nested patterns/default expressions. */
+function splitTopLevel(source: string): string[] {
+  const parts: string[] = [];
+  const closers: string[] = [];
+  let start = 0;
+  for (let index = 0; index < source.length; index++) {
+    const ch = source[index];
+    if (ch === '(') closers.push(')');
+    else if (ch === '{') closers.push('}');
+    else if (ch === '[') closers.push(']');
+    else if ((ch === ')' || ch === '}' || ch === ']') && closers[closers.length - 1] === ch) closers.pop();
+    else if (ch === ',' && closers.length === 0) {
+      parts.push(source.slice(start, index));
+      start = index + 1;
+    }
+  }
+  parts.push(source.slice(start));
+  return parts;
+}
+
+/** Index a delimiter that appears outside nested binding/default expressions. */
+function topLevelIndex(source: string, delimiter: string): number {
+  const closers: string[] = [];
+  for (let index = 0; index < source.length; index++) {
+    const ch = source[index];
+    if (ch === '(') closers.push(')');
+    else if (ch === '{') closers.push('}');
+    else if (ch === '[') closers.push(']');
+    else if ((ch === ')' || ch === '}' || ch === ']') && closers[closers.length - 1] === ch) closers.pop();
+    else if (ch === delimiter && closers.length === 0) return index;
+  }
+  return -1;
+}
+
+/** Extract local names from simple identifiers, object and array patterns. */
+function bindingPatternNames(pattern: string): string[] {
+  let value = pattern.trim();
+  const defaultAt = topLevelIndex(value, '=');
+  if (defaultAt !== -1) value = value.slice(0, defaultAt).trim();
+  const typeAt = topLevelIndex(value, ':');
+  if (typeAt !== -1) value = value.slice(0, typeAt).trim();
+  value = value.replace(/^\.\.\./, '').trim();
+
+  const identifier = /^([A-Za-z_$][\w$]*)\??$/.exec(value);
+  if (identifier) return [identifier[1]];
+
+  if (value.startsWith('{') && value.endsWith('}')) {
+    return splitTopLevel(value.slice(1, -1)).flatMap((entry) => {
+      const item = entry.trim();
+      if (!item) return [];
+      if (item.startsWith('...')) return bindingPatternNames(item.slice(3));
+      const colon = topLevelIndex(item, ':');
+      if (colon !== -1) return bindingPatternNames(item.slice(colon + 1));
+      if (item.startsWith('[')) return [];
+      return bindingPatternNames(item);
+    });
+  }
+  if (value.startsWith('[') && value.endsWith(']')) {
+    return splitTopLevel(value.slice(1, -1)).flatMap(bindingPatternNames);
+  }
+  return [];
+}
+
+/** Names introduced by simple function and block-bodied arrow parameters. */
+function parameterBindingNames(parameters: string): string[] {
+  return splitTopLevel(parameters).flatMap(bindingPatternNames);
+}
+
+/** Finds translator bindings and the call sites that use them. *//** Finds translator bindings and the call sites that use them. */
 export function collectCallSites(file: SourceFile): {
   bindings: Map<string, string | undefined>;
   sites: CollectedSite[];
@@ -1042,6 +1098,9 @@ export function collectCallSites(file: SourceFile): {
   // Patterns run on the masked copy so comments, strings and regex literals
   // cannot pose as call sites; arguments are read from the original text.
   const masked = maskNonCode(content);
+  // Shared linear mask for balanced call parsing, with template interpolation
+  // delimiters retained so commas inside nested expressions remain nested.
+  const argumentMask = maskNonCode(content, { preserveTemplateDelimiters: true });
   const lineAt = createLineCounter(masked);
   const bindings = new Map<string, string | undefined>();
   const sites: CollectedSite[] = [];
@@ -1053,43 +1112,45 @@ export function collectCallSites(file: SourceFile): {
   //    declarations which shadow an outer translator. Resolve factory
   //    initializers and immutable aliases in source order.
   const scopeAt = indexUsageScopes(masked);
-  const declarations: { index: number; end: number; name: string; binding: UsageBinding }[] = [];
+  const declarations: { index: number; end: number; name: string; nameIndex: number; binding: UsageBinding }[] = [];
+  const declarationNameIndexes = new Set<number>();
   const declarationPattern = /(?<![\w$])(const|let|var)\s+([A-Za-z_$][\w$]*)(?=\s*[=:;])/g;
   const factories = importedFactories(content, masked);
   // A bounded, simple qualified type annotation (optionally with a
   // non-nested type-argument list). Complex types remain unrecognized.
   const annotation = /\s*:\s*[A-Za-z_$][\w$]*(?:\s*\.\s*[A-Za-z_$][\w$]*)*(?:\s*<[^<>{};=()\r\n]*>)?/y;
-  const factoryInitializer = /\s*=\s*(?:await\s+)?([A-Za-z_$][\w$]*)\s*\(/y;
+  const factoryInitializer = /\s*=\s*(?:await\s+)?([A-Za-z_$][\w$]*(?:\s*\.\s*[A-Za-z_$][\w$]*)*)\s*\(/y;
+  const factoryCall = /\s*(?:await\s+)?([A-Za-z_$][\w$]*(?:\s*\.\s*[A-Za-z_$][\w$]*)*)\s*\(/y;
   const aliasInitializer = /\s*=\s*([A-Za-z_$][\w$]*)/y;
+  const assignmentAlias = /\s*([A-Za-z_$][\w$]*)/y;
   const touched = new Set<UsageBinding[]>();
 
   for (const match of masked.matchAll(declarationPattern)) {
     const index = match.index;
     const name = match[2];
+    const nameIndex = index + match[0].lastIndexOf(name);
+    declarationNameIndexes.add(nameIndex);
     const binding: UsageBinding = {
       index, known: false, translator: false, immutable: match[1] === 'const',
     };
     touched.add(addUsageBinding(scopeAt(index), name, binding));
-    declarations.push({ index, end: index + match[0].length, name, binding });
+    declarations.push({ index, end: index + match[0].length, name, nameIndex, binding });
   }
 
-  // Simple function/arrow parameters also shadow enclosing names. Complex
-  // destructuring, typed parameters and expression-bodied arrows are left to
-  // a future full parser rather than guessed here.
+  // Track simple identifiers, typed parameters and object/array destructuring.
+  // This is a bounded binding-pattern parser, not a full TypeScript AST.
   const parameterPatterns = [
-    /\bfunction\s*\*?\s*(?:[A-Za-z_$][\w$]*\s*)?\((\s*(?:[A-Za-z_$][\w$]*(?:\s*,\s*[A-Za-z_$][\w$]*)*\s*,?)?\s*)\)\s*\{/g,
-    /\((\s*(?:[A-Za-z_$][\w$]*(?:\s*,\s*[A-Za-z_$][\w$]*)*\s*,?)?\s*)\)\s*=>\s*\{/g,
-    /(?<![\w$])([A-Za-z_$][\w$]*)\s*=>\s*\{/g,
+    /\bfunction\s*\*?\s*(?:[A-Za-z_$][\w$]*\s*)?\(([^)]*)\)\s*\{/g,
+    /\(([^()]*)\)\s*=>\s*\{/g,
+    /(?<![\w$])([A-Za-z_$][\w$]*)(?:\?\s*)?(?:\s*:\s*[^=\n,]+)?\s*=>\s*\{/g,
   ];
   for (const pattern of parameterPatterns) {
     for (const match of masked.matchAll(pattern)) {
       const index = match.index + match[0].length - 1;
       const scope = scopeAt(index + 1);
-      for (const rawName of match[1].split(',')) {
-        const name = rawName.trim();
-        if (!name) continue;
+      for (const name of parameterBindingNames(match[1])) {
         touched.add(addUsageBinding(scope, name, {
-          index, known: false, translator: false, immutable: false,
+          index, known: false, translator: false, immutable: false, parameter: true,
         }));
       }
     }
@@ -1101,11 +1162,13 @@ export function collectCallSites(file: SourceFile): {
     const initializerStart = annotation.exec(masked) ? annotation.lastIndex : end;
     factoryInitializer.lastIndex = initializerStart;
     const factory = factoryInitializer.exec(masked);
-    const factoryName = factory && factories.get(factory[1]);
-    // A local declaration shadows a factory import / conventional name.
-    if (factory && factoryName &&
-        !visibleUsageBinding(scopeAt(index), factory[1], index).binding) {
-      const args = readArgumentList(content, factoryInitializer.lastIndex - 1);
+    const factoryToken = factory?.[1].replace(/\s*\.\s*/g, '.');
+    const factoryName = factoryToken && factories.get(factoryToken);
+    const factoryRoot = factoryToken?.split('.')[0];
+    // A local declaration shadows a named or namespace factory import.
+    if (factory && factoryName && factoryRoot &&
+        !visibleUsageBinding(scopeAt(index), factoryRoot, index).binding) {
+      const args = readArgumentList(content, factoryInitializer.lastIndex - 1, argumentMask);
       if (args === undefined) continue;
       const { namespace, known } = factoryNamespace(factoryName, args);
       binding.namespace = namespace;
@@ -1123,6 +1186,58 @@ export function collectCallSites(file: SourceFile): {
     }
     if (binding.translator) bindings.set(name, binding.namespace);
   }
+
+  // 1b. Track mutable translator assignments. A simple assignment can point
+  // at another supported factory or translator alias; any other write shadows
+  // the old translator so later calls are not attributed to it.
+  const assignmentPattern = /(?<![\\w$])([A-Za-z_$][\\w$]*)\\s*(\\?\\?=|&&=|\\|\\|=|\\+=|-=|\\*=|\\/=|%=|=(?!=|>)|\\+\\+|--)/g;
+  for (const match of masked.matchAll(assignmentPattern)) {
+    const name = match[1];
+    const nameIndex = match.index;
+    if (declarationNameIndexes.has(nameIndex)) continue;
+    let before = nameIndex - 1;
+    while (before >= 0 && /\\s/.test(masked[before])) before--;
+    if (masked[before] === '.' || masked[before] === '#') continue;
+    const visible = visibleUsageBinding(scopeAt(nameIndex), name, nameIndex);
+    if (!visible.binding || !visible.scope || visible.binding.immutable) continue;
+
+    const next: UsageBinding = {
+      index: nameIndex, known: false, translator: false, immutable: false,
+    };
+    if (match[2] === '=') {
+      const rhsStart = nameIndex + match[0].length;
+      factoryCall.lastIndex = rhsStart;
+      const factory = factoryCall.exec(masked);
+      const factoryToken = factory?.[1].replace(/\\s*\\.\\s*/g, '.');
+      const factoryName = factoryToken && factories.get(factoryToken);
+      const factoryRoot = factoryToken?.split('.')[0];
+      if (factory && factoryName && factoryRoot &&
+          !visibleUsageBinding(scopeAt(nameIndex), factoryRoot, nameIndex).binding) {
+        const args = readArgumentList(content, factoryCall.lastIndex - 1, argumentMask);
+        if (args !== undefined) {
+          const resolved = factoryNamespace(factoryName, args);
+          next.namespace = resolved.namespace;
+          next.known = resolved.known;
+          next.translator = true;
+        }
+      } else {
+        assignmentAlias.lastIndex = rhsStart;
+        const alias = assignmentAlias.exec(masked);
+        if (alias && isAliasEnd(content, masked, assignmentAlias.lastIndex)) {
+          const target = visibleUsageBinding(scopeAt(nameIndex), alias[1], nameIndex);
+          if (target.binding?.translator && !target.beforeDeclaration) {
+            next.namespace = target.binding.namespace;
+            next.known = target.binding.known;
+            next.translator = true;
+          }
+        }
+      }
+    }
+    const entries = addUsageBinding(visible.scope, name, next);
+    touched.add(entries);
+    if (next.translator) bindings.set(name, next.namespace);
+  }
+  for (const entries of touched) entries.sort((a, b) => a.index - b.index);
 
   // 2. Scan complete ASCII identifiers (including leading '$'), not suffixes
   //    of another identifier. Property calls like obj.t(...) are not calls to
@@ -1147,19 +1262,20 @@ export function collectCallSites(file: SourceFile): {
     const visible = visibleUsageBinding(scopeAt(match.index), name, match.index);
     const binding = visible.binding;
     const recognized = binding?.translator === true;
-    // Shadowing ordinary declarations and parameters are not the outer
-    // translator. Conventional names retain unknown-scope literal matching.
+    // Ordinary locals and reassigned translators are not calls to the outer
+    // translator. Parameters may receive a translator from their caller.
+    if (!recognized && binding !== undefined && !binding.parameter) continue;
     if (!recognized && !bareNames.has(name)) continue;
     const known = binding?.translator === true && binding.known && !visible.beforeDeclaration;
     const ambiguous = visible.beforeDeclaration ||
       (binding === undefined && bindings.has(name));
-    const args = readArgumentList(content, match.index + match[0].length - 1);
+    const args = readArgumentList(content, match.index + match[0].length - 1, argumentMask);
     if (args === undefined) continue;
     const argument = args[0] ?? '';
     // A conventional name used in a separate component may receive the
     // translator through props. Keep the existing file-level evidence for
     // dynamic-key reporting, without borrowing the sibling's namespace.
-    const possiblyPassedTranslator = binding === undefined && bindings.has(name);
+    const possiblyPassedTranslator = (binding === undefined || binding.parameter === true) && bindings.has(name);
     if (!recognized && !possiblyPassedTranslator && staticString(argument) === undefined) continue;
     found.push({
       index: match.index,

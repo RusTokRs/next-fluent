@@ -1,11 +1,12 @@
 # Индекс аудитов
 
-Шестьдесят три прохода независимого инженерного аудита. Документы лежат в корне
+Шестьдесят четыре прохода независимого инженерного аудита. Документы лежат в корне
 репозитория; этот файл — только навигация и статус, чтобы не перечитывать
 историю целиком.
 
 | Проход | Документ | Дата | Объём | Статус |
 | --- | --- | --- | --- | --- |
+| V64-01–V64-04 | [`ENGINEERING_AUDIT_V64.md`](../ENGINEERING_AUDIT_V64.md) | 08.12.2026 | Mutable translator reassignment, namespace imports, destructured/typed parameters, nested template argument parsing | Source/tests updated; generated dist still needs build synchronization; CI must rerun |
 | V63-01–V63-03 | [`ENGINEERING_AUDIT_V63.md`](../ENGINEERING_AUDIT_V63.md) | 08.12.2026 | Регрессии CI после V62, alias импортов, простые TS annotations, JSX id/spread | Исправления и регрессии внесены; требуется обновление dist и CI |
 | V62-01–V62-04 | [`ENGINEERING_AUDIT_V62.md`](../ENGINEERING_AUDIT_V62.md) | 08.12.2026 | Области видимости usage scanner, простые alias, динамические namespace/key, идентификаторы и ignore | Исправления и регрессии внесены, dist синхронизирован коммитом 89a8543; CI: 881 passed / 2 failed, регрессии исправлены в V63 |
 | V61-01–V61-04 | [`ENGINEERING_AUDIT_V61.md`](../ENGINEERING_AUDIT_V61.md) | 08.12.2026 | CLI: несовместимые флаги, повторный обход исходников, файловые ошибки и регрессии форматирования/каталогов | Исправлены CLI-дефекты, добавлены тесты; runtime src/dist в этом проходе не менялись; новый CI не проверен |

@@ -806,10 +806,15 @@ factory binding even if its namespace is also non-literal. Simple brace scopes,
 ordinary local declarations and simple function parameters prevent a sibling
 or shadowed binding from supplying the wrong namespace. Immutable aliases
 such as `const tr = t;` preserve the recognized namespace. The scanner recognizes
-ASCII identifiers including leading `$`, named factory import aliases from
-next-fluent entry points, and simple type annotations. It is not a full
-JavaScript/TypeScript symbol resolver: complex parameters, reassignment,
-namespace imports and complex types may remain unverifiable. A single visible
+ASCII identifiers including leading `$`, named and namespace factory imports
+from next-fluent entry points, simple type annotations, and simple object/array
+parameter destructuring. Mutable translator variables are followed across
+simple assignments to another factory or translator alias; other reassignments
+stop attributing later calls to the old translator. Nested template interpolations
+are balanced when reading call arguments. It is not a full JavaScript/TypeScript
+symbol resolver: complex parameter defaults, complex types, destructured local
+declarations, namespace alias reassignment and all control-flow joins remain
+conservative. A single visible
 forward declaration can resolve an earlier call, but sibling declarations
 never supply a namespace. A conventional name passed through props in a file
 that creates a translator with that name is still reported as dynamic when its
