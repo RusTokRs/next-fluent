@@ -80,9 +80,9 @@ export function pickMessages(
 
   const resource = parseFtlSources(source, 'The catalog');
 
-  // An unreadable entry inside the namespace would disappear from the pruned
-  // payload without a trace. Entries of *other* namespaces are pruned by
-  // design, so only the namespace's own junk is an error.
+  // Unreadable entries in a selected namespace or in its transitive
+  // dependencies would disappear from the pruned payload without a trace.
+  // Unrelated entries in other namespaces are pruned by design.
   const junk = junkEntries(resource);
   const broken = junk.filter(
     (entry) => entry.id !== undefined && matchesAnyNamespace(entry.id, namespaces)
