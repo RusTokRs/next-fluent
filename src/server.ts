@@ -451,12 +451,13 @@ export async function getFormatter(options?: {
 }): Promise<Formatter> {
   const locale = options?.locale ?? (await getLocale());
   const config = await loadConfig(locale);
+  const effectiveLocale = config.locale ?? locale;
   const store = getRequestStore();
-  const requestDefaults = isCurrentRequestLocale(config.locale ?? locale) ? store : undefined;
+  const requestDefaults = isCurrentRequestLocale(effectiveLocale) ? store : undefined;
   const timeZone = options?.timeZone ?? config.timeZone ??
     requestDefaults?.timeZone ?? getSystemTimeZone();
   return createFormatter({
-    locale,
+    locale: effectiveLocale,
     timeZone,
     formats: config.formats ?? requestDefaults?.formats,
   });

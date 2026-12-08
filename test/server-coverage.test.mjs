@@ -211,3 +211,19 @@ test('server config helpers cover messages, formatters, snapshots, and fallback 
     server.configureServerI18n(BASELINE);
   }
 });
+
+test('getFormatter uses the effective locale returned by request config', async () => {
+  const previousConfig = server.getRequestConfig();
+  try {
+    server.setRequestConfig(async () => ({
+      locale: 'fr',
+      messages: 'hello = Bonjour',
+      timeZone: 'UTC',
+    }));
+    const formatter = await server.getFormatter({ locale: 'en' });
+    assert.equal(formatter.locale, 'fr');
+  } finally {
+    server.setRequestConfig(previousConfig ?? undefined);
+  }
+});
+

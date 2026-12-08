@@ -222,6 +222,7 @@ async function checkLocaleDetection(base, output) {
   });
   const formatterHtml = await formatterProbe.text();
   const formatterMarkers = [
+    'data-probe-formatter-locale="fr"',
     `data-probe-formatter-timezone="${systemTimeZone}"`,
     'data-probe-request-timezone="Europe/London"',
     'data-probe-request-now="2001-02-03T04:05:06.000Z"',

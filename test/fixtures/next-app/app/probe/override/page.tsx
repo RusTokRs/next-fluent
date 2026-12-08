@@ -41,6 +41,7 @@ export default async function ResolvedLocaleProbe() {
     const translations = await getTranslations({ locale: 'en-x-fmt' });
     return (
       <main
+        data-probe-formatter-locale={formatter.locale}
         data-probe-formatter-timezone={formatter.timeZone}
         data-probe-request-timezone={getTimeZone()}
         data-probe-request-now={getNow().toISOString()}

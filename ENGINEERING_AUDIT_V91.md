@@ -7,10 +7,10 @@
 ## Fix
 
 - Gate `loadConfig` side-channel writes on the normalized effective locale (`normalizedResult.locale ?? locale`).
-- Use the effective locale for `forLocale()` and `getFormatter()` request-store reads, and the resolved locale for `getRequestConfigSnapshot()` writes.
+- Use the effective locale for `forLocale()` and `getFormatter()` request-store reads and formatter construction, and the resolved locale for `getRequestConfigSnapshot()` writes.
 - Verify the behavior in a dedicated `/probe/override` Next.js server route, where React's request cache is active: the probe covers a French effective-locale snapshot, active request clock/time-zone preservation, formatter defaults, and translator default-value isolation. The original `/probe` route remains unpinned and continues to exercise locale negotiation. The first Node-only test harness was invalid because Next's async storage alone does not activate React's request-scoped `cache()` dispatcher.
 
 ## Verification
 
 - Static review only; tests and build were not run.
-- The regression now runs through the actual Next.js server integration route, where React's request cache is active. CI will run it on Next 15 and 16 and the full matrix.
+- The regression runs through a dedicated `/probe/override` Next.js server route, where React's request cache is active: it covers a French effective-locale snapshot, active request clock/time-zone preservation, formatter locale and defaults, and translator default-value isolation. A focused Node test also verifies that `getFormatter({ locale: 'en' })` returns a formatter for the config-resolved French locale.

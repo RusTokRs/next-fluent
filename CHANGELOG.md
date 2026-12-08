@@ -7,7 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed (Server request isolation)
 
-- Keep request-scoped locale defaults isolated when a request-config loader resolves the requested locale to a different effective locale; snapshots and formatters no longer borrow or overwrite another locale's time zone, clock, or other defaults.
+- Keep request-scoped locale defaults isolated when a request-config loader resolves the requested locale to a different effective locale; snapshots and formatters now consistently use the resolved locale and cannot borrow or overwrite another locale's time zone, clock, or other defaults.
 
 ### Fixed (Release tooling)
 
