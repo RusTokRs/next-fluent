@@ -1,11 +1,12 @@
 # Индекс аудитов
 
-Сто четырнадцать проходов независимого инженерного аудита. Документы лежат в корне
+Сто пятнадцать проходов независимого инженерного аудита. Документы лежат в корне
 репозитория; этот файл — только навигация и статус, чтобы не перечитывать
 историю целиком.
 
 | Проход | Документ | Дата | Объём | Статус |
 | --- | --- | --- | --- | --- |
+| V115-01 | [`ENGINEERING_AUDIT_V115.md`](../ENGINEERING_AUDIT_V115.md) | 08.12.2026 | Validate unresolved Fluent message/term references and effective resource overrides | Source and regression tests committed on audit branch; local tests not run per owner | 
 | V114-01 | [`ENGINEERING_AUDIT_V114.md`](../ENGINEERING_AUDIT_V114.md) | 08.12.2026 | Snapshot mutable namespace arrays before asynchronous provider loading and pruning | All 8 CI jobs passed in run #48112911728; 929/929 tests on Ubuntu; dist sync verified |
 | V113-01 | [`ENGINEERING_AUDIT_V113.md`](../ENGINEERING_AUDIT_V113.md) | 08.12.2026 | Fail closed on malformed transitive namespace dependencies during catalog pruning | All 8 CI jobs passed in run #48112911728; 929/929 tests on Ubuntu; dist sync verified |
 | V112-01 | [`ENGINEERING_AUDIT_V112.md`](../ENGINEERING_AUDIT_V112.md) | 08.12.2026 | Namespace-aware message loading and lean RSC payloads | All 8 CI jobs passed in run #48105788825; generated dist sync verified |

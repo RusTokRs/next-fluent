@@ -1,4 +1,5 @@
 import { effectiveMessages, parseFtlSources } from './ftl-parse';
+import { findCatalogReferenceProblems, type CatalogReferenceProblem } from './catalog-references';
 import { toFluentSource, type MessageSource } from './catalog';
 
 /**
@@ -9,7 +10,12 @@ import { toFluentSource, type MessageSource } from './catalog';
  * missing, unexpected, duplicated or unparsable — before the app ships.
  */
 
-export type CatalogIssueKind = 'missing' | 'extra' | 'duplicate' | 'parse-error';
+export type CatalogIssueKind =
+  | 'missing'
+  | 'extra'
+  | 'duplicate'
+  | 'parse-error'
+  | 'missing-reference';
 
 export interface CatalogIssue {
   kind: CatalogIssueKind;
@@ -36,6 +42,7 @@ interface CatalogKeys {
   keys: Set<string>;
   duplicates: string[];
   parseErrors: string[];
+  referenceProblems: CatalogReferenceProblem[];
 }
 
 function collectKeys(source: string | readonly string[]): CatalogKeys {
@@ -43,6 +50,7 @@ function collectKeys(source: string | readonly string[]): CatalogKeys {
   const keys = new Set<string>();
   const duplicates = new Set<string>();
   const declaredIds = new Set<string>();
+  const declaredTermIds = new Set<string>();
   const declaredKeys = new Set<string>();
   const parseErrors: string[] = [];
 
@@ -54,6 +62,11 @@ function collectKeys(source: string | readonly string[]): CatalogKeys {
   for (const entry of resource.body) {
     if (entry.type === 'Junk') {
       parseErrors.push(entry.content.split('\n')[0].slice(0, 120));
+      continue;
+    }
+    if (entry.type === 'Term') {
+      if (declaredTermIds.has(entry.id.name)) duplicates.add('-' + entry.id.name);
+      declaredTermIds.add(entry.id.name);
       continue;
     }
     if (entry.type !== 'Message') continue;
@@ -70,7 +83,12 @@ function collectKeys(source: string | readonly string[]): CatalogKeys {
     for (const attr of entry.attributes) keys.add(`${entry.id.name}.${attr.id.name}`);
   }
 
-  return { keys, duplicates: [...duplicates], parseErrors };
+  return {
+    keys,
+    duplicates: [...duplicates],
+    parseErrors,
+    referenceProblems: findCatalogReferenceProblems(resource),
+  };
 }
 
 /**
@@ -127,6 +145,15 @@ export function checkCatalogs(
         // the last one win. Saying "first" pointed translators at the wrong
         // entry to delete.
         message: `"${key}" is defined more than once; Fluent keeps the last definition.`,
+      });
+    }
+
+    for (const problem of current.referenceProblems) {
+      issues.push({
+        kind: 'missing-reference',
+        locale,
+        key: problem.sourceId,
+        message: problem.message,
       });
     }
 

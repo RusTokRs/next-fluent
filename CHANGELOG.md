@@ -16,6 +16,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Fail when a selected message or term transitively references an FTL entry the parser rejected, including malformed cross-namespace dependencies; unrelated malformed namespaces remain pruned.
 - Snapshot `FluentServerProvider` namespace arrays before awaiting request configuration, so the loader and catalog-pruning pass cannot observe different selections after caller mutation.
 
+### Fixed (Fluent reference integrity)
+
+- Report missing Fluent message and term references, missing referenced attributes, and message references whose target has no value in `next-fluent check`.
+- Make `pickMessages` reject unresolved references in selected namespaces and their transitive dependencies instead of serializing client catalogs that cannot format.
+- Validate against final effective definitions across resource arrays, suppress cascaded missing-reference reports for already-unparsable targets, and report duplicate term IDs.
+
 ### Fixed (Server/client boundary)
 
 - Route `/server`, `/server-provider`, `/factory`, and `/middleware` through browser-only guard entries carrying Next.js's `server-only` marker. This preserves normal Node/Edge server imports while making Next.js reject accidental Client Component imports.

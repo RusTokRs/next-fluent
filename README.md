@@ -746,10 +746,19 @@ npx next-fluent check --input messages --reference en
 # [next-fluent] 2 issue(s) found.
 ```
 
-Missing, extra, duplicated and unparsable keys are reported per locale and the
-command exits non-zero, so translation gaps fail the build instead of shipping a
-fallback string. The same engine is available programmatically as
-`checkCatalogs()` from `@rustokrs/next-fluent/check`.
+Missing, extra, duplicated and unparsable keys are reported per locale. The
+check also validates Fluent message and term references, including referenced
+attributes and messages without values. It resolves references against the
+final definition after resource overrides and avoids a second missing-reference
+warning when the target declaration is already reported as unparsable. Any such
+issue makes the command exit non-zero, so broken catalog dependencies fail the
+build instead of surfacing as formatting errors at runtime. The same engine is
+available programmatically as `checkCatalogs()` from
+`@rustokrs/next-fluent/check`.
+
+The `missing-reference` issue kind covers an absent message or term, an absent
+referenced attribute, or a message reference whose target has no value.
+Duplicate term IDs are reported alongside duplicate message IDs.
 
 The server runtime reports the same class of problem from the other side: Fluent's
 runtime parser drops a message it cannot read *without any error*, so the only
