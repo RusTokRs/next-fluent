@@ -343,6 +343,10 @@ if (command === 'pseudo') {
     console.error('Error: --output must be a directory when --input is a directory.');
     process.exit(1);
   }
+  if (!isDirectoryInput && !/\.ftl$/i.test(resolvedOutput)) {
+    console.error('Error: --output must be an .ftl file when --input is a single catalog file.');
+    process.exit(1);
+  }
 
   const destinations = isDirectoryInput
     ? files.map((file) => ({
