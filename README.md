@@ -528,6 +528,12 @@ the returned sources; `pickMessages` then retains those dependencies
 transitively. Older one-argument loaders remain compatible, and the provider
 still prunes their returned catalog before serialization.
 
+For an instance created with `createI18n`, explicit primary locales passed to
+`getMessages`, `getTranslations`, `forLocale` or `getFormatter` must resolve
+to one of `config.locales`. Canonical aliases are mapped to the configured
+spelling before a loader runs; unsupported and null values fail early.
+Explicit `fallbackLocales` remain separate fallback choices.
+
 An entry the FTL parser cannot read is not silently pruned when it belongs to
 the selected namespace or is referenced transitively by one of its messages or
 terms: `pickMessages` throws a `FluentError` naming its first line, so a broken
