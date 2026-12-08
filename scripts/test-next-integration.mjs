@@ -70,7 +70,7 @@ function checkBrowser(base) {
 /**
  * Explicit server subpaths must remain unavailable to Client Components.
  * The root export is browser-safe by design, but consumers can also import
- * `next-fluent/server` and `next-fluent/server-provider` directly. Exercise
+ * `@rustokrs/next-fluent/server` and `@rustokrs/next-fluent/server-provider` directly. Exercise
  * those subpaths through the actual Next compiler instead of relying on the
  * export-map type test: the dependency graph must be rejected before shipping
  * a client bundle that contains request APIs or async Server Components.
