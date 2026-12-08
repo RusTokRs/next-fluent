@@ -797,10 +797,15 @@ than guessed at, and so is a namespace the file does not spell out literally
 (`useTranslations(NAMESPACES.checkout)`): "no key matches" cannot be concluded
 from "the namespace could not be read".
 
-Where a call site is listed as `dynamic` depends on whether the file creates the
-translator itself. A non-literal key is listed when `t` was bound earlier in the
-same file by `useTranslations()` / `getTranslations()` — the key is unreadable,
-but the call site is real. When the file does not create the translator (a
+Where a call site is listed as `dynamic` depends on whether the scanner can
+identify the translator itself. A non-literal key is reported for a recognized
+factory binding even if its namespace is also non-literal. Simple brace scopes,
+ordinary local declarations and simple function parameters prevent a sibling
+or shadowed binding from supplying the wrong namespace. Immutable aliases
+such as `const tr = t;` preserve the recognized namespace. The scanner recognizes
+ASCII identifiers including leading `$`, but is not a full JavaScript/TypeScript
+symbol resolver (complex parameters, reassignment, import aliases and typed
+declarations may remain unverifiable). When the file does not create the translator (a
 component that receives `t` from props, a callback parameter, an import), an
 expression argument is left alone: a name like `t` may not be a translator at all,
 and `const t = 5; t(3)` must not appear in the report. A *literal* key through

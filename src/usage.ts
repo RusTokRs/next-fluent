@@ -906,6 +906,80 @@ function jsxIdArgument(content: string, masked: string, tagStart: number): strin
   return /^[^\s/>]+/.exec(content.slice(i))?.[0];
 }
 
+interface UsageBinding {
+  index: number;
+  namespace?: string;
+  known: boolean;
+  translator: boolean;
+  immutable: boolean;
+}
+
+interface UsageScope {
+  parent?: UsageScope;
+  bindings: Map<string, UsageBinding[]>;
+}
+
+/** Index enclosing brace scopes on the masked source, not a full JS/TS AST. */
+function indexUsageScopes(masked: string): (index: number) => UsageScope {
+  const scopes: UsageScope[] = [{ bindings: new Map() }];
+  const ids = new Int32Array(masked.length + 1);
+  let current = 0;
+  const parents: number[] = [];
+  for (let index = 0; index < masked.length; index++) {
+    ids[index] = current;
+    if (masked[index] === '{') {
+      parents.push(current);
+      scopes.push({ parent: scopes[current], bindings: new Map() });
+      current = scopes.length - 1;
+    } else if (masked[index] === '}') {
+      current = parents.pop() ?? 0;
+    }
+  }
+  ids[masked.length] = current;
+  return (index) => scopes[ids[index]];
+}
+
+function addUsageBinding(scope: UsageScope, name: string, binding: UsageBinding): UsageBinding[] {
+  const entries = scope.bindings.get(name) ?? [];
+  entries.push(binding);
+  scope.bindings.set(name, entries);
+  return entries;
+}
+
+/** Find the nearest declaration without borrowing one from a sibling scope. */
+function visibleUsageBinding(
+  scope: UsageScope,
+  name: string,
+  index: number
+): { binding?: UsageBinding; beforeDeclaration: boolean } {
+  for (let current: UsageScope | undefined = scope; current; current = current.parent) {
+    const entries = current.bindings.get(name);
+    if (!entries) continue;
+    // A later lexical declaration shadows outer names too; do not guess.
+    let low = 0;
+    let high = entries.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (entries[middle].index < index) low = middle + 1;
+      else high = middle;
+    }
+    return low === 0
+      ? { binding: entries[0], beforeDeclaration: true }
+      : { binding: entries[low - 1], beforeDeclaration: false };
+  }
+  return { beforeDeclaration: false };
+}
+
+/** Recognize a simple alias only at a statement boundary, not a member,
+ * call, conditional or other expression which starts with an identifier. */
+function isAliasEnd(content: string, masked: string, end: number): boolean {
+  let next = end;
+  while (next < masked.length && /\s/.test(masked[next])) next++;
+  if (next === masked.length || masked[next] === ';' || masked[next] === '}') return true;
+  return /[\r\n]/.test(content.slice(end, next)) &&
+    !/[([.\x60?+\-*/%&|^<>=!,:]/.test(masked[next]);
+}
+
 /** Finds translator bindings and the call sites that use them. */
 export function collectCallSites(file: SourceFile): {
   bindings: Map<string, string | undefined>;
@@ -922,104 +996,119 @@ export function collectCallSites(file: SourceFile): {
   /** Sites in source order; line numbers are resolved once, in one pass. */
   const found: { index: number; site: Omit<CollectedSite, 'line' | 'ignored'> }[] = [];
 
-  // 1. Bindings: `const t = useTranslations('ns')`, optionally awaited, and the
-  //    object form `getTranslations({ namespace: 'ns', locale })`.
-  const factoryPattern = new RegExp(
-    `(?:const|let|var)\\s+([A-Za-z_$][\\w$]*)\\s*=\\s*(?:await\\s+)?(${FACTORIES.join('|')})\\s*\\(`,
-    'g'
+  // 1. Collect simple lexical declarations first, including non-translator
+  //    declarations which shadow an outer translator. Resolve factory
+  //    initializers and immutable aliases in source order.
+  const scopeAt = indexUsageScopes(masked);
+  const declarations: { index: number; end: number; name: string; binding: UsageBinding }[] = [];
+  const declarationPattern = /(?<![\w$])(const|let|var)\s+([A-Za-z_$][\w$]*)(?=\s*[=:;])/g;
+  const factoryInitializer = new RegExp(
+    '\\s*=\\s*(?:await\\s+)?(' + FACTORIES.join('|') + ')\\s*\\(',
+    'y'
   );
-  /**
-   * Every `const t = useTranslations(…)` in the file, in source order.
-   *
-   * One file routinely holds several components, each with its own `t` bound to
-   * a different namespace. Keeping only the last binding made an earlier call
-   * resolve against the wrong namespace and report a key as missing.
-   */
-  const bindingList: {
-    index: number;
-    name: string;
-    namespace: string | undefined;
-    known: boolean;
-  }[] = [];
-  for (let match = factoryPattern.exec(masked); match; match = factoryPattern.exec(masked)) {
-    const openParen = match.index + match[0].length - 1;
-    const name = match[1];
-    // Which argument carries the namespace depends on the *factory* (group 2),
-    // not on the variable it is assigned to.
-    const args = readArgumentList(content, openParen);
-    const { namespace, known } = factoryNamespace(match[2], args ?? []);
-    bindingList.push({ index: match.index, name, namespace, known });
-    bindings.set(name, namespace);
+  const aliasInitializer = /\s*=\s*([A-Za-z_$][\w$]*)/y;
+  const touched = new Set<UsageBinding[]>();
+
+  for (const match of masked.matchAll(declarationPattern)) {
+    const index = match.index;
+    const name = match[2];
+    const binding: UsageBinding = {
+      index, known: false, translator: false, immutable: match[1] === 'const',
+    };
+    touched.add(addUsageBinding(scopeAt(index), name, binding));
+    declarations.push({ index, end: index + match[0].length, name, binding });
   }
 
-  /**
-   * Resolves the namespace in effect at `index`: the nearest preceding binding
-   * for that name, or the file's only binding when the call appears before it.
-   * Returns `undefined` for the namespace and `false` for `known` when the name
-   * is bound to several different namespaces and position cannot decide.
-   */
-  const namespaceAt = (
-    name: string,
-    index: number
-  ): { namespace?: string; known: boolean; ambiguous: boolean } => {
-    const own = bindingList.filter((entry) => entry.name === name);
-    if (own.length === 0) return { namespace: undefined, known: false, ambiguous: false };
-    const preceding = own.filter((entry) => entry.index < index);
-    if (preceding.length > 0) {
-      const binding = preceding[preceding.length - 1];
-      return { namespace: binding.namespace, known: binding.known, ambiguous: false };
+  // Simple function/arrow parameters also shadow enclosing names. Complex
+  // destructuring, typed parameters and expression-bodied arrows are left to
+  // a future full parser rather than guessed here.
+  const parameterPatterns = [
+    /\bfunction\s*\*?\s*(?:[A-Za-z_$][\w$]*\s*)?\((\s*(?:[A-Za-z_$][\w$]*(?:\s*,\s*[A-Za-z_$][\w$]*)*\s*,?)?\s*)\)\s*\{/g,
+    /\((\s*(?:[A-Za-z_$][\w$]*(?:\s*,\s*[A-Za-z_$][\w$]*)*\s*,?)?\s*)\)\s*=>\s*\{/g,
+    /(?<![\w$])([A-Za-z_$][\w$]*)\s*=>\s*\{/g,
+  ];
+  for (const pattern of parameterPatterns) {
+    for (const match of masked.matchAll(pattern)) {
+      const index = match.index + match[0].length - 1;
+      const scope = scopeAt(index + 1);
+      for (const rawName of match[1].split(',')) {
+        const name = rawName.trim();
+        if (!name) continue;
+        touched.add(addUsageBinding(scope, name, {
+          index, known: false, translator: false, immutable: false,
+        }));
+      }
     }
-    const distinct = new Set(
-      own.map((entry) => `${entry.known ? 'readable' : 'unreadable'}:${entry.namespace ?? ''}`)
-    );
-    if (distinct.size === 1) {
-      return { namespace: own[0].namespace, known: own[0].known, ambiguous: false };
-    }
-    // Bound to several namespaces and the call precedes all of them: guessing
-    // would produce a false missing-key failure, and matching against every
-    // namespace would silently hide a genuine typo. Report it as unresolvable.
-    return { namespace: undefined, known: false, ambiguous: true };
-  };
+  }
+  for (const entries of touched) entries.sort((a, b) => a.index - b.index);
 
-  // 2. Call sites. Only a name bound to a translator factory in this file is
-  //    known to be a translator; the conventional bare names are still scanned,
-  //    but a call we cannot attribute to a binding carries no namespace
-  //    knowledge, so it can never be reported as a missing key.
-  const bareNames = ['t', 'translate'];
-  const names = new Set([...bindings.keys(), ...bareNames]);
+  for (const { index, end, name, binding } of declarations) {
+    factoryInitializer.lastIndex = end;
+    const factory = factoryInitializer.exec(masked);
+    if (factory) {
+      const args = readArgumentList(content, factoryInitializer.lastIndex - 1);
+      if (args === undefined) continue;
+      const { namespace, known } = factoryNamespace(factory[1], args);
+      binding.namespace = namespace;
+      binding.known = known;
+      binding.translator = true;
+    } else if (binding.immutable) {
+      aliasInitializer.lastIndex = end;
+      const alias = aliasInitializer.exec(masked);
+      if (!alias || !isAliasEnd(content, masked, aliasInitializer.lastIndex)) continue;
+      const target = visibleUsageBinding(scopeAt(index), alias[1], index);
+      if (!target.binding?.translator || !target.binding.immutable || target.beforeDeclaration) continue;
+      binding.namespace = target.binding.namespace;
+      binding.known = target.binding.known;
+      binding.translator = true;
+    }
+    if (binding.translator) bindings.set(name, binding.namespace);
+  }
+
+  // 2. Scan complete ASCII identifiers (including leading '$'), not suffixes
+  //    of another identifier. Property calls like obj.t(...) are not calls to
+  //    the lexical variable t. A dynamic key is reportable whenever the
+  //    translator itself is recognized, even if its namespace is dynamic.
+  const bareNames = new Set(['t', 'translate']);
   const methodAlternatives = CALL_METHODS.join('|');
-  // `t('key')`, `t.rich('key')` and every optional-call spelling of them —
-  // `t?.('key')`, `t?.rich('key')`, `t.rich?.('key')`. The optional chain used
-  // to be invisible wherever it stood, so a key used only that way was reported
-  // as unused.
   const callPattern = new RegExp(
-    `\\b(${[...names].map((name) => name.replace(/\$/g, '\\$')).join('|')})` +
-      `(?:\\s*\\?\\.\\s*|\\s*\\.\\s*)?(${methodAlternatives})?\\s*(?:\\?\\.)?\\s*\\(`,
+    '(?<![\\w$])([A-Za-z_$][\\w$]*)(?:(?:\\s*\\?\\.|\\s*\\.)\\s*(' +
+      methodAlternatives + '))?\\s*(?:\\?\\.)?\\s*\\(',
     'g'
   );
 
-  for (let match = callPattern.exec(masked); match; match = callPattern.exec(masked)) {
+  for (const match of masked.matchAll(callPattern)) {
     const name = match[1];
-    if (FACTORIES.includes(name)) continue;
-    const openParen = match.index + match[0].length - 1;
-    const args = readArgumentList(content, openParen);
+    if ((!bindings.has(name) && !bareNames.has(name)) || FACTORIES.includes(name)) continue;
+    let before = match.index - 1;
+    while (before >= 0 && /\s/.test(masked[before])) before--;
+    if (masked[before] === '#' ||
+        (masked[before] === '.' && masked.slice(before - 2, before + 1) !== '...')) continue;
+
+    const visible = visibleUsageBinding(scopeAt(match.index), name, match.index);
+    const binding = visible.binding;
+    const recognized = binding?.translator === true;
+    // Shadowing ordinary declarations and parameters are not the outer
+    // translator. Conventional names retain unknown-scope literal matching.
+    if (!recognized && !bareNames.has(name)) continue;
+    const known = binding?.translator === true && binding.known && !visible.beforeDeclaration;
+    const ambiguous = visible.beforeDeclaration ||
+      (binding === undefined && bindings.has(name));
+    const args = readArgumentList(content, match.index + match[0].length - 1);
     if (args === undefined) continue;
     const argument = args[0] ?? '';
-    const { namespace, known, ambiguous } = namespaceAt(name, match.index);
-    // An unattributed call with a non-string argument (`const t = 5; t(3)`) is
-    // not evidence of a translator at all — skip it instead of reporting noise.
-    if (!known && staticString(argument) === undefined) continue;
+    if (!recognized && staticString(argument) === undefined) continue;
     found.push({
       index: match.index,
       site: {
         method: match[2] as CallMethod | undefined,
         argument,
-        namespace,
+        namespace: known ? binding?.namespace : undefined,
         namespaceKnown: known,
         ambiguous,
         namespaceNote:
-          !known && !ambiguous && bindings.has(name)
-            ? `"${name}" is created with a namespace argument that is not a string literal, ` +
+          recognized && !known && !ambiguous
+            ? '"' + name + '" is created with a namespace argument that is not a string literal, ' +
               'so the key cannot be verified against one namespace.'
             : undefined,
       },
@@ -1187,9 +1276,8 @@ export function analyzeUsage(
       // call is matched against every namespace, and if nothing matches it is
       // reported as unverifiable rather than as a missing key — failing a build
       // over a call site we cannot attribute would be a false positive.
-      // The name is bound in this file, but to several namespaces and only
-      // after this call site. Neither the namespace nor a global lookup can
-      // answer here, so the call is unverifiable rather than wrong.
+      // A declaration in a sibling scope or after this call is not a reliable
+      // namespace for it. Report the ambiguity instead of guessing.
       if (site.ambiguous && !site.ignored) {
         dynamicSites++;
         issues.push({
@@ -1197,7 +1285,7 @@ export function analyzeUsage(
           key,
           file: file.path,
           line: site.line,
-          message: `Several namespaces bind this translator in the file and the call precedes all of them, so the namespace cannot be determined statically.`,
+          message: 'No unambiguous translator declaration is visible at this call site, so the namespace cannot be determined statically.',
         });
         continue;
       }
@@ -1226,7 +1314,7 @@ export function analyzeUsage(
             if (candidate.startsWith(`${resolved}.`)) usedKeys.add(candidate);
           }
         }
-        if (site.method === 'attrs' && !index.withAttributes.has(resolved)) {
+        if (site.method === 'attrs' && !site.ignored && !index.withAttributes.has(resolved)) {
           issues.push({
             kind: 'missing-attributes',
             key: resolved,

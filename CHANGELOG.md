@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed (CLI)
 
+- Usage analysis now tracks enclosing brace scopes and simple parameter/declaration shadows instead of borrowing namespaces from sibling blocks. Recognizes direct immutable aliases and leading-dollar translator names, excludes unrelated member calls, and reports dynamic keys even when a recognized translator's namespace is dynamic. Ignore comments also suppress missing-attributes diagnostics for resolved keys.
+
 - Reject command-incompatible flags instead of returning success after ignoring them. Catalog collection and usage-source reads report filesystem failures through the CLI error path; non-regular input paths are rejected. Directory-mode pseudo generation rejects an output ending in `.ftl` regardless of case.
 - Deduplicate usage scans by real path across all default source roots, so a symlinked root cannot inflate dynamic or missing-key diagnostics.
 
