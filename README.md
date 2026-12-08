@@ -817,7 +817,10 @@ of every parameter range for every assignment. It is not a full JavaScript/TypeS
 symbol resolver: complex parameter defaults, complex types, namespace alias reassignment
 and all control-flow joins remain conservative. Only writes to names introduced by a parameter/destructuring pattern are
 excluded from reassignment tracking. Assignments to an outer translator from
-inside a default expression are still tracked as writes to that outer binding. A single visible
+inside a default expression are still tracked. Conventional `t()` and
+`translate()` static call sites remain conservatively analyzed when a local
+non-translator shadows the name; once a mutable translator is invalidated by
+an unrelated write, subsequent calls no longer claim its former keys. A single visible
 forward declaration can resolve an earlier call, but sibling declarations
 never supply a namespace. A conventional name passed through props in a file
 that creates a translator with that name is still reported as dynamic when its

@@ -1,11 +1,12 @@
 # Индекс аудитов
 
-Семьдесят один проход независимого инженерного аудита. Документы лежат в корне
+Семьдесят два прохода независимого инженерного аудита. Документы лежат в корне
 репозитория; этот файл — только навигация и статус, чтобы не перечитывать
 историю целиком.
 
 | Проход | Документ | Дата | Объём | Статус |
 | --- | --- | --- | --- | --- |
+| V72-01–V72-02 | [`ENGINEERING_AUDIT_V72.md`](../ENGINEERING_AUDIT_V72.md) | 08.12.2026 | Обратная совместимость для локальных t()/translate(), invalidated state для мутаций, prefix-max диапазоны параметров | Исправлены две регрессии V71; CI должен повторить полный набор тестов |
 | V71-01 | [`ENGINEERING_AUDIT_V71.md`](../ENGINEERING_AUDIT_V71.md) | 08.12.2026 | ESLint: remove unnecessary bracket escape in destructuring declaration pattern | Lint correction committed; CI must rerun |
 | V70-01–V70-02 | [`ENGINEERING_AUDIT_V70.md`](../ENGINEERING_AUDIT_V70.md) | 08.12.2026 | CI: перемещение check-dist после остальных проверок, единый порядок npm run ci | Gate сохранён, но больше не блокирует диагностику тестов |
 | V69-01–V69-03 | [`ENGINEERING_AUDIT_V69.md`](../ENGINEERING_AUDIT_V69.md) | 08.12.2026 | Name-aware exclusion ranges for defaults, correct outer writes inside parameter/destructuring defaults, regression corrections | Source/tests updated; dist synchronization and CI still pending |

@@ -895,6 +895,8 @@ interface UsageBinding {
   immutable: boolean;
   /** A function parameter may receive a translator from a caller. */
   parameter?: boolean;
+  /** A mutable translator binding was overwritten by a non-translator value. */
+  invalidated?: boolean;
 }
 
 interface UsageScope {
@@ -1216,10 +1218,15 @@ export function collectCallSites(file: SourceFile): {
       }
     }
   }
-  // Keep ranges sorted for a binary search. Ranges can overlap (for example
-  // a nested destructuring default), so retain each binding-name set instead
-  // of merging them and accidentally hiding writes to an outer variable.
+  // Keep ranges sorted and cache prefix maximum ends. Overlapping ranges can
+  // nest, so a short inner range must not hide an enclosing parameter range.
   parameterRanges.sort((a, b) => a.start - b.start);
+  const rangePrefixMaxEnd: number[] = [];
+  let maximumRangeEnd = 0;
+  for (const range of parameterRanges) {
+    maximumRangeEnd = Math.max(maximumRangeEnd, range.end);
+    rangePrefixMaxEnd.push(maximumRangeEnd);
+  }
   for (const entries of touched) entries.sort((a, b) => a.index - b.index);
 
   for (const { index, end, name, binding } of declarations) {
@@ -1269,10 +1276,12 @@ export function collectCallSites(file: SourceFile): {
       else rangeHigh = middle;
     }
     let isParameterBindingWrite = false;
-    for (let rangeIndex = rangeLow - 1; rangeIndex >= 0; rangeIndex--) {
+    for (let rangeIndex = rangeLow - 1;
+      rangeIndex >= 0 && rangePrefixMaxEnd[rangeIndex] > nameIndex;
+      rangeIndex--
+    ) {
       const range = parameterRanges[rangeIndex];
-      if (range.end <= nameIndex) break;
-      if (nameIndex < range.end && range.names.has(name)) {
+      if (range.end > nameIndex && range.names.has(name)) {
         isParameterBindingWrite = true;
         break;
       }
@@ -1285,7 +1294,7 @@ export function collectCallSites(file: SourceFile): {
     if (!visible.binding || !visible.scope || visible.binding.immutable) continue;
 
     const next: UsageBinding = {
-      index: nameIndex, known: false, translator: false, immutable: false,
+      index: nameIndex, known: false, translator: false, immutable: false, invalidated: true,
     };
     if (match[2] === '=') {
       const rhsStart = nameIndex + match[0].length;
@@ -1302,6 +1311,7 @@ export function collectCallSites(file: SourceFile): {
           next.namespace = resolved.namespace;
           next.known = resolved.known;
           next.translator = true;
+          next.invalidated = false;
         }
       } else {
         assignmentAlias.lastIndex = rhsStart;
@@ -1312,6 +1322,7 @@ export function collectCallSites(file: SourceFile): {
             next.namespace = target.binding.namespace;
             next.known = target.binding.known;
             next.translator = true;
+            next.invalidated = false;
           }
         }
       }
@@ -1345,9 +1356,11 @@ export function collectCallSites(file: SourceFile): {
     const visible = visibleUsageBinding(scopeAt(match.index), name, match.index);
     const binding = visible.binding;
     const recognized = binding?.translator === true;
-    // Ordinary locals and reassigned translators are not calls to the outer
-    // translator. Parameters may receive a translator from their caller.
-    if (!recognized && binding !== undefined && !binding.parameter) continue;
+    // A non-translator local can still be a conventional static t()/translate()
+    // call site for backwards compatibility. A binding invalidated by a write
+    // must not keep claiming keys from its former translator.
+    if (!recognized && binding !== undefined && !binding.parameter &&
+        (binding.invalidated || !bareNames.has(name))) continue;
     if (!recognized && !bareNames.has(name)) continue;
     const known = binding?.translator === true && binding.known && !visible.beforeDeclaration;
     const ambiguous = visible.beforeDeclaration ||

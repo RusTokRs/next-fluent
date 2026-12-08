@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed (CLI)
 
+- Preserve legacy static call-site analysis for conventional local `t()`/`translate()` names while preventing invalidated mutable translators from claiming stale keys. Track the invalidation state explicitly.
+- Use prefix maximum ends for overlapping parameter/destructuring exclusion ranges, so an inner short range cannot hide a still-active outer binding range.
+
 - Use explicit hexadecimal character escapes for destructuring declaration openers so ESLint's `no-useless-escape` rule accepts the scanner without changing its matching behavior.
 
 - Run the generated-dist freshness gate after lint, typecheck, unit, coverage and integration checks in CI. A stale dist tree remains a failing gate but no longer masks independent failures. Keep the package `ci` script in the same order.
