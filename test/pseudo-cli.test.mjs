@@ -169,3 +169,24 @@ test('CLI rejects empty equals values and usage-only options without usage analy
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('pseudo requires an .ftl output for a single catalog file', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'next-fluent-pseudo-extension-'));
+  try {
+    const input = path.join(root, 'en.json');
+    const invalidOutput = path.join(root, 'generated.json');
+    const validOutput = path.join(root, 'generated.ftl');
+    writeFileSync(input, JSON.stringify({ hello: 'Hello' }));
+
+    const invalid = runPseudo(input, invalidOutput, root);
+    assert.notEqual(invalid.status, 0);
+    assert.match(invalid.stderr, /must be an \.ftl file when --input is a single catalog file/);
+    assert.equal(existsSync(invalidOutput), false, 'invalid extension must be rejected before writing');
+
+    const valid = runPseudo(input, validOutput, root);
+    assert.equal(valid.status, 0, valid.stderr);
+    assert.match(readFileSync(validOutput, 'utf8'), /^hello = /m);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
