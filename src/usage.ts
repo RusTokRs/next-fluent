@@ -1144,9 +1144,12 @@ export function collectCallSites(file: SourceFile): {
     /\(([^()]*)\)\s*=>\s*\{/g,
     /(?<![\w$])([A-Za-z_$][\w$]*)(?:\?\s*)?(?:\s*:\s*[^=\n,]+)?\s*=>\s*\{/g,
   ];
+  const parameterRanges: Array<{ start: number; end: number }> = [];
   for (const pattern of parameterPatterns) {
     for (const match of masked.matchAll(pattern)) {
       const index = match.index + match[0].length - 1;
+      const parameterStart = match.index + match[0].indexOf(match[1]);
+      parameterRanges.push({ start: parameterStart, end: parameterStart + match[1].length });
       const scope = scopeAt(index + 1);
       for (const name of parameterBindingNames(match[1])) {
         touched.add(addUsageBinding(scope, name, {
@@ -1190,13 +1193,14 @@ export function collectCallSites(file: SourceFile): {
   // 1b. Track mutable translator assignments. A simple assignment can point
   // at another supported factory or translator alias; any other write shadows
   // the old translator so later calls are not attributed to it.
-  const assignmentPattern = /(?<![\\w$])([A-Za-z_$][\\w$]*)\\s*(\\?\\?=|&&=|\\|\\|=|\\+=|-=|\\*=|\\/=|%=|=(?!=|>)|\\+\\+|--)/g;
+  const assignmentPattern = /(?<![\w$])([A-Za-z_$][\w$]*)\s*(\?\?=|&&=|\|\|=|\+=|-=|\*=|\/=|%=|=(?!=|>)|\+\+|--)/g;
   for (const match of masked.matchAll(assignmentPattern)) {
     const name = match[1];
     const nameIndex = match.index;
     if (declarationNameIndexes.has(nameIndex)) continue;
+    if (parameterRanges.some((range) => nameIndex >= range.start && nameIndex < range.end)) continue;
     let before = nameIndex - 1;
-    while (before >= 0 && /\\s/.test(masked[before])) before--;
+    while (before >= 0 && /\s/.test(masked[before])) before--;
     if (masked[before] === '.' || masked[before] === '#') continue;
     const visible = visibleUsageBinding(scopeAt(nameIndex), name, nameIndex);
     if (!visible.binding || !visible.scope || visible.binding.immutable) continue;
@@ -1208,7 +1212,7 @@ export function collectCallSites(file: SourceFile): {
       const rhsStart = nameIndex + match[0].length;
       factoryCall.lastIndex = rhsStart;
       const factory = factoryCall.exec(masked);
-      const factoryToken = factory?.[1].replace(/\\s*\\.\\s*/g, '.');
+      const factoryToken = factory?.[1].replace(/\s*\.\s*/g, '.');
       const factoryName = factoryToken && factories.get(factoryToken);
       const factoryRoot = factoryToken?.split('.')[0];
       if (factory && factoryName && factoryRoot &&
