@@ -21,4 +21,6 @@
 ## Verification
 
 - Tests were not run locally, per the repository owner's instruction.
-- The V116 CI matrix is pending for the combined V116 source and package-entry changes; final build, dist synchronization, and CI results will be recorded after the matrix completes.
+- The pre-sync CI matrix #48134419471 completed all eight configurations: every lint, test-suite and coverage-floor step passed. The only failure in each job was the expected generated-`dist` synchronization gate.
+- Generated output was committed from CI artifact #16200582777 in commit `0b7af2940b86033db151cbfc8bea80b207f426d6`; the generated files were not hand-edited.
+- A post-sync CI run is pending and will verify the committed output against a fresh build.
