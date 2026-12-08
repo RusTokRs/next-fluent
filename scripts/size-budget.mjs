@@ -232,6 +232,7 @@ for (const budget of BUDGETS) {
     target: ['es2020'],
     define: PRODUCTION_DEFINE,
     external: [...EXTERNAL, ...(budget.extraExternal ?? [])],
+    metafile: true,
   });
 
   const code = result.outputFiles[0].text;
@@ -244,6 +245,14 @@ for (const budget of BUDGETS) {
     gzip,
     minBudget: budget.maxMinified,
     gzipBudget: budget.maxGzip,
+    topInputs: Object.entries(result.metafile.inputs)
+      .map(([input, details]) => ({
+        input,
+        bytes: Object.values(details.bytesInOutput ?? {}).reduce((sum, bytes) => sum + bytes, 0),
+      }))
+      .filter((entry) => entry.bytes > 0)
+      .sort((a, b) => b.bytes - a.bytes)
+      .slice(0, 12),
   });
 
   if (minified > budget.maxMinified) {
@@ -334,6 +343,13 @@ await rm(ceilingDir, { recursive: true, force: true });
 if (failures.length > 0) {
   console.error('\n[next-fluent] Size budget exceeded:');
   for (const failure of failures) console.error(`  ✗ ${failure}`);
+  for (const row of rows) {
+    if (row.minified <= row.minBudget && row.gzip <= row.gzipBudget) continue;
+    console.error(`\nTop minified contributors for ${row.name}:`);
+    for (const input of row.topInputs) {
+      console.error(`  ${String(input.bytes).padStart(7)} B  ${input.input}`);
+    }
+  }
   process.exit(1);
 }
 
