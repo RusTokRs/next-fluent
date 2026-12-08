@@ -179,12 +179,13 @@ const SOURCE_EXTENSIONS = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs',
 /** Declaration files hold types, never call sites — in every TypeScript flavour. */
 const DECLARATION_FILE = /\.d\.[cm]?ts$/;
 
-/** The real path of `target`, or `null` when it cannot be resolved. */
+/** The real path of `target`, or `null` for a symlink loop. */
 function realPathOrNull(target: string): string | null {
   try {
     return fs.realpathSync(target);
-  } catch {
-    return null;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ELOOP') return null;
+    throw new Error('[next-fluent] Cannot resolve source path: ' + target, { cause: error });
   }
 }
 
@@ -210,8 +211,10 @@ export function collectSourceFiles(dir: string): string[] {
     let entries: fs.Dirent[];
     try {
       entries = fs.readdirSync(current, { withFileTypes: true });
-    } catch {
-      return;
+    } catch (error) {
+      // A partial scan makes live translation keys look unused. Fail closed
+      // instead of returning a report that silently omits this subtree.
+      throw new Error('[next-fluent] Cannot read source directory: ' + current, { cause: error });
     }
     for (const entry of entries.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
       const full = path.join(current, entry.name);
@@ -224,8 +227,10 @@ export function collectSourceFiles(dir: string): string[] {
           const linked = fs.statSync(full);
           isFile = linked.isFile();
           isDir = linked.isDirectory();
-        } catch {
-          continue;
+        } catch (error) {
+          const code = (error as NodeJS.ErrnoException).code;
+          if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'ELOOP') continue;
+          throw new Error('[next-fluent] Cannot inspect source symlink: ' + full, { cause: error });
         }
       }
       if (isDir) {
