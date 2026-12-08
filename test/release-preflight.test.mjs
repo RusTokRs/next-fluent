@@ -1,9 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 const script = fileURLToPath(new URL('../scripts/check-release.mjs', import.meta.url));
+const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+const releaseTag = `v${version}`;
+const mismatchedTag = `${releaseTag}-wrong`;
 
 function run(overrides) {
   return spawnSync(process.execPath, [script], {
@@ -22,15 +26,15 @@ function run(overrides) {
 test('published GitHub release tag must match the package version', () => {
   const valid = run({
     GITHUB_EVENT_NAME: 'release',
-    GITHUB_REF_NAME: 'v0.1.0',
-    RELEASE_TAG: 'v0.1.0',
+    GITHUB_REF_NAME: releaseTag,
+    RELEASE_TAG: releaseTag,
   });
   assert.equal(valid.status, 0, valid.stderr || valid.stdout);
 
   const mismatch = run({
     GITHUB_EVENT_NAME: 'release',
-    GITHUB_REF_NAME: 'v0.1.1',
-    RELEASE_TAG: 'v0.1.1',
+    GITHUB_REF_NAME: mismatchedTag,
+    RELEASE_TAG: mismatchedTag,
   });
   assert.notEqual(mismatch.status, 0);
   assert.match(mismatch.stderr, /must match package.json version/);
