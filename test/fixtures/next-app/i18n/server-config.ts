@@ -1,4 +1,4 @@
-import { configureServerI18n } from 'next-fluent/server';
+import { configureServerI18n } from '@rustokrs/next-fluent/server';
 
 // The locale list the server helpers validate against. Without it `getLocale()`
 // can only trust the middleware's forwarded header and the locale cookie:
