@@ -21,7 +21,11 @@ jobs:
       - name: Download the verified CI build artifact
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh run download 48050296676 --name generated-dist --dir dist
+        run: |
+          gh run download 48050296676 --name generated-dist --dir /tmp/generated-dist
+          rm -rf dist
+          mkdir -p dist
+          cp -R /tmp/generated-dist/. dist/
 
       - name: Commit generated output and remove this temporary workflow
         run: |
