@@ -7,7 +7,7 @@
 ## Fix
 
 - Snapshot the fallback locale array synchronously before the first await.
-- Reject non-arrays, sparse arrays, non-string entries, and invalid locale tags at the API boundary.
+- Reject non-arrays, sparse arrays, non-string values (except the established `null` placeholder), and malformed non-empty locale tags. Preserve the existing behavior of ignoring `null` and empty-string placeholders.
 - Add a deferred-config regression test that mutates the original array while `forLocale()` is suspended, plus a malformed-input test that verifies the loader is not invoked.
 
 ## Verification
