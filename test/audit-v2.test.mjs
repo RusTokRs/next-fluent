@@ -86,8 +86,8 @@ test('AUDIT-03: createNextFluentPlugin uses project-relative Turbopack alias', (
     },
   });
 
-  assert.ok(result.turbopack?.resolveAlias?.['next-fluent/config']);
-  assert.equal(result.turbopack.resolveAlias['next-fluent/config'], './src/i18n/request.ts');
+  assert.ok(result.turbopack?.resolveAlias?.['@rustokrs/next-fluent/config']);
+  assert.equal(result.turbopack.resolveAlias['@rustokrs/next-fluent/config'], './src/i18n/request.ts');
   assert.equal(result.experimental?.turbo, undefined);
 });
 
