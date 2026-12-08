@@ -196,7 +196,7 @@ test('LocalizedLink is covered by the browser gate, not by a Node test', async (
 // The webpack half of the Next plugin
 // ---------------------------------------------------------------------------
 // The Turbopack alias was covered from V2 on. The `webpack` function — the whole
-// of which sat uncovered — is what makes `next-fluent/config` resolvable in a
+// of which sat uncovered — is what makes `@rustokrs/next-fluent/config` resolvable in a
 // webpack build; if it breaks, the server cannot load the request config and the
 // app fails at runtime rather than at build time.
 
@@ -206,7 +206,7 @@ test('the plugin wires the webpack alias and chains a user function', async () =
 
   const config = plugin({});
   const webpacked = config.webpack({}, {});
-  const alias = webpacked.resolve.alias['next-fluent/config'];
+  const alias = webpacked.resolve.alias['@rustokrs/next-fluent/config'];
   assert.ok(path.isAbsolute(alias), `webpack needs an absolute alias, got ${alias}`);
   assert.equal(alias, path.resolve(process.cwd(), './src/i18n/request.ts'));
 
@@ -215,7 +215,7 @@ test('the plugin wires the webpack alias and chains a user function', async () =
     webpack: (received) => ({ ...received, fromUser: true }),
   }).webpack({ resolve: {} }, {});
   assert.equal(chained.fromUser, true);
-  assert.ok(chained.resolve.alias['next-fluent/config']);
+  assert.ok(chained.resolve.alias['@rustokrs/next-fluent/config']);
 });
 
 test('the plugin adds an alias to a config that has none, and keeps existing ones', async () => {
@@ -223,11 +223,11 @@ test('the plugin adds an alias to a config that has none, and keeps existing one
   const plugin = createNextFluentPlugin('./src/i18n/request.ts');
 
   assert.deepEqual(plugin({}).webpack({}, {}).resolve.alias, {
-    'next-fluent/config': path.resolve(process.cwd(), './src/i18n/request.ts'),
+    '@rustokrs/next-fluent/config': path.resolve(process.cwd(), './src/i18n/request.ts'),
   });
   const kept = plugin({}).webpack({ resolve: { alias: { other: '/x' } } }, {});
   assert.equal(kept.resolve.alias.other, '/x', "the project's own aliases must survive");
-  assert.ok(kept.resolve.alias['next-fluent/config']);
+  assert.ok(kept.resolve.alias['@rustokrs/next-fluent/config']);
 });
 
 // ---------------------------------------------------------------------------
