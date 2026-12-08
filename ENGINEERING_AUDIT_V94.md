@@ -7,7 +7,7 @@
 ## Fix
 
 - Add a negative type assertion that `getMessages` is not exported by the default root entry.
-- Add a NodeNext consumer typecheck with `customConditions: ['react-server']` that imports `getMessages`, `getTranslations`, and `FluentServerProvider` from the package root.
+- Add a bundler-resolution consumer typecheck with `customConditions: ['react-server']`, matching Next.js's application resolver that imports `getMessages`, `getTranslations`, and `FluentServerProvider` from the package root.
 - Keep both checks against the actual packed-and-installed npm tarball introduced in V88.
 
 ## Verification

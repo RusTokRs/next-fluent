@@ -7,7 +7,7 @@
 ## Fix
 
 - Install exact TypeScript 5.1.6 and a Node 22-compatible `@types/node` in the isolated npm-tarball consumer.
-- Typecheck the packed declarations with TypeScript 5.1 under `moduleResolution: bundler`, `nodenext`, and the root `react-server` custom condition. Keep the existing TypeScript 7 checks unchanged.
+- Typecheck the packed declarations with TypeScript 5.1 under `moduleResolution: bundler` and `nodenext`, plus the root `react-server` custom condition under bundler resolution. Keep the existing TypeScript 7 checks unchanged.
 
 ## Verification
 
