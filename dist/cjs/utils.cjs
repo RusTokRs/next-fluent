@@ -257,6 +257,13 @@ function acceptedLanguageRanges(header) {
   }
   return ranges;
 }
+function matchesRejectedLanguageRange(range, locale) {
+  const canonicalLocale = canonicalizeLocale(locale);
+  if (!canonicalLocale) return false;
+  const normalizedRange = range.toLowerCase();
+  const normalizedLocale = canonicalLocale.toLowerCase();
+  return normalizedLocale === normalizedRange || normalizedLocale.startsWith(`${normalizedRange}-`);
+}
 function resolveAcceptLanguage(header, locales, preferred) {
   let bestLocale;
   let bestQuality = Number.NEGATIVE_INFINITY;
@@ -265,8 +272,13 @@ function resolveAcceptLanguage(header, locales, preferred) {
   for (const raw of boundedLanguageRanges(header)) {
     const candidate = parseAcceptLanguageEntry(raw);
     if (candidate && candidate.qualityThousandths === 0) {
-      const matched = matchSupportedLocale(candidate.range, locales);
-      if (matched) (refused ??= /* @__PURE__ */ new Set()).add(matched);
+      if (candidate.range !== null) {
+        for (const locale of locales) {
+          if (matchesRejectedLanguageRange(candidate.range, locale)) {
+            (refused ??= /* @__PURE__ */ new Set()).add(locale);
+          }
+        }
+      }
     } else if (candidate && candidate.qualityThousandths > bestQuality) {
       if (candidate.range === null) {
         bestIsWildcard = true;
