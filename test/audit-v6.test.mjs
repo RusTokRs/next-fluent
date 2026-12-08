@@ -76,9 +76,11 @@ test('V5-01: keepTerms:false still keeps referenced messages', () => {
   assert.match(picked, /^common-greeting =/m);
 });
 
-test('V5-01: a self-referencing message does not duplicate itself', () => {
-  const picked = pickMessages('ns-a = A { ns-a }\n', 'ns');
-  assert.equal(picked.match(/^ns-a =/gm).length, 1);
+test('V5-01: a self-referencing message is rejected as a cyclic dependency', () => {
+  assert.throws(
+    () => pickMessages('ns-a = A { ns-a }\n', 'ns'),
+    /Cyclic Fluent reference/
+  );
 });
 
 test('V5-01: the pruned catalog keeps the source order of the entries', () => {
