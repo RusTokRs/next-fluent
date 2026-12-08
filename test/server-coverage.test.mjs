@@ -393,6 +393,7 @@ test('request config snapshots custom Fluent function tables without changing ca
     locale: 'en',
     messages: 'hello = { WORD() }',
     functions,
+    useIsolating: false,
   }));
 
   try {
@@ -420,7 +421,7 @@ test('getTranslations snapshots custom Fluent functions before async locale dete
 
   try {
     await withNextRequest({ 'x-next-locale': 'en' }, {}, async () => {
-      const pending = server.getTranslations({ functions });
+      const pending = server.getTranslations({ functions, useIsolating: false });
       functions.WORD = () => 'Mutated during locale detection';
       const translator = await pending;
       assert.equal(translator('hello'), 'Original function');
