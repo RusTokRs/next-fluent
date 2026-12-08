@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Added (Safe catalog file loading)
+
+- Add `readCatalogFromRoot(root, ...segments)` for root-confined `.ftl`/`.json` reads. It rejects traversal and absolute path components, validates regular files, and refuses symlinks whose resolved targets escape the configured catalog directory.
+- Use the root-confined reader in the documented server request-config example and verify its public `catalog-io` export in the installed-consumer contract.
+
 ### Fixed (Namespace selection and request validation)
 
 - Match dotted namespace paths against the same kebab-case FTL ids used by translators, and ignore malformed declarations when a complete definition with the same ID remains effective.

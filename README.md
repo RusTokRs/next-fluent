@@ -222,14 +222,15 @@ Configure message catalogs and request-level settings:
 
 ```typescript
 import { setRequestConfig } from '@rustokrs/next-fluent/server';
-import fs from 'node:fs/promises';
+import { readCatalogFromRoot } from '@rustokrs/next-fluent/catalog-io';
 import path from 'node:path';
 import { routing } from './routing';
 
+const messagesDirectory = path.resolve(process.cwd(), 'messages');
+
 export default setRequestConfig(async ({ locale }) => {
   const resolvedLocale = routing.locales.find((item) => item === locale) ?? routing.defaultLocale;
-  const filePath = path.join(process.cwd(), 'messages', `${resolvedLocale}.ftl`);
-  const messages = await fs.readFile(filePath, 'utf-8');
+  const messages = readCatalogFromRoot(messagesDirectory, `${resolvedLocale}.ftl`);
 
   return {
     locale: resolvedLocale,
@@ -238,7 +239,11 @@ export default setRequestConfig(async ({ locale }) => {
     now: new Date(),
   };
 });
-```
+
+`readCatalogFromRoot(root, ...segments)` accepts path components separately,
+rejects absolute paths, traversal segments and unsupported extensions, and
+checks the resolved target after following symlinks. A symlink to a catalog
+outside the configured root is rejected; an in-root symlink remains supported.
 
 ### 4. Proxy or middleware (`proxy.ts` on Next.js 16; `middleware.ts` on Next.js 15)
 
