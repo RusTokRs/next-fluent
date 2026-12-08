@@ -811,7 +811,9 @@ from next-fluent entry points, simple type annotations, and simple object/array
 parameter and local-variable destructuring. Mutable translator variables are followed across
 simple assignments to another factory or translator alias; other reassignments
 stop attributing later calls to the old translator. Nested template interpolations
-are balanced when reading call arguments. It is not a full JavaScript/TypeScript
+(including regex literals inside them) are balanced when reading call arguments.
+The range lookup for parameter/default exclusions is indexed, avoiding a scan
+of every parameter range for every assignment. It is not a full JavaScript/TypeScript
 symbol resolver: complex parameter defaults, complex types, namespace alias reassignment
 and all control-flow joins remain conservative. Assignment-like expressions inside recognized parameter ranges
 are excluded from reassignment tracking, so defaults cannot invalidate an

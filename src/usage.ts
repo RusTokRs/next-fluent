@@ -690,6 +690,8 @@ function maskNonCode(
           out[i + 1] = ' ';
         }
         stack.push(1);
+        lastSignificant = '{';
+        lastClosedParenWasControl = false;
         i += 2;
         continue;
       }
@@ -709,6 +711,8 @@ function maskNonCode(
         if (top === 1) {
           stack.pop();
           if (!preserveTemplateDelimiters) out[i] = ' ';
+          lastSignificant = '}';
+          lastClosedParenWasControl = false;
           i++;
           continue;
         }
@@ -1195,7 +1199,9 @@ export function collectCallSites(file: SourceFile): {
     for (const match of masked.matchAll(pattern)) {
       const index = match.index + match[0].length - 1;
       const parameterStart = match.index + match[0].indexOf(match[1]);
-      parameterRanges.push({ start: parameterStart, end: parameterStart + match[1].length });
+      if (match[1].length > 0) {
+        parameterRanges.push({ start: parameterStart, end: parameterStart + match[1].length });
+      }
       const scope = scopeAt(index + 1);
       for (const name of parameterBindingNames(match[1])) {
         touched.add(addUsageBinding(scope, name, {
@@ -1204,6 +1210,19 @@ export function collectCallSites(file: SourceFile): {
       }
     }
   }
+  // Merge overlapping parameter/destructuring ranges once. The reassignment
+  // scan can then test membership with binary search instead of O(n) per write.
+  parameterRanges.sort((a, b) => a.start - b.start);
+  const mergedRanges: Array<{ start: number; end: number }> = [];
+  for (const range of parameterRanges) {
+    const previous = mergedRanges[mergedRanges.length - 1];
+    if (previous && range.start <= previous.end) {
+      previous.end = Math.max(previous.end, range.end);
+    } else {
+      mergedRanges.push({ ...range });
+    }
+  }
+  parameterRanges.splice(0, parameterRanges.length, ...mergedRanges);
   for (const entries of touched) entries.sort((a, b) => a.index - b.index);
 
   for (const { index, end, name, binding } of declarations) {
@@ -1245,7 +1264,15 @@ export function collectCallSites(file: SourceFile): {
     const nameIndex = match.index;
     if (match[2] === '=' && (masked[nameIndex + match[0].length] === '=' || masked[nameIndex + match[0].length] === '>')) continue;
     if (declarationNameIndexes.has(nameIndex)) continue;
-    if (parameterRanges.some((range) => nameIndex >= range.start && nameIndex < range.end)) continue;
+    let rangeLow = 0;
+    let rangeHigh = parameterRanges.length;
+    while (rangeLow < rangeHigh) {
+      const middle = (rangeLow + rangeHigh) >>> 1;
+      if (parameterRanges[middle].start <= nameIndex) rangeLow = middle + 1;
+      else rangeHigh = middle;
+    }
+    const containingRange = parameterRanges[rangeLow - 1];
+    if (containingRange && nameIndex < containingRange.end) continue;
     let before = nameIndex - 1;
     while (before >= 0 && /\s/.test(masked[before])) before--;
     if (masked[before] === '.' || masked[before] === '#') continue;
