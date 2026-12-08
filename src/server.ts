@@ -324,7 +324,7 @@ async function resolveConfigFn(): Promise<RequestConfigFn | null> {
   try {
     // Dynamically attempt to load plugin-aliased configuration if present.
     // @ts-expect-error Virtual alias created by next-fluent plugin
-    const mod: unknown = await import('next-fluent/config');
+    const mod: unknown = await import('@rustokrs/next-fluent/config');
     const candidate =
       typeof mod === 'object' && mod !== null && 'default' in mod
         ? mod.default
