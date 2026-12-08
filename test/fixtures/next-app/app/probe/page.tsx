@@ -1,5 +1,5 @@
 import { headers } from 'next/headers';
-import { clearBundleCache } from 'next-fluent';
+import { clearBundleCache } from '@rustokrs/next-fluent';
 import {
   getFormatter,
   getFormats,
@@ -10,7 +10,7 @@ import {
   getRequestStore,
   getTimeZone,
   getTranslations,
-} from 'next-fluent/server';
+} from '@rustokrs/next-fluent/server';
 
 // Nothing here pins the locale, so getLocale() has to resolve it the way an
 // app that does not call setRequestLocale does. The route is excluded from
