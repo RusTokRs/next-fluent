@@ -293,12 +293,12 @@ test('request-config snapshots clone Date defaults and request instants', () => 
 
   assert.equal(snapshot.defaultTranslationValues.when.getTime(), Date.parse('1970-01-02T00:00:00.000Z'));
   assert.equal(snapshot.now.getTime(), Date.parse('1970-01-02T00:00:00.000Z'));
-  snapshot.defaultTranslationValues.when.setTime(0);
-  assert.equal(snapshot.now.getTime(), Date.parse('1970-01-02T00:00:00.000Z'));
 
   const consumerSnapshot = snapshotRequestConfigResult(snapshot);
   assert.notEqual(consumerSnapshot.defaultTranslationValues, snapshot.defaultTranslationValues);
-  assert.equal(consumerSnapshot.defaultTranslationValues.when.getTime(), Date.parse('1970-01-02T00:00:00.000Z'));
+  consumerSnapshot.defaultTranslationValues.when.setTime(0);
+  assert.equal(snapshot.defaultTranslationValues.when.getTime(), Date.parse('1970-01-02T00:00:00.000Z'));
+  assert.equal(snapshot.now.getTime(), Date.parse('1970-01-02T00:00:00.000Z'));
 });
 
 test('getFormats and request-config snapshots return defensive named-format copies', async () => {
@@ -337,6 +337,17 @@ test('getFormats and request-config snapshots return defensive named-format copi
   } finally {
     server.setRequestConfig(previousConfig ?? undefined);
   }
+});
+
+test('request-config snapshots named Intl presets from loader-owned objects', () => {
+  const formats = { dateTime: { short: { dateStyle: 'short' } } };
+  const snapshot = snapshotRequestConfigResult({ locale: 'en', messages: '', formats });
+  formats.dateTime.short.dateStyle = 'long';
+  assert.equal(snapshot.formats.dateTime.short.dateStyle, 'short');
+
+  const consumerSnapshot = snapshotRequestConfigResult(snapshot);
+  consumerSnapshot.formats.dateTime.short.dateStyle = 'full';
+  assert.equal(snapshot.formats.dateTime.short.dateStyle, 'short');
 });
 
 test('request-config snapshots isolate FTL arrays and nested JSON catalogs', () => {

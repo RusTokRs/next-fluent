@@ -9,9 +9,9 @@
 
 ## Regression coverage
 
-- Mutate the original formats object, a returned request snapshot and a value returned by `getFormats()`; verify later reads and a named date formatter retain the original preset.
+- Mutate the loader-owned formats object, a returned request snapshot and a value returned by `getFormats()`; verify snapshots, later reads and a named date formatter retain the original preset.
 - Mutate an FTL source array and a nested JSON catalog from both loader and consumer references; verify later translators still use the invocation-time messages.
-- Mutate a loader-owned custom function table after the first translator is created; verify later translators in the same request retain the original function while reusing the stable function-table identity.
+- Mutate a loader-owned custom function table after snapshotting; verify the private copy retains the original function and repeated snapshots preserve its identity for the bounded bundle cache.
 - Mutate a per-call `getTranslations({ functions })` table while locale detection is pending; verify the translator uses the function present when the call began.
 
 ## Verification
