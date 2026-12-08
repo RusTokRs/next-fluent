@@ -808,13 +808,12 @@ or shadowed binding from supplying the wrong namespace. Immutable aliases
 such as `const tr = t;` preserve the recognized namespace. The scanner recognizes
 ASCII identifiers including leading `$`, named and namespace factory imports
 from next-fluent entry points, simple type annotations, and simple object/array
-parameter destructuring. Mutable translator variables are followed across
+parameter and local-variable destructuring. Mutable translator variables are followed across
 simple assignments to another factory or translator alias; other reassignments
 stop attributing later calls to the old translator. Nested template interpolations
 are balanced when reading call arguments. It is not a full JavaScript/TypeScript
-symbol resolver: complex parameter defaults, complex types, destructured local
-declarations, namespace alias reassignment and all control-flow joins remain
-conservative. Assignment-like expressions inside recognized parameter ranges
+symbol resolver: complex parameter defaults, complex types, namespace alias reassignment
+and all control-flow joins remain conservative. Assignment-like expressions inside recognized parameter ranges
 are excluded from reassignment tracking, so defaults cannot invalidate an
 enclosing translator binding. A single visible
 forward declaration can resolve an earlier call, but sibling declarations

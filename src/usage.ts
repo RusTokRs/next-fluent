@@ -1021,6 +1021,24 @@ function importedFactories(content: string, masked: string): Map<string, string>
   return aliases;
 }
 
+/** Find the closing delimiter for a balanced expression in masked source. */
+function matchingDelimiter(source: string, openIndex: number): number {
+  const opening = source[openIndex];
+  const pairs: Record<string, string> = { '(': ')', '{': '}', '[': ']' };
+  const first = pairs[opening];
+  if (!first) return -1;
+  const stack = [first];
+  for (let index = openIndex + 1; index < source.length; index++) {
+    const ch = source[index];
+    if (pairs[ch]) stack.push(pairs[ch]);
+    else if (ch === stack[stack.length - 1]) {
+      stack.pop();
+      if (stack.length === 0) return index;
+    }
+  }
+  return -1;
+}
+
 /** Split a binding pattern at commas outside nested patterns/default expressions. */
 function splitTopLevel(source: string): string[] {
   const parts: string[] = [];
@@ -1114,6 +1132,7 @@ export function collectCallSites(file: SourceFile): {
   const scopeAt = indexUsageScopes(masked);
   const declarations: { index: number; end: number; name: string; nameIndex: number; binding: UsageBinding }[] = [];
   const declarationNameIndexes = new Set<number>();
+  const assignmentExclusionRanges: Array<{ start: number; end: number }> = [];
   const declarationPattern = /(?<![\w$])(const|let|var)\s+([A-Za-z_$][\w$]*)(?=\s*[=:;])/g;
   const factories = importedFactories(content, masked);
   // A bounded, simple qualified type annotation (optionally with a
@@ -1137,6 +1156,33 @@ export function collectCallSites(file: SourceFile): {
     declarations.push({ index, end: index + match[0].length, name, nameIndex, binding });
   }
 
+  // Track simple destructured local declarations as lexical shadows. The range
+  // is excluded from reassignment detection because defaults may contain "=".
+  const destructuringDeclarations = /(?<![\w$])(?:const|let|var)\s+([{\[])/g;
+  for (const match of masked.matchAll(destructuringDeclarations)) {
+    const declarationIndex = match.index;
+    const openIndex = declarationIndex + match[0].length - 1;
+    const closeIndex = matchingDelimiter(masked, openIndex);
+    if (closeIndex === -1) continue;
+    let assignmentIndex = closeIndex + 1;
+    while (assignmentIndex < masked.length && /\s/.test(masked[assignmentIndex])) assignmentIndex++;
+    if (masked[assignmentIndex] === ':') {
+      const typeStart = assignmentIndex + 1;
+      const equals = topLevelIndex(masked.slice(typeStart), '=');
+      if (equals === -1) continue;
+      assignmentIndex = typeStart + equals;
+      while (assignmentIndex < masked.length && /\s/.test(masked[assignmentIndex])) assignmentIndex++;
+    }
+    if (masked[assignmentIndex] !== '=') continue;
+    const immutable = /^\s*const\b/.test(masked.slice(declarationIndex, openIndex));
+    for (const name of bindingPatternNames(masked.slice(openIndex, closeIndex + 1))) {
+      touched.add(addUsageBinding(scopeAt(declarationIndex), name, {
+        index: declarationIndex, known: false, translator: false, immutable,
+      }));
+    }
+    assignmentExclusionRanges.push({ start: openIndex, end: assignmentIndex + 1 });
+  }
+
   // Track simple identifiers, typed parameters and object/array destructuring.
   // This is a bounded binding-pattern parser, not a full TypeScript AST.
   const parameterPatterns = [
@@ -1144,7 +1190,7 @@ export function collectCallSites(file: SourceFile): {
     /\(([^()]*)\)\s*=>\s*\{/g,
     /(?<![\w$])([A-Za-z_$][\w$]*)(?:\?\s*)?(?:\s*:\s*[^=\n,]+)?\s*=>\s*\{/g,
   ];
-  const parameterRanges: Array<{ start: number; end: number }> = [];
+  const parameterRanges = assignmentExclusionRanges;
   for (const pattern of parameterPatterns) {
     for (const match of masked.matchAll(pattern)) {
       const index = match.index + match[0].length - 1;

@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed (CLI)
 
+- Recognize simple object/array destructured local declarations as lexical shadows. This prevents a local `const { t } = props` or `const [t] = props` from being attributed to an enclosing translator; assignment-like defaults inside the pattern are excluded from mutation tracking.
+
 - Use a build-compatible assignment-operator scanner and explicitly skip equality/arrow operators after a single `=`; preserve detection of actual reassignment operators.
 
 - Exclude assignment-like expressions inside recognized function/arrow parameter ranges from mutable translator invalidation; this prevents default parameter expressions from corrupting an enclosing binding.
