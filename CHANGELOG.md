@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Server fallback configuration)
+
+- Snapshot and validate `forLocale` fallback locale arrays before awaiting request configuration, preventing caller mutations from changing fallback resolution mid-render.
+
 ### Fixed (Server locale negotiation)
 
 - Reject an explicitly empty locale allow-list and snapshot own locale/cookie/header options before awaiting Next.js request APIs, so mutable caller configuration cannot change validation or request locale selection mid-flight.

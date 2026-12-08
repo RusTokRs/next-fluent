@@ -62,3 +62,47 @@ test('getTimeZone falls back to UTC when the host Intl implementation throws', (
     Intl.DateTimeFormat = original;
   }
 });
+
+
+test('forLocale snapshots fallbackLocales before awaiting request configuration', async () => {
+  let announceStarted;
+  let releaseConfig;
+  const started = new Promise((resolve) => { announceStarted = resolve; });
+  const gate = new Promise((resolve) => { releaseConfig = resolve; });
+  const fallbackLocales = ['en'];
+
+  const pending = server.forLocale('fr', {
+    fallbackLocales,
+    requestConfig: async ({ locale }) => {
+      if (locale === 'fr') {
+        announceStarted();
+        await gate;
+        return { messages: '' };
+      }
+      if (locale === 'en') return { messages: 'hello = Hello' };
+      if (locale === 'de') return { messages: 'hello = Hallo' };
+      return { messages: '' };
+    },
+  });
+
+  await started;
+  fallbackLocales[0] = 'de';
+  fallbackLocales.push('en');
+  releaseConfig();
+
+  const translate = await pending;
+  assert.equal(translate('hello'), 'Hello');
+});
+
+test('forLocale rejects malformed fallback locale lists before loading config', async () => {
+  let called = false;
+  const requestConfig = async () => {
+    called = true;
+    return { messages: '' };
+  };
+  await assert.rejects(
+    () => server.forLocale('fr', { fallbackLocales: ['en', 'not_a_locale!!'], requestConfig }),
+    /fallbackLocales.*valid locale strings/
+  );
+  assert.equal(called, false);
+});

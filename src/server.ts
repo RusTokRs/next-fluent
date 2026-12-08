@@ -567,7 +567,21 @@ export async function forLocale(
   } else if (options) {
     namespace = options.namespace;
     fallbackLocale = options.fallbackLocale;
-    fallbackLocales = options.fallbackLocales;
+    if (options.fallbackLocales !== undefined) {
+      if (!Array.isArray(options.fallbackLocales)) {
+        throw new Error('[next-fluent] "fallbackLocales" must be an array of locale strings.');
+      }
+      const entries: readonly unknown[] = options.fallbackLocales;
+      const snapshot: string[] = [];
+      for (let index = 0; index < entries.length; index++) {
+        const fallback = entries[index];
+        if (!Object.hasOwn(entries, index) || typeof fallback !== 'string' || !canonicalizeLocale(fallback)) {
+          throw new Error('[next-fluent] "fallbackLocales" must contain only valid locale strings.');
+        }
+        snapshot.push(fallback);
+      }
+      fallbackLocales = snapshot;
+    }
     fallbackMessages = options.fallbackMessages;
     explicitMessages = options.messages;
     defaultTranslationValues = options.defaultTranslationValues;
