@@ -1,4 +1,4 @@
-import { createI18nMiddleware } from 'next-fluent/middleware';
+import { createI18nMiddleware } from '@rustokrs/next-fluent/middleware';
 import { routing } from './i18n/routing';
 
 export default createI18nMiddleware(routing);
