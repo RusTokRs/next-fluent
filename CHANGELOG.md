@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Server request configuration)
+
+- Reject invalid locale values before invoking application request-config loaders, preventing malformed route or API input from reaching catalog path construction.
+
 ### Fixed (Server fallback configuration)
 
 - Snapshot and validate `forLocale` fallback locale arrays before awaiting request configuration, preventing caller mutations from changing fallback resolution mid-render.
