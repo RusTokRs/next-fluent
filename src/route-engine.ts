@@ -132,7 +132,7 @@ export function findInternalPath(
     const isExplicitTemplate = templates.some((template) => {
       const templateSegments = segments(template);
       return templateSegments.length === actualSegments.length &&
-        templateSegments.some((segment) => parameter(segment) !== undefined) &&
+        templateSegments.some((segment) => parameter(segment) !== null) &&
         templateSegments.every((segment, index) => segment === actualSegments[index]);
     });
     if (isExplicitTemplate) return { template: internal, params: {} };
@@ -214,12 +214,18 @@ export function localizePath(
   // An absent optional catch-all is represented by an empty array so it can
   // still render as an omitted segment. It is not a path value, however, and
   // must not consume a same-named search parameter from a string href.
-  return { pathname: renderTemplate(target, params), consumed: Object.keys(match.params).concat(
-    segments(target).flatMap((part) => {
-      const value = parameter(part);
-      return value ? [value.name] : [];
-    })
-  ) };
+  const consumed = new Set<string>();
+  for (const part of segments(target)) {
+    const variable = parameter(part);
+    if (!variable) continue;
+    const value = params[variable.name];
+    // An absent optional catch-all is an empty array, not a path parameter.
+    // Leave a same-named query string intact unless a real path value was supplied.
+    if (value !== undefined && !(Array.isArray(value) && value.length === 0)) {
+      consumed.add(variable.name);
+    }
+  }
+  return { pathname: renderTemplate(target, params), consumed: [...consumed] };
 }
 
 export function rewriteLocalizedPath(

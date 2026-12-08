@@ -13,6 +13,8 @@ Reviewed the current `main` request-config, server formatter, instance factory, 
 - **V122-05 (P2, audit index omitted a V121 finding):** `ENGINEERING_AUDIT_V121.md` records V121-04, but `docs/AUDITS.md` listed only V121-01 through V121-03. Correct the index.
 - **V122-06 (P1, generated distribution was stale):** the latest CI run's `check-dist` step failed because V121 source changes had not been synchronized to tracked `dist/`. Keep generated output sourced from the CI build artifact; do not hand-edit generated files.
 - **V122-07 (P1, Next 16 test harness import order):** importing the factory entry in the same test file as the request-storage harness loaded `next/server` before the harness installed its AsyncLocalStorage shim. Next 16 cached its fake storage implementation at module initialization, breaking both the existing request-context tests and the new regressions. Keep factory tests in the separate namespace-loading test file so request-storage setup runs before Next internals are imported.
+- **V122-08 (P2, absent optional catch-all consumed search query):** route matching represented an absent optional catch-all as an empty array, but the consumed-query list still included its name. String hrefs therefore lost a same-named query parameter even though it was not used as a path segment. Only mark non-empty route parameter values as consumed.
+- **V122-09 (P1, static paths bypassed localized-template precedence):** `parameter()` returns `null` for static segments, but the explicit-template check compared its result with `undefined`. This treated every exact static path as an explicit parameterized template and returned the first route in declaration order, potentially choosing an internal fallback over another route's localized public path. Compare against `null` so only actual parameter templates take the shortcut.
 
 ## Regression coverage
 
@@ -21,6 +23,7 @@ Reviewed the current `main` request-config, server formatter, instance factory, 
 - Mutate the time-zone option after starting global and instance `getFormatter()`; verify both formatters use the invocation-time zone.
 - Update the real Next.js integration fixture to verify public request-snapshot isolation and explicit-source bundle-cache invalidation independently.
 - Keep tests that import the Next middleware/factory entry out of the request-storage harness file so Next 16 captures the intended AsyncLocalStorage implementation.
+- Verify optional catch-all query preservation and localized public-route precedence over internal fallbacks.
 
 ## Verification
 

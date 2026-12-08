@@ -163,3 +163,32 @@ test('an explicit internal parameterized template takes precedence over a public
     template: '/fallback/[...slug]', params: { slug: ['docs', '42'] },
   });
 });
+
+
+test('localized public static templates outrank another route internal fallback', () => {
+  const pathnames = {
+    '/target': { en: '/elsewhere', ru: '/drugoe' },
+    '/fallback': { en: '/target', ru: '/fallback-ru' },
+  };
+  assert.deepEqual(findInternalPath('/target', 'en', pathnames), {
+    template: '/fallback',
+    params: {},
+  });
+});
+
+test('an absent optional catch-all does not consume a same-named string query parameter', () => {
+  const pathnames = Object.fromEntries(routes.slice(0, 3));
+  const nav = createNavigation(config(pathnames));
+
+  assert.equal(
+    nav.getPathname({ href: '/docs?rest=search-value&keep=1', locale: 'ru' }),
+    '/ru/optional?rest=search-value&keep=1'
+  );
+  assert.equal(
+    nav.getPathname({
+      href: { pathname: '/docs', query: { rest: 'path-segment', keep: '1' } },
+      locale: 'ru',
+    }),
+    '/ru/optional/path-segment?keep=1'
+  );
+});
