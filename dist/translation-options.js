@@ -15,6 +15,13 @@ function snapshotMessageSource(source) {
   }
   return snapshot;
 }
+function validateFallbackLocale(value) {
+  if (value === void 0) return void 0;
+  if (typeof value !== "string" || !canonicalizeLocale(value)) {
+    throw new Error('[next-fluent] "fallbackLocale" must be a valid locale string.');
+  }
+  return value;
+}
 function snapshotFallbackLocales(value) {
   if (value === void 0) return void 0;
   if (!Array.isArray(value)) {
@@ -56,6 +63,7 @@ function snapshotTranslationOptions(options) {
     ...options,
     messages: snapshotMessageSource(options.messages),
     fallbackMessages: snapshotMessageSource(options.fallbackMessages),
+    fallbackLocale: validateFallbackLocale(options.fallbackLocale),
     fallbackLocales: snapshotFallbackLocales(options.fallbackLocales),
     defaultTranslationValues: snapshotRichTranslationValues(options.defaultTranslationValues),
     functions: snapshotFluentFunctions(options.functions)
@@ -64,5 +72,6 @@ function snapshotTranslationOptions(options) {
 export {
   snapshotFluentFunctions,
   snapshotRichTranslationValues,
-  snapshotTranslationOptions
+  snapshotTranslationOptions,
+  validateFallbackLocale
 };

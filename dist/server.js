@@ -15,7 +15,7 @@ import {
   namespaceSelectionFromCacheKey,
   normalizeNamespaceSelection
 } from "./namespace-selection.js";
-import { snapshotRichTranslationValues, snapshotTranslationOptions } from "./translation-options.js";
+import { snapshotRichTranslationValues, snapshotTranslationOptions, validateFallbackLocale } from "./translation-options.js";
 import { cloneFormats, snapshotRequestConfigResult } from "./request-config-snapshot.js";
 import { resolveStoredRequestLocale } from "./request-locale.js";
 let globalConfigFn = null;
@@ -257,6 +257,10 @@ async function loadConfig(locale, override, namespace) {
   if (result.locale !== void 0 && !resultLocale) {
     throw new Error("[next-fluent] Request config returned an invalid locale.");
   }
+  validateFallbackLocale(result.fallbackLocale);
+  if (result.fallbackMessages !== void 0 && typeof result.fallbackMessages !== "string" && !isFluentSourceArray(result.fallbackMessages) && !isJsonCatalog(result.fallbackMessages)) {
+    throw new Error('[next-fluent] Request config "fallbackMessages" must be FTL text, an array of FTL sources, or a JSON catalog object.');
+  }
   const normalizedResult = resultLocale !== void 0 && resultLocale !== result.locale ? { ...result, locale: resultLocale } : result;
   if (normalizedResult.now !== void 0 && (!(normalizedResult.now instanceof Date) || !Number.isFinite(normalizedResult.now.getTime()))) {
     throw new Error('[next-fluent] Request config "now" must be a valid Date.');
@@ -406,18 +410,23 @@ async function forLocale(locale, options) {
     const fbLoc = fallbackLocale ?? "en";
     fallbackBundleList.push(createServerBundle(fbLoc, fallbackMessages, bundleOptions));
   }
-  const fallbacksToLoad = /* @__PURE__ */ new Set();
-  if (fallbackLocale && fallbackLocale !== effectiveLocale && fallbackMessages === void 0) {
-    fallbacksToLoad.add(fallbackLocale);
+  const fallbacksToLoad = /* @__PURE__ */ new Map();
+  const effectiveIdentity = canonicalizeLocale(effectiveLocale);
+  const addFallback = (fallback) => {
+    const identity = canonicalizeLocale(fallback);
+    if (identity && identity !== effectiveIdentity && !fallbacksToLoad.has(identity)) {
+      fallbacksToLoad.set(identity, fallback);
+    }
+  };
+  if (fallbackLocale !== void 0 && fallbackMessages === void 0) {
+    addFallback(fallbackLocale);
   }
   if (fallbackLocales) {
-    for (const fb of fallbackLocales) {
-      if (fb && fb !== effectiveLocale) fallbacksToLoad.add(fb);
-    }
+    for (const fb of fallbackLocales) addFallback(fb);
   }
   if (fallbacksToLoad.size > 0) {
     const fallbackBundles = await Promise.all(
-      [...fallbacksToLoad].map(async (fbLocale) => {
+      [...fallbacksToLoad.values()].map(async (fbLocale) => {
         const fbConfig = await loadConfig(fbLocale, requestConfig, namespace);
         const resolvedFallbackLocale = fbConfig.locale ?? fbLocale;
         const fallbackFunctions = mergeFluentFunctions(fbConfig.functions, mergedFunctions);

@@ -2,6 +2,7 @@ import React from "react";
 import { FluentProvider } from "./client.js";
 import { getRequestConfigSnapshot } from "./server.js";
 import { normalizeNamespaceSelection } from "./namespace-selection.js";
+import { canonicalizeLocale } from "./utils.js";
 async function selectNamespaceMessages(messages, namespace) {
   if (messages === void 0 || namespace === void 0) return messages;
   const { pickMessages } = await import("./pick-messages.js");
@@ -10,7 +11,7 @@ async function selectNamespaceMessages(messages, namespace) {
 async function FluentServerProvider({ children, locale, namespace }) {
   const selectedNamespace = normalizeNamespaceSelection(namespace);
   const config = await getRequestConfigSnapshot(locale, selectedNamespace);
-  const fallbackConfig = config.fallbackMessages === void 0 && config.fallbackLocale && config.fallbackLocale !== config.locale ? await getRequestConfigSnapshot(config.fallbackLocale, selectedNamespace) : void 0;
+  const fallbackConfig = config.fallbackMessages === void 0 && config.fallbackLocale && canonicalizeLocale(config.fallbackLocale) !== canonicalizeLocale(config.locale) ? await getRequestConfigSnapshot(config.fallbackLocale, selectedNamespace) : void 0;
   const [messages, fallbackMessages] = await Promise.all([
     selectNamespaceMessages(config.messages, selectedNamespace),
     selectNamespaceMessages(config.fallbackMessages ?? fallbackConfig?.messages, selectedNamespace)
