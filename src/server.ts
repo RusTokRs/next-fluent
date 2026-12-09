@@ -35,6 +35,7 @@ import {
 import { snapshotRichTranslationValues, snapshotTranslationOptions, validateFallbackLocale } from './translation-options';
 import { cloneFormats, snapshotRequestConfigResult } from './request-config-snapshot';
 import { resolveStoredRequestLocale } from './request-locale';
+import { automaticCatalogFallbacks, fallbackLoadLocales } from './catalog-fallbacks';
 
 let globalConfigFn: RequestConfigFn | null = null;
 let globalLocales: readonly string[] = ['en'];
@@ -412,7 +413,8 @@ function isCurrentRequestLocale(locale: string): boolean {
 async function loadConfig(
   locale: string,
   override?: RequestConfigFn,
-  namespace?: NamespaceSelection
+  namespace?: NamespaceSelection,
+  inferFallback = true
 ): Promise<RequestConfigResult> {
   // Locale values may originate in route params or explicit public API options.
   // Validate them before invoking application code: request configs commonly
@@ -456,16 +458,24 @@ async function loadConfig(
       ? { ...result, locale: resultLocale }
       : result;
   const effectiveLocale = normalizedResult.locale ?? locale;
-  // A missing translation in a request locale falls back to the application's
-  // default catalog. An explicit fallbackLocale remains authoritative.
-  const effectiveFallbackLocale = normalizedResult.fallbackLocale ??
-    (normalizedResult.fallbackMessages !== undefined ||
-      canonicalizeLocale(effectiveLocale)?.toLowerCase() !== canonicalizeLocale(globalDefaultLocale)?.toLowerCase()
-      ? globalDefaultLocale
-      : undefined);
-  const resolvedResult = normalizedResult.fallbackLocale === undefined && effectiveFallbackLocale !== undefined
-    ? { ...normalizedResult, fallbackLocale: effectiveFallbackLocale }
-    : normalizedResult;
+  // Explicit fallback settings override automatic regional inheritance.
+  // Instance loaders supply their own fallback settings rather than using
+  // another application's global locale list.
+  let resolvedResult = normalizedResult;
+  if (normalizedResult.fallbackLocale === undefined && !override && inferFallback) {
+    if (normalizedResult.fallbackMessages !== undefined) {
+      resolvedResult = { ...normalizedResult, fallbackLocale: globalDefaultLocale };
+    } else {
+      const [first, ...rest] = automaticCatalogFallbacks(effectiveLocale, globalLocales, globalDefaultLocale);
+      if (first !== undefined) {
+        resolvedResult = {
+          ...normalizedResult,
+          fallbackLocale: first,
+          fallbackLocales: [...rest, ...(normalizedResult.fallbackLocales ?? [])],
+        };
+      }
+    }
+  }
   if (
     normalizedResult.now !== undefined &&
     (!(normalizedResult.now instanceof Date) || !Number.isFinite(normalizedResult.now.getTime()))
@@ -683,22 +693,23 @@ export async function forLocale(
   const store = getRequestStore();
   const config = explicitMessages !== undefined
     ? undefined
-    : await loadConfig(locale, requestConfig, namespace);
+    : await loadConfig(locale, requestConfig, namespace, fallbackLocale === undefined && fallbackMessages === undefined);
   const effectiveLocale = config?.locale ?? locale;
   fallbackLocale ??= config?.fallbackLocale;
   fallbackMessages ??= config?.fallbackMessages;
+  fallbackLocales = [...(config?.fallbackLocales ?? []), ...(fallbackLocales ?? [])];
   if (fallbackLocale === undefined && fallbackMessages !== undefined) {
     // A direct fallback catalog is associated with the configured default
     // locale unless the caller explicitly names another fallbackLocale.
     fallbackLocale = globalDefaultLocale;
   } else if (
     fallbackLocale === undefined &&
-    (requestConfig !== undefined || globalConfigFn !== null) &&
-    canonicalizeLocale(effectiveLocale)?.toLowerCase() !== canonicalizeLocale(globalDefaultLocale)?.toLowerCase()
+    requestConfig === undefined && explicitMessages !== undefined && globalConfigFn !== null
   ) {
-    // Explicit messages bypass loadConfig(), but still inherit the default
-    // catalog whenever a request loader is available.
-    fallbackLocale = globalDefaultLocale;
+    // Explicit catalogs bypass loadConfig but can use the configured loader.
+    const [first, ...rest] = automaticCatalogFallbacks(effectiveLocale, globalLocales, globalDefaultLocale);
+    fallbackLocale = first;
+    fallbackLocales = [...rest, ...fallbackLocales];
   }
   const requestDefaults = !requestConfig && isCurrentRequestLocale(effectiveLocale) ? store : undefined;
   defaultTranslationValues ??= config?.defaultTranslationValues ?? requestDefaults?.defaultTranslationValues;
@@ -723,30 +734,17 @@ export async function forLocale(
     fallbackBundleList.push(createServerBundle(fbLoc, fallbackMessages, bundleOptions));
   }
 
-  // 2. Fallback locales from request/config
-  // Compare canonical identities, but keep the first spelling supplied to
-  // the loader. Alias duplicates and the primary locale must not be reloaded.
-  const fallbacksToLoad = new Map<string, string>();
-  const effectiveIdentity = canonicalizeLocale(effectiveLocale);
-  const addFallback = (fallback: string): void => {
-    const identity = canonicalizeLocale(fallback);
-    if (identity && identity !== effectiveIdentity && !fallbacksToLoad.has(identity)) {
-      fallbacksToLoad.set(identity, fallback);
-    }
-  };
-  if (fallbackLocale !== undefined && fallbackMessages === undefined) {
-    addFallback(fallbackLocale);
-  }
-  if (fallbackLocales) {
-    for (const fb of fallbackLocales) addFallback(fb);
-  }
+  // 2. Fallback locales from request/config, including configured parents.
+  const fallbacksToLoad = fallbackLoadLocales(
+    effectiveLocale, fallbackLocale, fallbackMessages !== undefined, fallbackLocales
+  );
 
-  if (fallbacksToLoad.size > 0) {
+  if (fallbacksToLoad.length > 0) {
     // Config loaders are request-memoized by (function, locale). Resolve every
     // fallback concurrently while Promise.all preserves the declared priority
     // order used by createTranslator.
     const fallbackBundles = await Promise.all(
-      [...fallbacksToLoad.values()].map(async (fbLocale) => {
+      fallbacksToLoad.map(async (fbLocale) => {
         const fbConfig = await loadConfig(fbLocale, requestConfig, namespace);
         const resolvedFallbackLocale = fbConfig.locale ?? fbLocale;
         const fallbackFunctions = mergeFluentFunctions(fbConfig.functions, mergedFunctions);

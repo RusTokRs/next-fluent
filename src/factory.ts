@@ -20,6 +20,7 @@ import { snapshotRoutingConfig } from './routing';
 import { isFluentSourceArray, isJsonCatalog, type MessageSource } from './catalog';
 import { snapshotRequestConfigResult } from './request-config-snapshot';
 import { snapshotTranslationOptions } from './translation-options';
+import { automaticCatalogFallbacks } from './catalog-fallbacks';
 
 /**
  * Options accepted by `I18nRuntime.forLocale()`: everything the server entry
@@ -70,12 +71,12 @@ export function createI18n(input: I18nConfig): I18nRuntime {
       return {
         locale: target,
         messages: msgs,
-        fallbackLocale: defaultLocale,
       };
     }
     : undefined;
 
   const toForLocaleOptions = (
+    locale: string,
     options?: string | (RuntimeForLocaleOptions & Pick<GetTranslationsOptions, 'locale'>)
   ): ForLocaleOptions => {
     let base: ForLocaleOptions;
@@ -87,13 +88,16 @@ export function createI18n(input: I18nConfig): I18nRuntime {
       base = rest;
     }
 
-    // Instance-owned loaders and explicit catalogs use this runtime's
-    // defaultLocale. Otherwise the shared server configuration supplies it.
-    if (
-      base.fallbackLocale === undefined &&
-      (loadMessages !== undefined || base.messages !== undefined || base.fallbackMessages !== undefined)
-    ) {
-      base.fallbackLocale = defaultLocale;
+    if (base.fallbackLocale === undefined) {
+      if (base.fallbackMessages !== undefined) {
+        base.fallbackLocale = defaultLocale;
+      } else if (loadMessages !== undefined) {
+        const [first, ...rest] = automaticCatalogFallbacks(locale, config.locales, defaultLocale);
+        base.fallbackLocale = first;
+        // Validate and snapshot caller-owned entries before composing the chain.
+        const explicit = snapshotTranslationOptions(base).fallbackLocales;
+        base.fallbackLocales = [...rest, ...(explicit ?? [])];
+      }
     }
     return { ...base, requestConfig };
   };
@@ -129,14 +133,14 @@ export function createI18n(input: I18nConfig): I18nRuntime {
       const locale = explicitLocale === undefined
         ? await getLocale(serverOptions)
         : resolveConfiguredLocale(explicitLocale);
-      return forLocale(locale, toForLocaleOptions(snapshot));
+      return forLocale(locale, toForLocaleOptions(locale, snapshot));
     },
     forLocale: (
       locale: string,
       options?: string | RuntimeForLocaleOptions
     ) => {
       const targetLocale = resolveConfiguredLocale(locale);
-      return forLocale(targetLocale, toForLocaleOptions(options));
+      return forLocale(targetLocale, toForLocaleOptions(targetLocale, options));
     },
     getMessages: async (locale?: string) => {
       const targetLocale = locale === undefined

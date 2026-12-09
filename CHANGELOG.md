@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Regional message inheritance and provider parity)
+
+- Resolve missing messages from configured regional parent catalogs before the default locale, retaining explicit fallback overrides.
+- Support ordered request-config fallback locale lists and forward the full serializable fallback chain to Client Components with each catalog's locale intact.
+- Do not reload a direct fallback catalog through equivalent locale aliases; preserve empty FTL catalogs as actual bundles.
+
 ### Fixed (Regional locale aliases and script direction)
 
 - Check equivalent script spellings of CLDR regional parent catalogs before broader language fallbacks, preserving existing parent priority.

@@ -135,6 +135,8 @@ export interface FluentProviderProps {
   messages: MessageSource | FluentBundle;
   fallbackLocale?: string;
   fallbackMessages?: MessageSource | FluentBundle;
+  /** Serializable additional fallback catalogs, in priority order. */
+  fallbackCatalogs?: readonly { locale: string; messages: MessageSource }[];
   fallbackBundles?: FluentBundle | readonly FluentBundle[];
   timeZone?: string;
   now?: Date;
@@ -159,6 +161,7 @@ export function FluentProvider({
   messages,
   fallbackLocale,
   fallbackMessages,
+  fallbackCatalogs,
   fallbackBundles,
   timeZone,
   now,
@@ -187,7 +190,7 @@ export function FluentProvider({
 
 
   const bundle = useMemo<FluentBundle | null>(() => {
-    if (!normalizedMessages) return null;
+    if (normalizedMessages === undefined) return null;
     if (isCatalogText(normalizedMessages)) {
       warnAboutUnreadableEntries(locale, normalizedMessages);
       return createFluentBundle(locale, normalizedMessages, {
@@ -200,7 +203,7 @@ export function FluentProvider({
   }, [locale, normalizedMessages, stableFunctions, useIsolating]);
 
   const fallbackBundle = useMemo<FluentBundle | null>(() => {
-    if (!normalizedFallbackMessages) return null;
+    if (normalizedFallbackMessages === undefined) return null;
     const fLocale = fallbackLocale || 'en';
     if (isCatalogText(normalizedFallbackMessages)) {
       warnAboutUnreadableEntries(fLocale, normalizedFallbackMessages);
@@ -216,6 +219,15 @@ export function FluentProvider({
   const resolvedFallbackBundles = useMemo<readonly FluentBundle[] | undefined>(() => {
     const resolved: FluentBundle[] = [];
     if (fallbackBundle) resolved.push(fallbackBundle);
+    for (const catalog of fallbackCatalogs ?? []) {
+      const source = normalizeProviderSource(catalog.messages);
+      if (!isCatalogText(source)) continue;
+      warnAboutUnreadableEntries(catalog.locale, source);
+      resolved.push(createFluentBundle(catalog.locale, source, {
+        functions: stableFunctions,
+        useIsolating,
+      }));
+    }
     if (fallbackBundles) {
       const additional = isFluentBundleArray(fallbackBundles) ? fallbackBundles : [fallbackBundles];
       for (const candidate of additional) {
@@ -223,7 +235,7 @@ export function FluentProvider({
       }
     }
     return resolved.length > 0 ? resolved : undefined;
-  }, [fallbackBundles, fallbackBundle]);
+  }, [fallbackBundles, fallbackBundle, fallbackCatalogs, stableFunctions, useIsolating]);
 
   const value = useMemo(
     () => ({
