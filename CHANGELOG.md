@@ -1,3 +1,8 @@
+# Changelog
+
+All notable changes to `next-fluent` are documented here.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
 ## Unreleased
 
 ### Fixed (Default-locale and partial-catalog fallback)
@@ -5,11 +10,6 @@
 - Automatically load the configured default locale as the fallback catalog for missing translations in global server APIs and `createI18n()` instances, while preserving explicit fallback overrides and fallback priority.
 - Merge `t.attrs()` per attribute across fallback catalogs, keeping higher-priority values and filling only missing attributes.
 - Compose `FluentProvider` `fallbackMessages` before any additional `fallbackBundles` instead of silently dropping the direct fallback when both are supplied.
-
-l notable changes to `next-fluent` are documented here.
-The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
-
-## Unreleased
 
 ### Fixed (Fallback locale validation)
 
