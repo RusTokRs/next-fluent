@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Intl formatter correctness and measured client budgets)
+
+- Preserve inherited and non-enumerable date/time options, read their getters once, and avoid reusing implicit runtime-zone formatters after the runtime zone changes.
+- Preserve one-shot list iterables on Intl fallback and exact large integer values in CURRENCY/PERCENT, including integers longer than 256 digits.
+- Rebase client size limits by small amounts after the measured V136 rich-text provenance increase; retain the production size gate.
+
 ### Fixed (Rich markup provenance and component arguments)
 
 - Interpret only catalog-origin markup and actual React element arguments in rich translations; preserve interpolated strings and literal error fallbacks without modifying the shared bundle.

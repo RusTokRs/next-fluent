@@ -7,6 +7,13 @@ const MAX_CACHE_SIZE = 200;
 // Every option read by the Intl formatters exported below. Intl uses ordinary
 // property lookup, so an option inherited from Object.prototype can affect the
 // constructed formatter even though it is absent from Object.keys(options).
+const DATE_TIME_OPTIONS = [
+  'localeMatcher', 'calendar', 'numberingSystem', 'hour12', 'hourCycle',
+  'timeZone', 'weekday', 'era', 'year', 'month', 'day', 'dayPeriod',
+  'hour', 'minute', 'second', 'fractionalSecondDigits', 'timeZoneName',
+  'formatMatcher', 'dateStyle', 'timeStyle',
+] as const;
+
 const INTL_OPTION_NAMES = new Set([
   'calendar',
   'compactDisplay',
@@ -224,15 +231,32 @@ export function createFormatter(optionsOrLocale: string | FormatterOptions): For
         return String(value);
       }
 
-      const mergedOptions: Intl.DateTimeFormatOptions = {
-        ...dtfOptions,
-        timeZone: dtfOptions?.timeZone === undefined ? timeZone : dtfOptions.timeZone,
-      };
+      // Intl reads dictionary members by property lookup, not by enumeration.
+      // Capture inherited and non-enumerable options as well as own getters,
+      // and read each getter only once. The result is a detached record.
+      const mergedOptions = Object.create(null) as Intl.DateTimeFormatOptions;
+      try {
+        for (const name of DATE_TIME_OPTIONS) {
+          const option = dtfOptions?.[name];
+          if (option !== undefined) Object.defineProperty(mergedOptions, name, {
+            value: option, enumerable: true, configurable: true, writable: true,
+          });
+        }
+        if (mergedOptions.timeZone === undefined) mergedOptions.timeZone = timeZone;
+      } catch {
+        warnOnce(warnedDateTimes, `options::${locale}::access`,
+          `[next-fluent] Could not read dateTime options for "${locale}"; the value was rendered as an ISO string.`);
+        return date.toISOString();
+      }
 
       const cacheKey = formatterCacheKey(locale, mergedOptions);
-      let formatter = cacheKey === undefined ? undefined : dtfCache.get(cacheKey);
+      // An implicit runtime zone can change (for example process.env.TZ in
+      // Node). Only reuse a formatter whose zone was explicitly specified.
+      const reusable = cacheKey !== undefined && mergedOptions.timeZone !== undefined;
+      let formatter = reusable ? dtfCache.get(cacheKey) : undefined;
       if (!formatter) {
         let candidate: Intl.DateTimeFormat | undefined;
+        let usedRuntimeZone = false;
         try {
           candidate = new Intl.DateTimeFormat(locale, mergedOptions);
         } catch {
@@ -295,6 +319,7 @@ export function createFormatter(optionsOrLocale: string | FormatterOptions): For
                 '(see `requestConfig.timeZone`); using the runtime zone.'
             );
             const { timeZone: _ignored, ...withoutZone } = mergedOptions;
+            usedRuntimeZone = true;
             try {
               candidate = new Intl.DateTimeFormat(locale, withoutZone);
             } catch {
@@ -303,7 +328,7 @@ export function createFormatter(optionsOrLocale: string | FormatterOptions): For
           }
         }
         formatter = candidate;
-        if (cacheKey !== undefined) dtfCache.set(cacheKey, formatter);
+        if (reusable && !usedRuntimeZone) dtfCache.set(cacheKey, formatter);
       }
 
       try {
@@ -384,23 +409,24 @@ export function createFormatter(optionsOrLocale: string | FormatterOptions): For
       };
 
       if (value === null || value === undefined) return '';
-      let items: Iterable<string>;
+      let items: string[];
       if (typeof value === 'string') {
         items = [value];
       } else if (typeof value === 'object') {
+        // Snapshot once: a one-shot iterator may already have been consumed
+        // when Intl rejects a non-string item. Retrying it loses the data.
         try {
-          const iterator: unknown = Reflect.get(value, Symbol.iterator);
-          if (typeof iterator !== 'function') return fallback();
+          if (typeof Reflect.get(value, Symbol.iterator) !== 'function') return fallback();
+          items = Array.from(value);
         } catch {
           return fallback();
         }
-        items = value;
       } else {
         return fallback();
       }
       const fallbackItems = (): string => {
         try {
-          return Array.from(items).join(', ');
+          return items.join(', ');
         } catch {
           return fallback();
         }

@@ -157,3 +157,19 @@ test('t.attrs never exposes React element placeholder tokens in string attribute
   assert.equal(errors[0].code, FluentErrorCode.UNSUPPORTED_VALUE);
   assert.deepEqual(t.attrs('field', { name: 'Ada' }), { label: 'Ada' });
 });
+
+
+test('CURRENCY and PERCENT retain huge bigint values instead of rounding or rendering infinity', () => {
+  const t = createTranslator(createFluentBundle('en', [
+    'currency = { CURRENCY($n, currency: "USD") }',
+    'percent = { PERCENT($n) }',
+  ], { useIsolating: false }));
+  for (const value of [10n ** 270n + 1n, 10n ** 400n + 7n]) {
+    assert.equal(t('currency', { n: value }), new Intl.NumberFormat('en', {
+      style: 'currency', currency: 'USD',
+    }).format(value));
+    assert.equal(t('percent', { n: value }), new Intl.NumberFormat('en', {
+      style: 'percent',
+    }).format(value));
+  }
+});

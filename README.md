@@ -624,6 +624,8 @@ name and the config option it belongs to) instead of silently degrading; date/ti
 output keeps formatting in the runtime's zone rather than turning into an ISO
 string, so a typo in the config is visible but never breaks the page.
 
+`dateTime()` reads inherited and non-enumerable Intl options and snapshots option getters once per call. Formatters with an implicit runtime time zone are not reused across calls, so a change to the runtime zone is respected. Explicit valid time zones remain cached. List formatting snapshots the input iterable once, preserving its items when Intl formatting falls back.
+
 ### Custom Fluent functions
 
 Fluent ships `NUMBER`, `DATETIME`, `PLURAL` and friends. Add your own through the

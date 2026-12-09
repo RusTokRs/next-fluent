@@ -269,3 +269,51 @@ test('non-primitive option values bypass serialization and cache reuse', () => {
   cyclic.self = cyclic;
   assert.equal(f.number(1234, cyclic), '1,234');
 });
+
+
+test('dateTime preserves inherited and hidden options and reads the zone getter once', () => {
+  clearFormatterCache();
+  const formatter = createFormatter({ locale: 'en', timeZone: 'UTC' });
+  const date = new Date('2026-09-21T12:00:00Z');
+  let reads = 0;
+  const options = Object.create({ year: 'numeric', month: 'long' });
+  Object.defineProperty(options, 'day', { value: 'numeric' });
+  Object.defineProperty(options, 'timeZone', { get() { reads++; return 'Pacific/Honolulu'; } });
+  assert.equal(formatter.dateTime(date, options), new Intl.DateTimeFormat('en', {
+    year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Pacific/Honolulu',
+  }).format(date));
+  assert.equal(reads, 1);
+});
+
+test('dateTime does not cache an implicit runtime zone across TZ changes', () => {
+  clearFormatterCache();
+  const previous = process.env.TZ;
+  const formatter = createFormatter('en');
+  const date = new Date('2026-09-21T03:04:05Z');
+  const options = { hour: 'numeric', minute: 'numeric', hourCycle: 'h23' };
+  try {
+    process.env.TZ = 'UTC';
+    const utc = formatter.dateTime(date, options);
+    assert.equal(utc, new Intl.DateTimeFormat('en', { ...options, timeZone: 'UTC' }).format(date));
+    process.env.TZ = 'Pacific/Honolulu';
+    const honolulu = formatter.dateTime(date, options);
+    assert.equal(honolulu, new Intl.DateTimeFormat('en', { ...options, timeZone: 'Pacific/Honolulu' }).format(date));
+    assert.notEqual(utc, honolulu);
+    assert.equal(formatter.dateTime(date, { ...options, timeZone: 'UTC' }), utc);
+  } finally {
+    if (previous === undefined) delete process.env.TZ;
+    else process.env.TZ = previous;
+    clearFormatterCache();
+  }
+});
+
+test('list fallback retains all values of a one-shot iterator', () => {
+  const formatter = createFormatter('en');
+  function* items() {
+    yield 'first';
+    yield 42;
+    yield 'last';
+  }
+  assert.equal(formatter.list(items()), 'first, 42, last');
+  assert.equal(formatter.list(items(), { type: 'invalid' }), 'first, 42, last');
+});

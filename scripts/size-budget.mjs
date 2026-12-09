@@ -131,8 +131,10 @@ const BUDGETS = [
     // semantics, defensive Date isolation and collision-safe catalog memoization.
     // These are reachable correctness/security paths, not dead exports. CI after
     // V80 measured 61,489 B minified / 20,400 B gzip. Rebase with ~6.6% headroom.
-    maxMinified: 64 * 1024,
-    maxGzip: 21.25 * 1024,
+    // V136 rich-text provenance measured 63.7 KiB / 21.2 KiB in CI;
+    // retain a small allowance for V137 formatter correctness fixes.
+    maxMinified: 65 * 1024,
+    maxGzip: 21.75 * 1024,
   },
   {
     // The library's own code, without the Fluent runtime it depends on.
@@ -151,8 +153,10 @@ const BUDGETS = [
     // 37.55 kB minified / 12.71 kB gzip.
     // Same V42/V58 rebaseline with @fluent/bundle external: 50,400 B minified
     // / 16,743 B gzip in CI after V80. Keep ~7% headroom for small safe changes.
-    maxMinified: 52.5 * 1024,
-    maxGzip: 17.5 * 1024,
+    // V136 measured 54,138 B / 18,055 B (CI 48299419990). Keep the
+    // provenance protection rather than removing it to fit the old budget.
+    maxMinified: 54 * 1024,
+    maxGzip: 18.25 * 1024,
   },
   {
     name: '@fluent/bundle (runtime dependency)',
@@ -198,8 +202,9 @@ BUDGETS.push(
     // over the entry above). Measured after: 50.51 kB / 17.24 kB.
     // V42/V58 additions across every browser-reachable export measured 64,720 B
     // minified / 21,663 B gzip in CI after V80. Rebase with ~7% headroom.
-    maxMinified: 67.5 * 1024,
-    maxGzip: 22.75 * 1024,
+    // V136 measured 67.4 KiB / 22.7 KiB; allow V137 correctness fixes.
+    maxMinified: 69 * 1024,
+    maxGzip: 23.25 * 1024,
   },
   {
     name: 'own code, every export (ceiling)',
@@ -216,8 +221,9 @@ BUDGETS.push(
     // unchanged at 13.7 kB, inside the previous budget.
     // Same V42/V58 all-export rebaseline with @fluent/bundle external: 53,624 B
     // minified / 17,947 B gzip in CI after V80. Keep ~7% headroom.
-    maxMinified: 56 * 1024,
-    maxGzip: 18.75 * 1024,
+    // V136 measured 57,968 B / 19,601 B (CI 48299419990).
+    maxMinified: 58 * 1024,
+    maxGzip: 19.75 * 1024,
   }
 );
 

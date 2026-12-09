@@ -72,7 +72,9 @@ function getCachedNumberFormat(locale: string, options: Intl.NumberFormatOptions
   ]);
   let nf = numberFormatCache.get(cacheKey);
   if (!nf) {
-    nf = new Intl.NumberFormat(locale, options);
+    // Internal options are own data; do not let unrelated prototype properties
+    // affect a cached formatter whose key cannot represent them.
+    nf = new Intl.NumberFormat(locale, Object.assign(Object.create(null), options));
     numberFormatCache.set(cacheKey, nf);
   }
   return nf;
@@ -89,7 +91,7 @@ function displayNumber(raw: unknown): number | bigint {
   } catch {
     return Number.NaN;
   }
-  if (typeof raw === 'string' && raw.length <= 256 &&
+  if (typeof raw === 'string' &&
       /^[+-]?\d+$/.test(raw) && !Number.isSafeInteger(number)) {
     try {
       return BigInt(raw);

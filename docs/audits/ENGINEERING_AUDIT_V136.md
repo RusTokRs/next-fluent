@@ -1,8 +1,0 @@
-# Engineering audit V136 — 2026-12-09
-
-- V136-01: V135 CI reported two regression tests that scanned all generated interfaces as if they were value-key declarations. Preserve the existing runtime/value assertions and separately test aggregate attribute owners. NodeNext consumer checks reached the unit test stage after the declaration rewrite.
-- V136-02: Rich formatting parsed interpolated strings as catalog markup and recognized forged element tokens. The pinned Fluent 0.19.1 pattern-text transform is used via an isolated bundle view to tag only complete literal catalog tags. Actual React elements receive per-format random markers. Raw interpolation text and fallback strings are not scanned for tags. Plain output removes only marked catalog markup/elements. This relies on the pinned upstream transform behavior; functions receiving entire referenced rich messages may see internal markers and should instead receive data arguments. No shared bundle mutation.
-- V136-03: Malformed/unclosed tags lost their original opening spelling. Preserve it. Use null-prototype Fluent argument maps for actual own values.
-- V136-04: FormattedMessage required redundant args even when values supplied all required variables. Allow either complete typed args or complete rich values; an arbitrary split across two individually incomplete maps is not yet modeled statically.
-
-Added runtime and consumer regression cases. Tests/build not run by the agent. Main updated directly, generated dist left to CI. V135 dependency security audit passed; V135 unit CI failures require re-verification after this pass.
