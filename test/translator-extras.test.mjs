@@ -32,21 +32,25 @@ test('t.attrs() returns attributes in declaration order', () => {
   assert.equal(strip(attrs['aria-label']), 'Sign in as Ada');
 });
 
-test('t.attrs() follows the same first-match-wins fallback as t()', () => {
+test('t.attrs() fills missing attributes from fallback bundles without overwriting primary values', () => {
   const primary = createFluentBundle('ru', 'login-button = Войти\n    .label = Войти\n');
   const fallback = createFluentBundle('en', FTL);
   const t = createTranslator(primary, { fallbackBundle: fallback });
 
-  // The primary bundle owns the message, so its (partial) attribute set wins —
-  // exactly like t(), which never merges two locales for one key.
-  assert.deepEqual(Object.keys(t.attrs('login-button')), ['label']);
+  const attrs = t.attrs('login-button', { user: 'Ada' });
+  assert.deepEqual(Object.keys(attrs), ['label', 'aria-label', 'title']);
+  assert.equal(attrs.label, 'Войти');
+  assert.equal(strip(attrs['aria-label']), 'Sign in as Ada');
+  assert.equal(attrs.title, 'Open the login dialog');
 
-  // A message the primary bundle lacks entirely resolves from the fallback.
+  // Individual attribute lookups and the aggregate helper now agree.
+  assert.equal(strip(t('login-button.aria-label', { user: 'Ada' })), attrs['aria-label']);
+  assert.equal(t('login-button.title'), attrs.title);
+
+  // A message the primary bundle lacks entirely still resolves from fallback.
   const partial = createFluentBundle('ru', 'other = Другое\n');
   const withFallback = createTranslator(partial, { fallbackBundle: fallback });
-  const attrs = withFallback.attrs('login-button', { user: 'Ada' });
-  assert.deepEqual(Object.keys(attrs), ['label', 'aria-label', 'title']);
-  assert.equal(strip(attrs['aria-label']), 'Sign in as Ada');
+  assert.deepEqual(Object.keys(withFallback.attrs('login-button', { user: 'Ada' })), ['label', 'aria-label', 'title']);
 
   const errors = [];
   const reporting = createTranslator(createFluentBundle('en', FTL), {

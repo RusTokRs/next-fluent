@@ -427,3 +427,59 @@ test('server fallback loading deduplicates locale aliases and preserves priority
     server.setRequestConfig(previous ?? undefined);
   }
 });
+
+
+test('global defaultLocale is automatically loaded for missing messages and server providers', async () => {
+  const previous = server.getRequestConfig();
+  const calls = [];
+  server.configureServerI18n({ locales: ['en', 'ru'], defaultLocale: 'en' });
+  server.setRequestConfig(({ locale }) => {
+    calls.push(locale);
+    return {
+      locale,
+      messages: locale === 'ru'
+        ? 'hello = Привет'
+        : 'only-default = English fallback',
+    };
+  });
+  try {
+    const t = await server.forLocale('ru');
+    assert.equal(t('hello'), 'Привет');
+    assert.equal(t('only-default'), 'English fallback');
+    assert.deepEqual(calls, ['ru', 'en']);
+
+    calls.length = 0;
+    const provider = await FluentServerProvider({ locale: 'ru', children: 'client' });
+    assert.equal(provider.props.fallbackLocale, 'en');
+    assert.equal(provider.props.fallbackMessages, 'only-default = English fallback');
+    assert.deepEqual(calls, ['ru', 'en']);
+  } finally {
+    server.setRequestConfig(previous ?? undefined);
+    server.configureServerI18n({ locales: ['en'], defaultLocale: 'en' });
+  }
+});
+
+test('createI18n uses its own defaultLocale for incomplete catalogs and respects explicit overrides', async () => {
+  const calls = [];
+  const runtime = createI18n({
+    locales: ['en', 'ru', 'de'],
+    defaultLocale: 'en',
+    loadMessages: (locale) => {
+      calls.push(locale);
+      if (locale === 'ru') return 'hello = Привет';
+      if (locale === 'de') return 'only-de = Deutsch';
+      return 'only-default = English fallback';
+    },
+  });
+
+  const t = await runtime.forLocale('ru');
+  assert.equal(t('hello'), 'Привет');
+  assert.equal(t('only-default'), 'English fallback');
+  assert.deepEqual(calls, ['ru', 'en']);
+
+  calls.length = 0;
+  const overridden = await runtime.forLocale('ru', { fallbackLocale: 'de' });
+  assert.equal(overridden('only-de'), 'Deutsch');
+  assert.equal(overridden('only-default'), 'only-default');
+  assert.deepEqual(calls, ['ru', 'de']);
+});
