@@ -1,4 +1,5 @@
 import { toFluentSource } from "./catalog.js";
+import { canonicalizeLocale } from "./utils.js";
 function snapshotMessageSource(source) {
   if (source === void 0) return void 0;
   const normalized = toFluentSource(source);
@@ -11,6 +12,26 @@ function snapshotMessageSource(source) {
       throw new TypeError("[next-fluent] Catalog source arrays must contain only own FTL source strings.");
     }
     snapshot.push(entry);
+  }
+  return snapshot;
+}
+function snapshotFallbackLocales(value) {
+  if (value === void 0) return void 0;
+  if (!Array.isArray(value)) {
+    throw new Error('[next-fluent] "fallbackLocales" must be an array of locale strings.');
+  }
+  const entries = value;
+  const snapshot = [];
+  for (let index = 0; index < entries.length; index++) {
+    if (!Object.hasOwn(entries, index)) {
+      throw new Error('[next-fluent] "fallbackLocales" must not be sparse.');
+    }
+    const fallback = entries[index];
+    if (fallback === null || fallback === "") continue;
+    if (typeof fallback !== "string" || !canonicalizeLocale(fallback)) {
+      throw new Error('[next-fluent] "fallbackLocales" must contain only valid locale strings.');
+    }
+    snapshot.push(fallback);
   }
   return snapshot;
 }
@@ -35,7 +56,7 @@ function snapshotTranslationOptions(options) {
     ...options,
     messages: snapshotMessageSource(options.messages),
     fallbackMessages: snapshotMessageSource(options.fallbackMessages),
-    fallbackLocales: Array.isArray(options.fallbackLocales) ? options.fallbackLocales.slice() : options.fallbackLocales,
+    fallbackLocales: snapshotFallbackLocales(options.fallbackLocales),
     defaultTranslationValues: snapshotRichTranslationValues(options.defaultTranslationValues),
     functions: snapshotFluentFunctions(options.functions)
   };

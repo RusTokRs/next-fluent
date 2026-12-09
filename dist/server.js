@@ -56,8 +56,9 @@ function snapshotServerCookieNames(cookieNames) {
   return snapshot;
 }
 function configureServerI18n(config) {
-  const localesProvided = config.locales !== void 0;
-  const locales = config.locales !== void 0 ? [...config.locales] : globalLocales;
+  const suppliedLocales = snapshotServerLocales(config.locales);
+  const localesProvided = suppliedLocales !== void 0;
+  const locales = suppliedLocales ?? globalLocales;
   const defaultLocale = config.defaultLocale !== void 0 ? config.defaultLocale : globalDefaultLocale;
   if (localesProvided || globalLocalesConfigured) {
     validateI18nConfig({ locales, defaultLocale });
@@ -273,12 +274,12 @@ async function loadConfig(locale, override, namespace) {
   return normalizedResult;
 }
 async function getMessages(localeArg) {
-  const locale = localeArg ?? await getLocale();
+  const locale = localeArg === void 0 ? await getLocale() : localeArg;
   return (await loadConfig(locale)).messages;
 }
 async function getRequestConfigSnapshot(localeArg, namespace) {
   const selectedNamespace = normalizeNamespaceSelection(namespace);
-  const requestedLocale = localeArg ?? await getLocale();
+  const requestedLocale = localeArg === void 0 ? await getLocale() : localeArg;
   const result = await loadConfig(requestedLocale, void 0, selectedNamespace);
   const store = getRequestStore();
   const locale = result.locale && canonicalizeLocale(result.locale) || requestedLocale;
@@ -320,7 +321,7 @@ function getNow() {
 async function getFormatter(options) {
   const requestedLocale = options?.locale;
   const requestedTimeZone = options?.timeZone;
-  const locale = requestedLocale ?? await getLocale();
+  const locale = requestedLocale === void 0 ? await getLocale() : requestedLocale;
   const config = await loadConfig(locale);
   const effectiveLocale = config.locale ?? locale;
   const store = getRequestStore();
@@ -363,26 +364,7 @@ async function forLocale(locale, options) {
   } else if (snapshot) {
     namespace = snapshot.namespace;
     fallbackLocale = snapshot.fallbackLocale;
-    const suppliedFallbackLocales = snapshot.fallbackLocales;
-    if (suppliedFallbackLocales !== void 0) {
-      if (!Array.isArray(suppliedFallbackLocales)) {
-        throw new Error('[next-fluent] "fallbackLocales" must be an array of locale strings.');
-      }
-      const entries = suppliedFallbackLocales;
-      const snapshot2 = [];
-      for (let index = 0; index < entries.length; index++) {
-        if (!Object.hasOwn(entries, index)) {
-          throw new Error('[next-fluent] "fallbackLocales" must not be sparse.');
-        }
-        const fallback = entries[index];
-        if (fallback === null || fallback === "") continue;
-        if (typeof fallback !== "string" || !canonicalizeLocale(fallback)) {
-          throw new Error('[next-fluent] "fallbackLocales" must contain only valid locale strings.');
-        }
-        snapshot2.push(fallback);
-      }
-      fallbackLocales = snapshot2;
-    }
+    fallbackLocales = snapshot.fallbackLocales;
     fallbackMessages = snapshot.fallbackMessages;
     explicitMessages = snapshot.messages;
     defaultTranslationValues = snapshot.defaultTranslationValues;
@@ -394,6 +376,10 @@ async function forLocale(locale, options) {
     onError = snapshot.onError;
     getMessageFallback = snapshot.getMessageFallback;
   }
+  if (namespace !== void 0 && typeof namespace !== "string") {
+    throw new TypeError('[next-fluent] Translator "namespace" must be a single string.');
+  }
+  namespace = namespace?.trim() || void 0;
   namespaceSelectionCacheKey(namespace);
   const store = getRequestStore();
   const config = explicitMessages !== void 0 ? void 0 : await loadConfig(locale, requestConfig, namespace);
@@ -451,7 +437,7 @@ async function forLocale(locale, options) {
 async function getTranslations(options) {
   const snapshot = typeof options === "object" && options ? snapshotTranslationOptions(options) : options;
   const explicitLocale = typeof snapshot === "object" && snapshot ? snapshot.locale : void 0;
-  const locale = explicitLocale ?? await getLocale();
+  const locale = explicitLocale === void 0 ? await getLocale() : explicitLocale;
   return forLocale(locale, snapshot);
 }
 export {

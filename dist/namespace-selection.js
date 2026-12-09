@@ -1,5 +1,6 @@
 function isSafeNamespaceName(namespace) {
-  return namespace.length > 0 && namespace !== "." && namespace !== ".." && !namespace.includes("/") && !namespace.includes("\\") && !namespace.includes("\0");
+  return namespace.length > 0 && namespace !== "." && namespace !== ".." && !namespace.includes("/") && !namespace.includes("\\") && !namespace.includes(":") && // eslint-disable-next-line no-control-regex -- reject control characters in loader path components
+  !/[\u0000-\u001f\u007f]/.test(namespace);
 }
 const INVALID_NAMESPACE = '[next-fluent] "namespace" must contain non-empty, path-safe namespace names.';
 function normalizeNamespaceSelection(value) {
