@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   matchSupportedLocale,
   resolveAcceptLanguage,
+  getLocaleDirection,
 } from '../dist/index.js';
 
 test('structured locale fallback preserves script before language', () => {
@@ -103,4 +104,39 @@ test('fallback retains variant and extension compatibility', () => {
   assert.equal(matchSupportedLocale(requested, ['zh-Hant', 'zh']), 'zh-Hant');
   assert.equal(matchSupportedLocale(requested, [requested, 'zh-Hant']), requested);
   assert.equal(matchSupportedLocale('en-GB-oxendict', ['en-GB', 'en-001', 'en']), 'en-GB');
+});
+
+
+test('regional parents resolve equivalent script spellings before broader catalogs', () => {
+  for (const [requested, parent, generic] of [
+    ['en-GB', 'en-Latn-001', 'en'],
+    ['en-Latn-GB', 'en-Latn-001', 'en-Latn'],
+    ['en-AT', 'en-Latn-150', 'en'],
+    ['es-MX', 'es-Latn-419', 'es'],
+    ['pt-AO', 'pt-Latn-PT', 'pt'],
+    ['zh-Hant-MO', 'zh-HK', 'zh-Hant'],
+  ]) {
+    assert.equal(matchSupportedLocale(requested, [generic, parent]), parent);
+    assert.equal(resolveAcceptLanguage(requested + ',en;q=0.5', [generic, parent]), parent);
+    assert.equal(matchSupportedLocale(requested, [parent, requested]), requested);
+  }
+  assert.equal(matchSupportedLocale('en-GB', ['en-Latn-001', 'en-001']), 'en-001');
+  assert.equal(matchSupportedLocale('zh-Hant-MO', ['zh-HK', 'zh-Hant-HK']), 'zh-Hant-HK');
+  assert.equal(matchSupportedLocale('en-Cyrl-GB', ['en-Latn-001', 'en-Cyrl']), 'en-Cyrl');
+});
+
+test('locale direction follows explicit and region-inferred scripts', () => {
+  for (const locale of [
+    'ar', 'he', 'iw_IL', 'fa', 'ur', 'az-Arab', 'az-IR', 'pa-PK',
+    'ff-Adlm', 'qaa-Hebr', 'und-Arab', 'ar-Zzzz',
+  ]) {
+    assert.equal(getLocaleDirection(locale), 'rtl', locale);
+  }
+  for (const locale of [
+    'en', 'ru-UA', 'fr-CA', 'ar-Latn', 'he-Latn', 'az-Latn-IR',
+    'pa-IN', 'ff-Latn', 'und', 'und-IR', 'qaa', 'invalid!!', null,
+    ' '.repeat(65) + 'ar',
+  ]) {
+    assert.equal(getLocaleDirection(locale), 'ltr', String(locale));
+  }
 });

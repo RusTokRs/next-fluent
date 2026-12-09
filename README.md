@@ -270,7 +270,7 @@ export const config = {
 
 #### Telling the server which locales exist
 
-Catalog fallback uses structural parents, symmetric CLDR regional-script equivalents, and the same-language regional parent table from CLDR 48.2. Region-qualified requests can try their likely-script spelling even when it matches the language default (`ru-RU → ru-Cyrl-RU → ru-Cyrl`); an explicit script is removed only when it matches the region's likely script (`en-Latn-GB → en-GB → en-001`). Conflicting scripts are never discarded (`az-Latn-IR` does not fall back through `az-IR`). Unknown `Zzzz` script and `ZZ` region markers retain exact catalog priority but are treated as absent for later fallback. Regional inheritance never introduces another language. Exact configured extension-bearing identities remain supported for compatibility. Locale tags are bounded to 64 UTF-8 bytes before parsing and to 64 bytes after canonicalization.
+Catalog fallback uses structural parents, symmetric CLDR regional-script equivalents, and the same-language regional parent table from CLDR 48.2. Region-qualified requests can try their likely-script spelling even when it matches the language default (`ru-RU → ru-Cyrl-RU → ru-Cyrl`); an explicit script is removed only when it matches the region's likely script (`en-Latn-GB → en-GB → en-001`). Conflicting scripts are never discarded (`az-Latn-IR` does not fall back through `az-IR`). Unknown `Zzzz` script and `ZZ` region markers retain exact catalog priority but are treated as absent for later fallback. Regional inheritance never introduces another language. Each regional parent is also checked with its equivalent script spelling, before moving to broader catalogs. Exact configured extension-bearing identities remain supported for compatibility. Locale tags are bounded to 64 UTF-8 bytes before parsing and to 64 bytes after canonicalization.
 
 For custom host negotiation, import `parseAcceptLanguage` or `acceptedLanguageRanges` from `@rustokrs/next-fluent/utils`. Both bound the raw header to 4096 UTF-8 bytes and 64 comma-separated ranges, skip malformed ranges, and use exact integer thousandths. The former retains wildcard and q=0 preferences; the latter returns distinct positive, non-wildcard canonical locales. `resolveAcceptLanguage` uses the same syntax boundary, with its existing supported-locale and wildcard policy.
 
@@ -916,7 +916,7 @@ The analyzer never writes to a catalog. It is also available programmatically as
 | `onError` / `getMessageFallback` / `IntlErrorCode` | ✅ `FluentErrorCode` | server *and* client |
 | `setRequestLocale` | ✅ | required in every page + layout for static rendering |
 | `hasLocale` | ✅ | canonical, case-insensitive |
-| `getLocaleDirection` | `getLocaleDirection` | `'ltr' \| 'rtl'` from CLDR, for `<html dir>` |
+| `getLocaleDirection` | `getLocaleDirection` | `'ltr' \| 'rtl'` from CLDR script metadata and Intl likely scripts, for `<html dir>`; explicit scripts take precedence |
 | `getRequestConfig` | `setRequestConfig` | |
 | `createNextIntlPlugin` | `createNextFluentPlugin` | Webpack + Turbopack config alias |
 | `defineRouting` (`pathnames`, `domains`, `basePath`, `localePrefix`) | ✅ | |

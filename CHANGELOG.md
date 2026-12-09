@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Regional locale aliases and script direction)
+
+- Check equivalent script spellings of CLDR regional parent catalogs before broader language fallbacks, preserving existing parent priority.
+- Resolve writing direction from explicit or likely scripts and CLDR script metadata without depending on optional `Intl.Locale` text information APIs.
+
 ### Fixed (Default-locale and partial-catalog fallback)
 
 - Automatically load the configured default locale as the fallback catalog for missing translations in global server APIs and `createI18n()` instances, while preserving explicit fallback overrides and fallback priority.
