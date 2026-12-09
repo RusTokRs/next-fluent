@@ -112,9 +112,25 @@ function createNavigation(input) {
       [router, currentLocale]
     );
   }
+  function isRedirectEnvelope(url) {
+    if (url.href === void 0 || url.href === null) return false;
+    if (typeof url.href === "object") return true;
+    return ![
+      "pathname",
+      "query",
+      "search",
+      "hash",
+      "host",
+      "hostname",
+      "protocol",
+      "port",
+      "auth",
+      "slashes"
+    ].some((key) => Object.hasOwn(url, key));
+  }
   function redirectArgs(url, more) {
     const extra = typeof more === "string" ? { type: more } : more ?? {};
-    if (typeof url === "string") return [url, extra];
+    if (typeof url === "string" || !isRedirectEnvelope(url)) return [url, extra];
     const { href, ...rest } = url;
     return [href, { ...rest, ...extra }];
   }
