@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Transitive Fluent TypeGen arguments)
+
+- Resolve message and attribute references across the effective catalog when generating required argument types; respect last-definition overrides and term-local scope.
+- Handle cyclic reference graphs without recursive traversal or invented variables.
+- Express route query optionality without the empty-object type that failed V133 ESLint.
+
 ### Fixed (Typed route parameters and redirects)
 
 - Preserve single, required catch-all and optional catch-all parameter cardinality in route types, allowing optional-only and static URL objects without query.

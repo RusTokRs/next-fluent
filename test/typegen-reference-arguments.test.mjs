@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { extractMessagesFromFtl, generateTypeDeclarations } from '../dist/typegen.js';
+import { createFluentBundle, createTranslator } from '../dist/bundle.js';
+
+const source = [
+  'base = Hello { $name }\n    .label = Label { $label }\n',
+  'middle = { base }\napp-title = { middle }!\napp-label = { base.label }\n',
+  '-brand = { $case ->\n    [short] Brand\n   *[other] Brand Name\n}\napp-brand = { -brand(case: "short") }\n',
+];
+
+test('typegen follows transitive message references and exact attribute targets across sources', () => {
+  const messages = new Map(extractMessagesFromFtl(source).map((message) => [message.id, message]));
+  assert.deepEqual(messages.get('app-title').valueVariables, ['name']);
+  assert.deepEqual(messages.get('app-label').valueVariables, ['label']);
+  assert.deepEqual(messages.get('base').variables, ['label', 'name']);
+  assert.deepEqual(messages.get('app-brand').valueVariables, []);
+  const declarations = generateTypeDeclarations(source);
+  assert.match(declarations, /'app-title': \{ 'name': string \| number \| Date \};/);
+  assert.match(declarations, /'app\.label': \{ 'label': string \| number \| Date \};/);
+  assert.match(declarations, /'app-brand': Record<string, never>;/);
+  const t = createTranslator(createFluentBundle('en', source, { useIsolating: false }));
+  assert.equal(t('app-title', { name: 'Ada' }), 'Hello Ada!');
+  assert.equal(t('app-label', { label: 'Save' }), 'Label Save');
+  assert.equal(t('app-brand'), 'Brand');
+});
+
+test('references use last definition across catalog inputs and distinguish value from attribute', () => {
+  const declarations = generateTypeDeclarations([
+    'base = { $old }\napp-alias = { base }\napp-attr = { base.label }\n',
+    ['base = { $current }\n    .label = { $caption }\n'],
+  ]);
+  assert.match(declarations, /'app-alias': \{ 'current': string \| number \| Date \};/);
+  assert.match(declarations, /'app-attr': \{ 'caption': string \| number \| Date \};/);
+  assert.doesNotMatch(declarations, /'old':/);
+});
+
+test('cyclic and unresolved message references do not hang or invent variables', () => {
+  const messages = new Map(extractMessagesFromFtl(
+    'first = { second } { $a }\nsecond = { first } { $b }\nmissing = { absent } { $known }\n'
+  ).map((message) => [message.id, message]));
+  assert.deepEqual(messages.get('first').valueVariables, ['a', 'b']);
+  assert.deepEqual(messages.get('second').valueVariables, ['a', 'b']);
+  assert.deepEqual(messages.get('missing').valueVariables, ['known']);
+});
+
+test('a long reference chain is followed without recursive graph traversal', () => {
+  const lines = Array.from({ length: 300 }, (_, index) =>
+    'msg-' + index + ' = ' + (index === 299 ? '{ $last }' : '{ msg-' + (index + 1) + ' }')
+  );
+  const messages = extractMessagesFromFtl(lines.join('\n'));
+  assert.deepEqual(messages[0].valueVariables, ['last']);
+});

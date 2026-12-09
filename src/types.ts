@@ -222,7 +222,7 @@ type RouteParams<Path extends string> =
 type RouteQuery<Path extends string> =
   keyof RouteParams<Path> extends never
     ? { query?: UrlObject['query'] }
-    : {} extends RouteParams<Path>
+    : Record<never, never> extends RouteParams<Path>
       ? { query?: RouteParams<Path> & Record<string, unknown> }
       : { query: RouteParams<Path> & Record<string, unknown> };
 type RouteUrlObject<Routes extends string> = {

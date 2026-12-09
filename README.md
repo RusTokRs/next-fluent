@@ -768,6 +768,11 @@ declare global {
 
 Once declared, `useTranslations('namespace')` and `getTranslations('namespace')` **automatically autocomplete message keys and validate arguments** across your entire project!
 
+Arguments include variables inherited transitively through message references,
+including exact attribute references across catalog resources. Later definitions
+replace earlier ones, as at runtime. Term-local variables are not exposed as
+caller arguments; unresolved references do not invent variable types.
+
 Arguments follow the runtime's key resolution, including the corner where a
 message is named like another message's dotted attribute (`greeting-formal`
 next to `greeting` with `.formal`): `t('greeting.formal')` formats the message,

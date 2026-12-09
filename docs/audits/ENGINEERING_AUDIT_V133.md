@@ -1,7 +1,0 @@
-# Engineering audit V133 — 2026-12-09
-
-- V133-01: Route type extraction flattened all parameter kinds into a name union. Single parameters accepted arrays and optional catch-alls required a value. Match whole segments, preserve cardinality, require a non-empty tuple for typed required catch-all arrays, and make query optional for static or optional-only routes. The non-empty tuple requirement intentionally requires callers with arbitrary-length arrays to establish non-emptiness first.
-- V133-02: Redirect wrapper hrefs were widened to string and redirect locales to arbitrary strings, bypassing navigation inference. Both redirect helpers accept NavigationHref and preserve route and locale types. Runtime supports direct and wrapped URL objects without discarding shorthand query fields.
-- V133-03: Packed consumer checks covered module resolution but not these navigation contracts. Add positive and negative checks to the existing TypeScript 5.1 and repository compiler consumer harness.
-
-V132 CI run 48293145101: all eight test steps succeeded when checked; generated-dist freshness failures observed, with one job still running at that check. Dependency security audit passed. Added unit and consumer type regression cases. No tests/build run by the agent. Main updated directly, generated dist left to CI. Fluent typegen reference/attribute argument contracts remain a separate audit target.

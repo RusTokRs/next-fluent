@@ -1,5 +1,5 @@
-import { Visitor, type VariableReference } from '@fluent/syntax';
-import { junkEntries, parseFtlSources, unparsableCatalogError } from './ftl-parse';
+import { Resource, Visitor, type MessageReference, type Pattern, type VariableReference } from '@fluent/syntax';
+import { effectiveMessages, junkEntries, parseFtlSources, unparsableCatalogError } from './ftl-parse';
 import { isFluentSourceArray, isJsonCatalog, toFluentSource, type MessageSource } from './catalog';
 import { withKebabKey } from './utils';
 
@@ -19,6 +19,12 @@ export interface ExtractedMessage {
 
 class VariableExtractor extends Visitor {
   public variables = new Set<string>();
+  public references: MessageReference[] = [];
+
+  visitMessageReference(node: MessageReference): void {
+    this.references.push(node);
+    this.genericVisit(node);
+  }
 
   visitVariableReference(node: VariableReference): void {
     if (node.id?.name) {
@@ -28,7 +34,7 @@ class VariableExtractor extends Visitor {
   }
 }
 
-export function extractMessagesFromFtl(ftlContent: MessageSource): ExtractedMessage[] {
+function parseTypegenCatalog(ftlContent: MessageSource): Resource {
   const source = toFluentSource(ftlContent);
   const resource = parseFtlSources(source, 'The catalog');
   // Skipping the parser's `Junk` entries would emit declarations that are
@@ -38,27 +44,73 @@ export function extractMessagesFromFtl(ftlContent: MessageSource): ExtractedMess
   if (broken.length > 0) {
     throw unparsableCatalogError(broken, 'The catalog');
   }
-  const messages: ExtractedMessage[] = [];
+  return resource;
+}
 
+/**
+ * Message references inherit the caller's Fluent arguments. Follow exact
+ * value/attribute targets across the effective catalog, not whole messages:
+ * variables used only by an unrelated attribute must not become required.
+ * Term bodies have their own named-argument scope, so their local variables
+ * are not caller requirements. The visitor still walks call-site arguments.
+ */
+function extractResourceMessages(resource: Resource): ExtractedMessage[] {
+  const effective = effectiveMessages(resource);
+  const direct = new Map<Pattern, VariableExtractor>();
+  const resolved = new Map<Pattern, string[]>();
+
+  function variablesFor(root: Pattern): string[] {
+    const cached = resolved.get(root);
+    if (cached) return cached;
+    const variables = new Set<string>();
+    const visited = new Set<Pattern>();
+    const queue = [root];
+    // An iterative walk also terminates for cyclic references and does not
+    // exhaust the JS call stack on a long chain of otherwise shallow messages.
+    for (let index = 0; index < queue.length; index++) {
+      const pattern = queue[index];
+      if (visited.has(pattern)) continue;
+      visited.add(pattern);
+      let extractor = direct.get(pattern);
+      if (!extractor) {
+        extractor = new VariableExtractor();
+        extractor.visit(pattern);
+        direct.set(pattern, extractor);
+      }
+      for (const name of extractor.variables) variables.add(name);
+      for (const reference of extractor.references) {
+        const message = effective.get(reference.id.name);
+        const target = reference.attribute
+          ? message?.attributes.find((attr) => attr.id.name === reference.attribute?.name)?.value
+          : message?.value;
+        // Missing references may be supplied by another runtime catalog.
+        // Typegen cannot invent their arguments; leave diagnostics to runtime.
+        if (target && !visited.has(target)) queue.push(target);
+      }
+    }
+    const result = [...variables].sort();
+    resolved.set(root, result);
+    return result;
+  }
+
+  const messages: ExtractedMessage[] = [];
   for (const entry of resource.body) {
     if (entry.type === 'Message') {
       const msg = entry;
       const id = msg.id.name;
       const dotId = id.replace(/-/g, '.');
 
-      const extractor = new VariableExtractor();
-      extractor.visit(msg);
-      const valueExtractor = new VariableExtractor();
-      if (msg.value) valueExtractor.visit(msg.value);
+      const valueVariables = msg.value ? variablesFor(msg.value) : [];
+      const allVariables = new Set(valueVariables);
 
       const attributes: string[] = [];
       const attributeVariables: Record<string, string[]> = {};
       if (msg.attributes) {
         for (const attr of msg.attributes) {
           attributes.push(attr.id.name);
-          const attrExtractor = new VariableExtractor();
-          attrExtractor.visit(attr.value);
-          attributeVariables[attr.id.name] = Array.from(attrExtractor.variables).sort();
+          const variables = variablesFor(attr.value);
+          attributeVariables[attr.id.name] = [...variables];
+          for (const name of variables) allVariables.add(name);
         }
       }
 
@@ -67,14 +119,18 @@ export function extractMessagesFromFtl(ftlContent: MessageSource): ExtractedMess
         dotId,
         hasValue: Boolean(msg.value),
         attributes,
-        variables: Array.from(extractor.variables).sort(),
-        valueVariables: Array.from(valueExtractor.variables).sort(),
+        variables: [...allVariables].sort(),
+        valueVariables: [...valueVariables],
         attributeVariables,
       });
     }
   }
 
   return messages;
+}
+
+export function extractMessagesFromFtl(ftlContent: MessageSource): ExtractedMessage[] {
+  return extractResourceMessages(parseTypegenCatalog(ftlContent));
 }
 
 function isMessageSourceArray(value: unknown): value is readonly MessageSource[] {
@@ -94,11 +150,13 @@ export function generateTypeDeclarations(
 ): string {
   const contents = isMessageSourceArray(ftlContents) ? ftlContents : [ftlContents];
   const messagesById = new Map<string, ExtractedMessage>();
-  for (const content of contents) {
-    for (const msg of extractMessagesFromFtl(content)) {
-      // Last definition wins, matching runtime allowOverrides semantics.
-      messagesById.set(msg.id, msg);
-    }
+  // Parse each source independently, then resolve references against the
+  // combined effective definitions. A later resource can override a message
+  // referenced by an earlier resource, just as it can in a FluentBundle.
+  const resource = new Resource(contents.flatMap((content) => parseTypegenCatalog(content).body));
+  for (const msg of extractResourceMessages(resource)) {
+    // Last definition wins, matching runtime allowOverrides semantics.
+    messagesById.set(msg.id, msg);
   }
 
   const allMessages = [...messagesById.values()];
