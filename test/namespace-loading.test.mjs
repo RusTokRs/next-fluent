@@ -301,3 +301,50 @@ test('createI18n.getFormatter snapshots timeZone before asynchronous locale reso
   const formatter = await pending;
   assert.equal(formatter.timeZone, 'UTC');
 });
+
+
+test('translator namespace rejects arrays and unsafe loader path components', async () => {
+  const previous = server.getRequestConfig();
+  const calls = [];
+  server.setRequestConfig(({ locale, namespace }) => {
+    calls.push(namespace);
+    return { locale, messages: 'checkout-title = Checkout' };
+  });
+  try {
+    for (const namespace of [['checkout'], null, 'C:checkout', 'check\nout', 'check\u007fout']) {
+      await assert.rejects(server.forLocale('en', { namespace }), /namespace/);
+    }
+    assert.deepEqual(calls, []);
+    const t = await server.forLocale('en', '  checkout  ');
+    assert.equal(t('title'), 'Checkout');
+    assert.deepEqual(calls, ['checkout']);
+  } finally {
+    server.setRequestConfig(previous ?? undefined);
+  }
+});
+
+test('fallback locale snapshots reject inherited entries and ignore caller array methods', async () => {
+  const previous = server.getRequestConfig();
+  const calls = [];
+  server.setRequestConfig(({ locale }) => {
+    calls.push(locale);
+    return { locale, messages: locale === 'fr' ? 'fallback = French' : 'hello = Hello' };
+  });
+  try {
+    const sparse = new Array(1);
+    const prototype = Object.create(Array.prototype);
+    prototype[0] = 'fr';
+    Object.setPrototypeOf(sparse, prototype);
+    await assert.rejects(server.getTranslations({ locale: 'en', fallbackLocales: sparse }), /sparse/);
+    await assert.rejects(server.forLocale('en', { fallbackLocales: sparse }), /sparse/);
+    assert.deepEqual(calls, []);
+
+    const fallbackLocales = ['fr'];
+    fallbackLocales.slice = () => { throw new Error('caller slice must not run'); };
+    const t = await server.forLocale('en', { fallbackLocales });
+    assert.equal(t('fallback'), 'French');
+    assert.deepEqual(calls, ['en', 'fr']);
+  } finally {
+    server.setRequestConfig(previous ?? undefined);
+  }
+});

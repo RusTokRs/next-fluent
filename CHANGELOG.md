@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Server API input boundaries)
+
+- Reject explicit null locale arguments in global message, translation, formatter and request-config snapshot APIs instead of silently selecting the request locale.
+- Validate own fallback locale array entries before copying, rejecting inherited sparse entries and avoiding caller-controlled array methods.
+- Reject non-array and inherited server locale configuration entries before updating global configuration.
+- Require single-string translator namespaces and reject drive/stream separators and control characters in namespace loader selections.
+
 ### Fixed (Remaining request-boundary snapshots)
 
 - Snapshot namespace selections in `getRequestConfigSnapshot()` before asynchronous locale detection and capture formatter time-zone options before global or instance formatter loading can yield.

@@ -1,5 +1,6 @@
 import { toFluentSource, type MessageSource } from './catalog';
 import type { FluentFunction, RichTranslationValues } from './types';
+import { canonicalizeLocale } from './utils';
 
 interface TranslationOptions {
   messages?: MessageSource;
@@ -23,6 +24,30 @@ function snapshotMessageSource(source: MessageSource | undefined): MessageSource
       throw new TypeError('[next-fluent] Catalog source arrays must contain only own FTL source strings.');
     }
     snapshot.push(entry);
+  }
+  return snapshot;
+}
+
+/** Validate own entries before copying: slice() can materialize inherited
+ * entries or invoke a caller-supplied array species. */
+function snapshotFallbackLocales(value: unknown): readonly string[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) {
+    throw new Error('[next-fluent] "fallbackLocales" must be an array of locale strings.');
+  }
+  const entries: readonly unknown[] = value;
+  const snapshot: string[] = [];
+  for (let index = 0; index < entries.length; index++) {
+    if (!Object.hasOwn(entries, index)) {
+      throw new Error('[next-fluent] "fallbackLocales" must not be sparse.');
+    }
+    const fallback = entries[index];
+    // Preserve the established null/empty placeholder convention.
+    if (fallback === null || fallback === '') continue;
+    if (typeof fallback !== 'string' || !canonicalizeLocale(fallback)) {
+      throw new Error('[next-fluent] "fallbackLocales" must contain only valid locale strings.');
+    }
+    snapshot.push(fallback);
   }
   return snapshot;
 }
@@ -63,9 +88,7 @@ export function snapshotTranslationOptions<T extends TranslationOptions>(options
     ...options,
     messages: snapshotMessageSource(options.messages),
     fallbackMessages: snapshotMessageSource(options.fallbackMessages),
-    fallbackLocales: Array.isArray(options.fallbackLocales)
-      ? options.fallbackLocales.slice()
-      : options.fallbackLocales,
+    fallbackLocales: snapshotFallbackLocales(options.fallbackLocales),
     defaultTranslationValues: snapshotRichTranslationValues(options.defaultTranslationValues),
     functions: snapshotFluentFunctions(options.functions),
   };

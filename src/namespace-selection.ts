@@ -2,7 +2,9 @@ import type { NamespaceSelection } from './types';
 
 function isSafeNamespaceName(namespace: string): boolean {
   return namespace.length > 0 && namespace !== '.' && namespace !== '..' &&
-    !namespace.includes('/') && !namespace.includes('\\') && !namespace.includes('\0');
+    !namespace.includes('/') && !namespace.includes('\\') && !namespace.includes(':') &&
+    // eslint-disable-next-line no-control-regex -- reject control characters in loader path components
+    !/[\u0000-\u001f\u007f]/.test(namespace);
 }
 
 const INVALID_NAMESPACE =

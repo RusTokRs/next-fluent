@@ -111,8 +111,9 @@ export function configureServerI18n(config: {
   locales?: readonly string[];
   defaultLocale?: string;
 }): void {
-  const localesProvided = config.locales !== undefined;
-  const locales = config.locales !== undefined ? [...config.locales] : globalLocales;
+  const suppliedLocales = snapshotServerLocales(config.locales);
+  const localesProvided = suppliedLocales !== undefined;
+  const locales = suppliedLocales ?? globalLocales;
   const defaultLocale = config.defaultLocale !== undefined ? config.defaultLocale : globalDefaultLocale;
 
   if (localesProvided || globalLocalesConfigured) {
@@ -468,7 +469,7 @@ async function loadConfig(
 }
 
 export async function getMessages(localeArg?: string): Promise<MessageSource> {
-  const locale = localeArg ?? (await getLocale());
+  const locale = localeArg === undefined ? await getLocale() : localeArg;
   return (await loadConfig(locale)).messages;
 }
 
@@ -487,7 +488,7 @@ export async function getRequestConfigSnapshot(
 }> {
   // Normalize before locale detection yields: callers may pass a mutable namespace array.
   const selectedNamespace = normalizeNamespaceSelection(namespace);
-  const requestedLocale = localeArg ?? (await getLocale());
+  const requestedLocale = localeArg === undefined ? await getLocale() : localeArg;
   const result = await loadConfig(requestedLocale, undefined, selectedNamespace);
   const store = getRequestStore();
   const locale = (result.locale && canonicalizeLocale(result.locale)) || requestedLocale;
@@ -544,7 +545,7 @@ export async function getFormatter(options?: {
   // Capture both caller-owned values before locale/config loading can await.
   const requestedLocale = options?.locale;
   const requestedTimeZone = options?.timeZone;
-  const locale = requestedLocale ?? (await getLocale());
+  const locale = requestedLocale === undefined ? await getLocale() : requestedLocale;
   const config = await loadConfig(locale);
   const effectiveLocale = config.locale ?? locale;
   const store = getRequestStore();
@@ -630,28 +631,7 @@ export async function forLocale(
   } else if (snapshot) {
     namespace = snapshot.namespace;
     fallbackLocale = snapshot.fallbackLocale;
-    const suppliedFallbackLocales = snapshot.fallbackLocales;
-    if (suppliedFallbackLocales !== undefined) {
-      if (!Array.isArray(suppliedFallbackLocales)) {
-        throw new Error('[next-fluent] "fallbackLocales" must be an array of locale strings.');
-      }
-      const entries: readonly unknown[] = suppliedFallbackLocales;
-      const snapshot: string[] = [];
-      for (let index = 0; index < entries.length; index++) {
-        if (!Object.hasOwn(entries, index)) {
-          throw new Error('[next-fluent] "fallbackLocales" must not be sparse.');
-        }
-        const fallback = entries[index];
-        // Preserve the established convention that null/empty placeholders are
-        // ignored, while rejecting malformed non-empty locale tags.
-        if (fallback === null || fallback === '') continue;
-        if (typeof fallback !== 'string' || !canonicalizeLocale(fallback)) {
-          throw new Error('[next-fluent] "fallbackLocales" must contain only valid locale strings.');
-        }
-        snapshot.push(fallback);
-      }
-      fallbackLocales = snapshot;
-    }
+    fallbackLocales = snapshot.fallbackLocales;
     fallbackMessages = snapshot.fallbackMessages;
     explicitMessages = snapshot.messages;
     defaultTranslationValues = snapshot.defaultTranslationValues;
@@ -664,6 +644,12 @@ export async function forLocale(
     getMessageFallback = snapshot.getMessageFallback;
   }
 
+  // Translators accept a single namespace, unlike provider catalog selection.
+  // Reject malformed JavaScript callers before reaching a loader or .trim().
+  if (namespace !== undefined && typeof namespace !== 'string') {
+    throw new TypeError('[next-fluent] Translator "namespace" must be a single string.');
+  }
+  namespace = namespace?.trim() || undefined;
   // Validate even when explicit messages bypass the request loader.
   namespaceSelectionCacheKey(namespace);
   const store = getRequestStore();
@@ -755,6 +741,6 @@ export async function getTranslations(
     ? snapshotTranslationOptions(options)
     : options;
   const explicitLocale = typeof snapshot === 'object' && snapshot ? snapshot.locale : undefined;
-  const locale = explicitLocale ?? (await getLocale());
+  const locale = explicitLocale === undefined ? await getLocale() : explicitLocale;
   return forLocale(locale, snapshot);
 }

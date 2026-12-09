@@ -461,3 +461,34 @@ test('request config snapshots preserve special named Intl format keys', () => {
   assert.equal(Object.hasOwn(snapshot.formats.dateTime, '__proto__'), true);
   assert.deepEqual(snapshot.formats.dateTime['__proto__'], { dateStyle: 'short' });
 });
+
+
+test('global explicit null locale is rejected before request configuration loading', async () => {
+  const previous = server.getRequestConfig();
+  const calls = [];
+  server.setRequestConfig(({ locale }) => {
+    calls.push(locale);
+    return { locale, messages: 'hello = Hello' };
+  });
+  try {
+    await assert.rejects(server.getMessages(null), /Invalid request locale/);
+    await assert.rejects(server.getRequestConfigSnapshot(null), /Invalid request locale/);
+    await assert.rejects(server.getFormatter({ locale: null }), /Invalid request locale/);
+    await assert.rejects(server.getTranslations({ locale: null }), /Invalid request locale/);
+    assert.deepEqual(calls, []);
+  } finally {
+    server.setRequestConfig(previous ?? undefined);
+  }
+});
+
+test('configureServerI18n rejects non-array and inherited locale entries', async () => {
+  server.configureServerI18n(BASELINE);
+  const sparse = new Array(1);
+  const prototype = Object.create(Array.prototype);
+  prototype[0] = 'fr';
+  Object.setPrototypeOf(sparse, prototype);
+  for (const locales of [new Set(['fr']), sparse, null]) {
+    assert.throws(() => server.configureServerI18n({ locales, defaultLocale: 'fr' }), /locales/);
+  }
+  assert.equal(await server.getLocale(), 'en');
+});
