@@ -18,6 +18,7 @@ import {
 import { snapshotRichTranslationValues, snapshotTranslationOptions, validateFallbackLocale } from "./translation-options.js";
 import { cloneFormats, snapshotRequestConfigResult } from "./request-config-snapshot.js";
 import { resolveStoredRequestLocale } from "./request-locale.js";
+import { automaticCatalogFallbacks, fallbackLoadLocales } from "./catalog-fallbacks.js";
 let globalConfigFn = null;
 let globalLocales = ["en"];
 let globalDefaultLocale = "en";
@@ -238,7 +239,7 @@ function isCurrentRequestLocale(locale) {
   const canonical = canonicalizeLocale(locale);
   return requestLocale !== void 0 && canonical !== void 0 && canonical === canonicalizeLocale(requestLocale);
 }
-async function loadConfig(locale, override, namespace) {
+async function loadConfig(locale, override, namespace, inferFallback = true) {
   if (!canonicalizeLocale(locale)) {
     throw new Error("[next-fluent] Invalid request locale.");
   }
@@ -263,8 +264,21 @@ async function loadConfig(locale, override, namespace) {
   }
   const normalizedResult = resultLocale !== void 0 && resultLocale !== result.locale ? { ...result, locale: resultLocale } : result;
   const effectiveLocale = normalizedResult.locale ?? locale;
-  const effectiveFallbackLocale = normalizedResult.fallbackLocale ?? (normalizedResult.fallbackMessages !== void 0 || canonicalizeLocale(effectiveLocale)?.toLowerCase() !== canonicalizeLocale(globalDefaultLocale)?.toLowerCase() ? globalDefaultLocale : void 0);
-  const resolvedResult = normalizedResult.fallbackLocale === void 0 && effectiveFallbackLocale !== void 0 ? { ...normalizedResult, fallbackLocale: effectiveFallbackLocale } : normalizedResult;
+  let resolvedResult = normalizedResult;
+  if (normalizedResult.fallbackLocale === void 0 && !override && inferFallback) {
+    if (normalizedResult.fallbackMessages !== void 0) {
+      resolvedResult = { ...normalizedResult, fallbackLocale: globalDefaultLocale };
+    } else if (normalizedResult.fallbackLocales === void 0) {
+      const [first, ...rest] = automaticCatalogFallbacks(effectiveLocale, globalLocales, globalDefaultLocale);
+      if (first !== void 0) {
+        resolvedResult = {
+          ...normalizedResult,
+          fallbackLocale: first,
+          fallbackLocales: [...rest, ...normalizedResult.fallbackLocales ?? []]
+        };
+      }
+    }
+  }
   if (normalizedResult.now !== void 0 && (!(normalizedResult.now instanceof Date) || !Number.isFinite(normalizedResult.now.getTime()))) {
     throw new Error('[next-fluent] Request config "now" must be a valid Date.');
   }
@@ -393,14 +407,22 @@ async function forLocale(locale, options) {
   namespaceSelectionCacheKey(namespace);
   namespace = namespace?.trim() || void 0;
   const store = getRequestStore();
-  const config = explicitMessages !== void 0 ? void 0 : await loadConfig(locale, requestConfig, namespace);
+  const config = explicitMessages !== void 0 ? void 0 : await loadConfig(
+    locale,
+    requestConfig,
+    namespace,
+    fallbackLocale === void 0 && fallbackMessages === void 0 && fallbackLocales === void 0
+  );
   const effectiveLocale = config?.locale ?? locale;
   fallbackLocale ??= config?.fallbackLocale;
   fallbackMessages ??= config?.fallbackMessages;
+  fallbackLocales ??= config?.fallbackLocales;
   if (fallbackLocale === void 0 && fallbackMessages !== void 0) {
     fallbackLocale = globalDefaultLocale;
-  } else if (fallbackLocale === void 0 && (requestConfig !== void 0 || globalConfigFn !== null) && canonicalizeLocale(effectiveLocale)?.toLowerCase() !== canonicalizeLocale(globalDefaultLocale)?.toLowerCase()) {
-    fallbackLocale = globalDefaultLocale;
+  } else if (fallbackLocale === void 0 && fallbackLocales === void 0 && requestConfig === void 0 && explicitMessages !== void 0 && globalConfigFn !== null) {
+    const [first, ...rest] = automaticCatalogFallbacks(effectiveLocale, globalLocales, globalDefaultLocale);
+    fallbackLocale = first;
+    fallbackLocales = rest;
   }
   const requestDefaults = !requestConfig && isCurrentRequestLocale(effectiveLocale) ? store : void 0;
   defaultTranslationValues ??= config?.defaultTranslationValues ?? requestDefaults?.defaultTranslationValues;
@@ -417,24 +439,16 @@ async function forLocale(locale, options) {
     const fbLoc = fallbackLocale ?? "en";
     fallbackBundleList.push(createServerBundle(fbLoc, fallbackMessages, bundleOptions));
   }
-  const fallbacksToLoad = /* @__PURE__ */ new Map();
-  const effectiveIdentity = canonicalizeLocale(effectiveLocale);
-  const addFallback = (fallback) => {
-    const identity = canonicalizeLocale(fallback);
-    if (identity && identity !== effectiveIdentity && !fallbacksToLoad.has(identity)) {
-      fallbacksToLoad.set(identity, fallback);
-    }
-  };
-  if (fallbackLocale !== void 0 && fallbackMessages === void 0) {
-    addFallback(fallbackLocale);
-  }
-  if (fallbackLocales) {
-    for (const fb of fallbackLocales) addFallback(fb);
-  }
-  if (fallbacksToLoad.size > 0) {
+  const fallbacksToLoad = fallbackLoadLocales(
+    effectiveLocale,
+    fallbackLocale,
+    fallbackMessages !== void 0,
+    fallbackLocales
+  );
+  if (fallbacksToLoad.length > 0) {
     const fallbackBundles = await Promise.all(
-      [...fallbacksToLoad.values()].map(async (fbLocale) => {
-        const fbConfig = await loadConfig(fbLocale, requestConfig, namespace);
+      fallbacksToLoad.map(async (fbLocale) => {
+        const fbConfig = await loadConfig(fbLocale, requestConfig, namespace, false);
         const resolvedFallbackLocale = fbConfig.locale ?? fbLocale;
         const fallbackFunctions = mergeFluentFunctions(fbConfig.functions, mergedFunctions);
         return createServerBundle(resolvedFallbackLocale, fbConfig.messages, {

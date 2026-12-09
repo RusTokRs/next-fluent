@@ -29,6 +29,11 @@ export interface FluentProviderProps {
     messages: MessageSource | FluentBundle;
     fallbackLocale?: string;
     fallbackMessages?: MessageSource | FluentBundle;
+    /** Serializable additional fallback catalogs, in priority order. */
+    fallbackCatalogs?: readonly {
+        locale: string;
+        messages: MessageSource;
+    }[];
     fallbackBundles?: FluentBundle | readonly FluentBundle[];
     timeZone?: string;
     now?: Date;
@@ -47,7 +52,7 @@ export interface FluentProviderProps {
     getMessageFallback?: GetMessageFallbackFn;
     children: React.ReactNode;
 }
-export declare function FluentProvider({ locale, messages, fallbackLocale, fallbackMessages, fallbackBundles, timeZone, now, functions, defaultTranslationValues, debug, strictNamespace, formats, useIsolating, onError, getMessageFallback, children, }: FluentProviderProps): React.FunctionComponentElement<React.ProviderProps<FluentContextValue>>;
+export declare function FluentProvider({ locale, messages, fallbackLocale, fallbackMessages, fallbackCatalogs, fallbackBundles, timeZone, now, functions, defaultTranslationValues, debug, strictNamespace, formats, useIsolating, onError, getMessageFallback, children, }: FluentProviderProps): React.FunctionComponentElement<React.ProviderProps<FluentContextValue>>;
 export declare function useLocale(): string;
 export declare function useTimeZone(): string;
 /** Raw catalog (FTL text) provided to the current `FluentProvider`. */

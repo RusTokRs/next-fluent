@@ -1,5 +1,5 @@
 import { isJsonCatalog } from "./catalog.js";
-import { snapshotFluentFunctions, snapshotRichTranslationValues } from "./translation-options.js";
+import { snapshotFallbackLocales, snapshotFluentFunctions, snapshotRichTranslationValues } from "./translation-options.js";
 function isRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -71,6 +71,7 @@ function snapshotRequestConfigResult(value) {
     ...value,
     messages: snapshotCatalogSource(value.messages),
     fallbackMessages: snapshotCatalogSource(value.fallbackMessages),
+    fallbackLocales: snapshotFallbackLocales(value.fallbackLocales),
     defaultTranslationValues: isRecord(defaults) ? snapshotRichTranslationValues(defaults) : defaults,
     now: value.now instanceof Date ? new Date(value.now.getTime()) : value.now,
     functions: snapshotFunctionTable(value.functions),

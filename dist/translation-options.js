@@ -70,6 +70,7 @@ function snapshotTranslationOptions(options) {
   };
 }
 export {
+  snapshotFallbackLocales,
   snapshotFluentFunctions,
   snapshotRichTranslationValues,
   snapshotTranslationOptions,

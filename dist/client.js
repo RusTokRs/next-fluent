@@ -52,6 +52,7 @@ function FluentProvider({
   messages,
   fallbackLocale,
   fallbackMessages,
+  fallbackCatalogs,
   fallbackBundles,
   timeZone,
   now,
@@ -75,7 +76,7 @@ function FluentProvider({
   );
   const stableFunctions = useStableFunctions(functions);
   const bundle = useMemo(() => {
-    if (!normalizedMessages) return null;
+    if (normalizedMessages === void 0) return null;
     if (isCatalogText(normalizedMessages)) {
       warnAboutUnreadableEntries(locale, normalizedMessages);
       return createFluentBundle(locale, normalizedMessages, {
@@ -86,7 +87,7 @@ function FluentProvider({
     return normalizedMessages;
   }, [locale, normalizedMessages, stableFunctions, useIsolating]);
   const fallbackBundle = useMemo(() => {
-    if (!normalizedFallbackMessages) return null;
+    if (normalizedFallbackMessages === void 0) return null;
     const fLocale = fallbackLocale || "en";
     if (isCatalogText(normalizedFallbackMessages)) {
       warnAboutUnreadableEntries(fLocale, normalizedFallbackMessages);
@@ -100,6 +101,17 @@ function FluentProvider({
   const resolvedFallbackBundles = useMemo(() => {
     const resolved = [];
     if (fallbackBundle) resolved.push(fallbackBundle);
+    for (const catalog of fallbackCatalogs ?? []) {
+      const source = normalizeProviderSource(catalog.messages);
+      if (!isCatalogText(source)) {
+        throw new TypeError("[next-fluent] Fallback catalogs must contain FTL text, source arrays, or JSON catalogs.");
+      }
+      warnAboutUnreadableEntries(catalog.locale, source);
+      resolved.push(createFluentBundle(catalog.locale, source, {
+        functions: stableFunctions,
+        useIsolating
+      }));
+    }
     if (fallbackBundles) {
       const additional = isFluentBundleArray(fallbackBundles) ? fallbackBundles : [fallbackBundles];
       for (const candidate of additional) {
@@ -107,7 +119,7 @@ function FluentProvider({
       }
     }
     return resolved.length > 0 ? resolved : void 0;
-  }, [fallbackBundles, fallbackBundle]);
+  }, [fallbackBundles, fallbackBundle, fallbackCatalogs, stableFunctions, useIsolating]);
   const value = useMemo(
     () => ({
       locale,

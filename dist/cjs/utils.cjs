@@ -127,6 +127,11 @@ function pushRegionalParents(language, script, region, push) {
       if (inferred) push(`${language}-${inferred}-${locale.region}`);
     }
     push(parent);
+    if (!locale.script && parentScript) {
+      push(`${language}-${parentScript}-${locale.region}`);
+    } else if (locale.script === likelyRegionalScript(language, locale.region)) {
+      push(`${language}-${locale.region}`);
+    }
     currentRegion = locale.region;
     currentScript = locale.script;
   }
@@ -380,15 +385,59 @@ const VALID_HEADER_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 function hasLocale(locales, locale) {
   return matchSupportedLocale(locale ?? void 0, locales) !== void 0;
 }
+const RTL_SCRIPTS = /* @__PURE__ */ new Set([
+  "Adlm",
+  "Arab",
+  "Armi",
+  "Avst",
+  "Chrs",
+  "Cprt",
+  "Elym",
+  "Gara",
+  "Hatr",
+  "Hebr",
+  "Hung",
+  "Khar",
+  "Lydi",
+  "Mand",
+  "Mani",
+  "Mend",
+  "Merc",
+  "Mero",
+  "Narb",
+  "Nbat",
+  "Nkoo",
+  "Orkh",
+  "Ougr",
+  "Palm",
+  "Phli",
+  "Phlp",
+  "Phnx",
+  "Prti",
+  "Rohg",
+  "Samr",
+  "Sarb",
+  "Sidt",
+  "Sogd",
+  "Sogo",
+  "Syrc",
+  "Thaa",
+  "Yezi"
+]);
 function getLocaleDirection(locale) {
+  const canonical = canonicalizeLocale(locale);
+  if (!canonical) return "ltr";
   try {
-    const textInfo = Reflect.get(
-      new Intl.Locale(canonicalizeLocale(locale) ?? locale),
-      "textInfo"
-    );
-    if (typeof textInfo !== "object" || textInfo === null) return "ltr";
-    const direction = Reflect.get(textInfo, "direction");
-    return direction === "rtl" ? "rtl" : "ltr";
+    const tag = new Intl.Locale(canonical);
+    const explicitScript = tag.script;
+    if (explicitScript && explicitScript !== "Zzzz") {
+      return RTL_SCRIPTS.has(explicitScript) ? "rtl" : "ltr";
+    }
+    if (!tag.language || tag.language === "und") return "ltr";
+    const region = tag.region === "ZZ" ? void 0 : tag.region;
+    const base = region ? `${tag.language}-${region}` : tag.language;
+    const likely = new Intl.Locale(base).maximize().script;
+    return likely && RTL_SCRIPTS.has(likely) ? "rtl" : "ltr";
   } catch {
     return "ltr";
   }
