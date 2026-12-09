@@ -28,7 +28,7 @@ function buildAlternateLinksHeader(options) {
   if (pathnames) {
     const candidates = options.currentLocale === void 0 ? locales : [options.currentLocale, ...locales.filter((locale) => locale !== options.currentLocale)];
     for (const locale of candidates) {
-      const candidate = findInternalPath(pathname, locale, pathnames);
+      const candidate = findInternalPath(pathname, locale, pathnames, false);
       if (candidate) {
         match = candidate;
         break;
@@ -37,7 +37,7 @@ function buildAlternateLinksHeader(options) {
   }
   const template = options.internalTemplate ?? match?.template;
   const params = match?.params ?? {};
-  const consumedParams = new Set(Object.keys(params));
+  const consumedParams = new Set(Object.entries(params).filter(([, value]) => !Array.isArray(value) || value.length > 0).map(([name]) => name));
   const cleanSearch = (value) => {
     if (consumedParams.size === 0 || !value) return value;
     const query = new URLSearchParams(value.startsWith("?") ? value.slice(1) : value);

@@ -236,25 +236,25 @@ function createI18nMiddleware(input) {
     const matchedPrefix = prefixMatch?.locale;
     const pathnameWithoutPrefix = prefixMatch ? prefixMatch.rest : pathname;
     const internalPath = (locale, externalPath) => {
-      if (findInternalPath(externalPath, locale, pathnames)) {
+      if (findInternalPath(externalPath, locale, pathnames, false)) {
         return rewriteLocalizedPath(externalPath, locale, pathnames);
       }
       for (const candidate of allLocales) {
         if (candidate === locale) continue;
-        if (findInternalPath(externalPath, candidate, pathnames)) {
+        if (findInternalPath(externalPath, candidate, pathnames, false)) {
           return rewriteLocalizedPath(externalPath, candidate, pathnames);
         }
       }
       return externalPath;
     };
-    const canonicalPath = (locale, externalPath) => pathnames ? localizePath(externalPath, locale, locale, pathnames, void 0, allLocales).pathname : externalPath;
+    const canonicalPath = (locale, externalPath) => pathnames ? localizePath(externalPath, locale, locale, pathnames, void 0, allLocales, false).pathname : externalPath;
     const currentCookie = cookieConfig ? request.cookies.get(cookieConfig.name)?.value : void 0;
     const legacyCookieLocale = localeDetection && cookieConfig && cookieConfig.name !== "NEXT_LOCALE" ? matchSupportedLocale(request.cookies.get("NEXT_LOCALE")?.value, locales) : void 0;
     const cookieLocale = localeDetection && cookieConfig ? matchSupportedLocale(currentCookie, locales) ?? legacyCookieLocale : void 0;
     const headerLocale = localeDetection ? resolveAcceptLanguage(request.headers.get("accept-language"), locales, defaultLocale) : void 0;
     let slugLocale;
     if (pathnames && matchedPrefix === void 0) {
-      const owners = locales.filter((candidate) => findInternalPath(pathname, candidate, pathnames));
+      const owners = locales.filter((candidate) => findInternalPath(pathname, candidate, pathnames, false));
       if (owners.length === 1 && owners[0] !== defaultLocale) slugLocale = owners[0];
     }
     const preferredLocale = cookieLocale || slugLocale || headerLocale || defaultLocale;

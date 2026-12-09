@@ -5,9 +5,9 @@ interface Match {
     params: Params;
 }
 export declare function externalTemplate(internal: string, locale: string, pathnames?: Pathnames): string;
-export declare function findInternalPath(pathname: string, locale: string, pathnames?: Pathnames): Match | null;
+export declare function findInternalPath(pathname: string, locale: string, pathnames?: Pathnames, allowExplicitTemplate?: boolean): Match | null;
 export declare function renderTemplate(template: string, params: Params): string;
-export declare function localizePath(pathname: string, sourceLocale: string, targetLocale: string, pathnames?: Pathnames, query?: Record<string, unknown>, locales?: readonly string[]): {
+export declare function localizePath(pathname: string, sourceLocale: string, targetLocale: string, pathnames?: Pathnames, query?: Record<string, unknown>, locales?: readonly string[], allowExplicitTemplate?: boolean): {
     pathname: string;
     consumed: string[];
 };

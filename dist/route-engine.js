@@ -91,7 +91,7 @@ function externalTemplate(internal, locale, pathnames) {
   if (typeof mapped === "string") return mapped;
   return mapped && Object.hasOwn(mapped, locale) ? mapped[locale] ?? internal : internal;
 }
-function findInternalPath(pathname, locale, pathnames) {
+function findInternalPath(pathname, locale, pathnames, allowExplicitTemplate = true) {
   if (!pathnames) return null;
   const entries = Object.keys(pathnames);
   const actualSegments = segments(pathname);
@@ -99,13 +99,15 @@ function findInternalPath(pathname, locale, pathnames) {
     const templateSegments = segments(template);
     return templateSegments.length === actualSegments.length && templateSegments.some((segment) => parameter(segment) !== null) && templateSegments.every((segment, index) => segment === actualSegments[index]);
   };
-  for (const internal of entries) {
-    if (isExplicitTemplate(externalTemplate(internal, locale, pathnames))) {
-      return { template: internal, params: {} };
+  if (allowExplicitTemplate) {
+    for (const internal of entries) {
+      if (isExplicitTemplate(externalTemplate(internal, locale, pathnames))) {
+        return { template: internal, params: {} };
+      }
     }
-  }
-  for (const internal of entries) {
-    if (isExplicitTemplate(internal)) return { template: internal, params: {} };
+    for (const internal of entries) {
+      if (isExplicitTemplate(internal)) return { template: internal, params: {} };
+    }
   }
   for (const localized of [true, false]) {
     let best = null;
@@ -125,7 +127,7 @@ function findInternalPath(pathname, locale, pathnames) {
   return null;
 }
 function assertValidRouteParameterSegment(value, name) {
-  if (value === "" || value === "." || value === ".." || value.includes("\\") || /[\u0000-\u001f\u007f]/.test(value)) {
+  if (value === "" || value.split("/").some((part) => part === "." || part === "..") || value.includes("\\") || /[\u0000-\u001f\u007f]/.test(value)) {
     throw new Error(`[next-fluent] Invalid route parameter segment "${name}".`);
   }
 }
@@ -157,8 +159,8 @@ function renderTemplate(template, params) {
   }
   return `/${result.join("/")}`;
 }
-function localizePath(pathname, sourceLocale, targetLocale, pathnames, query, locales) {
-  const match = findInternalPath(pathname, sourceLocale, pathnames) ?? findInternalPath(pathname, targetLocale, pathnames) ?? locales?.map((locale) => findInternalPath(pathname, locale, pathnames)).find(Boolean);
+function localizePath(pathname, sourceLocale, targetLocale, pathnames, query, locales, allowExplicitTemplate = true) {
+  const match = findInternalPath(pathname, sourceLocale, pathnames, allowExplicitTemplate) ?? findInternalPath(pathname, targetLocale, pathnames, allowExplicitTemplate) ?? locales?.map((locale) => findInternalPath(pathname, locale, pathnames, allowExplicitTemplate)).find(Boolean);
   if (!match) return { pathname, consumed: [] };
   const params = { ...match.params };
   for (const [name, value] of Object.entries(query ?? {})) {
@@ -180,7 +182,7 @@ function localizePath(pathname, sourceLocale, targetLocale, pathnames, query, lo
   return { pathname: renderTemplate(target, params), consumed: [...consumed] };
 }
 function rewriteLocalizedPath(pathname, locale, pathnames) {
-  const match = findInternalPath(pathname, locale, pathnames);
+  const match = findInternalPath(pathname, locale, pathnames, false);
   if (!match) return pathname;
   const result = renderTemplate(match.template, match.params);
   return pathname.length > 1 && pathname.endsWith("/") && !result.endsWith("/") ? `${result}/` : result;
