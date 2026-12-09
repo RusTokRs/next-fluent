@@ -451,3 +451,14 @@ test('CLI resolves canonical reference locale aliases for both reports', (t) => 
   assert.equal(report.referenceLocale, 'en-US');
   assert.equal(report.usage.referenceLocale, 'en-US');
 });
+
+
+test('check fails for broken references and new variable requirements in JSON reports', (t) => {
+  const p = project('');
+  t.after(p.cleanup);
+  fs.writeFileSync(path.join(p.dir, 'messages/en.ftl'), 'hello = { $name }\n');
+  fs.writeFileSync(path.join(p.dir, 'messages/ru.ftl'), 'hello = { $other } { -absent }\n');
+  const { status, stdout } = p.run(['check', '--input', 'messages', '--reference', 'en', '--json']);
+  assert.equal(status, 1);
+  assert.deepEqual(JSON.parse(stdout).issues.map(i => i.kind), ['missing-reference', 'argument-mismatch']);
+});

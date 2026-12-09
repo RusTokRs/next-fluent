@@ -925,6 +925,8 @@ key is unreadable. Without such evidence, unrelated expression calls such as
 such a translator is still matched against every namespace, and if it matches
 nothing it is reported as `dynamic` — never as `missing`.
 
+`check` also reports `missing-reference`, `cyclic-reference` and `argument-mismatch` issues. References are checked against the effective definitions within each locale (including terms and exact attributes); potential cycles include references in selector branches. A translation may omit a reference-locale variable, but introducing additional caller variables is reported, including those inherited from message references. Term-local variables are not caller requirements. Different language-specific plural variants are allowed. These are conservative static checks: a catalog assembled from additional resources at runtime should be checked with those resources included.
+
 The analyzer never writes to a catalog. It is also available programmatically as
 `analyzeUsage()` / `formatUsageReport()` from `@rustokrs/next-fluent/usage`.
 
@@ -957,7 +959,7 @@ The analyzer never writes to a catalog. It is also available programmatically as
 | `createMessagesDeclaration` | ✅ plugin `typegen` option | regenerates during `next dev` |
 | JSON catalogs | ✅ | accepted wherever FTL text is, plus in the CLI |
 | — | `pickMessages()` | prune a catalog to one namespace for client payloads |
-| — | `next-fluent check` | cross-locale missing/extra/duplicate/parse report |
+| — | `next-fluent check` | cross-locale key, syntax, reference and argument consistency report |
 | Message extraction from source | ✅ by design | not needed: the catalog is the source of truth, so `t('unknown')` is a compile error. `next-fluent check --usage` covers the other direction — dead keys and unverifiable call sites |
 
 ## Releasing

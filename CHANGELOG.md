@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Catalog reference and argument consistency)
+
+- Check exact message/term references and attributes, potential cyclic references, duplicate terms and additional caller variables across locale catalogs, respecting effective definitions and term-local scopes.
+- Keep language-specific select variants and omitted reference variables valid.
+- Align V139 usage regressions with the invariant that usedKeys contains only public catalog keys.
+
 ### Fixed (Usage dependency reachability and CLI locale aliases)
 
 - Follow transitive Fluent message and term dependencies from recognized live keys, including precise attribute targets and effective overrides; avoid counting attribute-only owners as public value keys.

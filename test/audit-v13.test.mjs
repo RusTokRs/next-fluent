@@ -222,7 +222,8 @@ test('a non-literal key is listed only where the translator is known', () => {
 test('t.attrs() resolves a message that has only attributes', () => {
   const catalog = 'only-attrs =\n    .placeholder = Name\nfull = Hello\n    .aria = Label\n';
   const report = analyze(catalog, component("  return JSON.stringify([t.attrs('only-attrs')]);"));
-  assert.deepEqual([...report.usedKeys], ['only-attrs', 'only-attrs.placeholder']);
+  assert.deepEqual([...report.usedKeys], ['only-attrs.placeholder']);
+  assert.ok(report.usedKeys.every(key => report.catalogKeys.includes(key)));
   assert.deepEqual(
     report.issues.filter((issue) => issue.key === 'only-attrs'),
     [],

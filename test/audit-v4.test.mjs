@@ -50,7 +50,8 @@ test('t.raw on an attribute-only message counts its attributes as used', () => {
     "const values = t.raw('attr-only');",
   ].join('\n'));
 
-  assert.deepEqual(report.usedKeys, ['attr-only', 'attr-only.label', 'attr-only.title']);
+  assert.deepEqual(report.usedKeys, ['attr-only.label', 'attr-only.title']);
+  assert.ok(report.usedKeys.every(key => report.catalogKeys.includes(key)));
   const unused = report.issues.filter((issue) => issue.kind === 'unused').map((issue) => issue.key);
   assert.deepEqual(unused, ['hello', 'list', 'rich']);
 });
@@ -151,7 +152,8 @@ test('t.has on an attribute-only message is not a defect', () => {
     "if (t.has('attr-only')) return null;",
   ].join('\n'));
 
-  assert.ok(report.usedKeys.includes('attr-only'), report.usedKeys.join(', '));
+  // A has() probe is valid, but the attribute-only owner is not a value key.
+  assert.deepEqual(report.usedKeys, []);
   assert.deepEqual(
     report.issues.filter((issue) => issue.kind !== 'unused'),
     []

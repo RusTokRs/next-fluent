@@ -1,4 +1,5 @@
 import { effectiveMessages, parseFtlSources } from './ftl-parse';
+import { Visitor, type MessageReference, type TermReference, type VariableReference, type Pattern, type Resource } from '@fluent/syntax';
 import { toFluentSource, type MessageSource } from './catalog';
 
 /**
@@ -9,7 +10,8 @@ import { toFluentSource, type MessageSource } from './catalog';
  * missing, unexpected, duplicated or unparsable — before the app ships.
  */
 
-export type CatalogIssueKind = 'missing' | 'extra' | 'duplicate' | 'parse-error';
+export type CatalogIssueKind = 'missing' | 'extra' | 'duplicate' | 'parse-error'
+  | 'missing-reference' | 'cyclic-reference' | 'argument-mismatch';
 
 export interface CatalogIssue {
   kind: CatalogIssueKind;
@@ -36,6 +38,115 @@ interface CatalogKeys {
   keys: Set<string>;
   duplicates: string[];
   parseErrors: string[];
+  graph: Map<string, PatternReferences>;
+}
+
+class PatternReferences extends Visitor {
+  readonly references = new Set<string>();
+  readonly variables = new Set<string>();
+
+  visitMessageReference(node: MessageReference): void {
+    this.references.add(node.id.name + (node.attribute ? '.' + node.attribute.name : ''));
+    this.genericVisit(node);
+  }
+
+  visitTermReference(node: TermReference): void {
+    this.references.add('-' + node.id.name + (node.attribute ? '.' + node.attribute.name : ''));
+    this.genericVisit(node);
+  }
+
+  visitVariableReference(node: VariableReference): void {
+    this.variables.add(node.id.name);
+    this.genericVisit(node);
+  }
+}
+
+function buildReferenceGraph(resource: Resource): Map<string, PatternReferences> {
+  const graph = new Map<string, PatternReferences>();
+  const add = (key: string, pattern: Pattern) => {
+    const refs = new PatternReferences();
+    refs.visit(pattern);
+    graph.set(key, refs);
+  };
+  const terms = new Map<string, Extract<Resource['body'][number], { type: 'Term' }>>();
+  for (const entry of resource.body) {
+    if (entry.type === 'Term') terms.set(entry.id.name, entry);
+  }
+  for (const entry of effectiveMessages(resource).values()) {
+    if (entry.value) add(entry.id.name, entry.value);
+    for (const attr of entry.attributes) add(entry.id.name + '.' + attr.id.name, attr.value);
+  }
+  for (const [id, term] of terms) {
+    add('-' + id, term.value);
+    for (const attr of term.attributes) add('-' + id + '.' + attr.id.name, attr.value);
+  }
+  return graph;
+}
+
+/** Report unresolved exact references and potential cycles, even in select branches. */
+function checkReferences(graph: Map<string, PatternReferences>, locale: string): CatalogIssue[] {
+  const issues: CatalogIssue[] = [];
+  for (const [key, refs] of graph) {
+    for (const target of refs.references) {
+      if (!graph.has(target)) {
+        issues.push({
+          kind: 'missing-reference', locale, key,
+          message: `"${key}" references "${target}", which has no matching value or attribute in this catalog.`,
+        });
+      }
+    }
+  }
+
+  // Iterative depth-first traversal: active nodes identify a back edge.
+  // Avoid recursive stack growth and avoid re-walking completed subgraphs.
+  const active = new Set<string>();
+  const complete = new Set<string>();
+  for (const key of graph.keys()) {
+    if (complete.has(key)) continue;
+    const stack = [{ key, edges: graph.get(key)!.references.values() }];
+    active.add(key);
+    while (stack.length > 0) {
+      const current = stack[stack.length - 1];
+      const next = current.edges.next();
+      if (next.done) {
+        active.delete(current.key);
+        complete.add(current.key);
+        stack.pop();
+        continue;
+      }
+      const target = next.value;
+      if (active.has(target)) {
+        issues.push({
+          kind: 'cyclic-reference', locale, key: current.key,
+          message: `Potential cyclic reference: "${current.key}" references active ancestor "${target}".`,
+        });
+      } else if (!complete.has(target)) {
+        const node = graph.get(target);
+        if (!node) continue;
+        active.add(target);
+        stack.push({ key: target, edges: node.references.values() });
+      }
+    }
+  }
+  return issues;
+}
+
+/** Caller requirements follow message references but not term-local scopes. */
+function callerVariables(graph: Map<string, PatternReferences>, key: string): Set<string> {
+  const variables = new Set<string>();
+  const visited = new Set([key]);
+  const queue = [key];
+  for (let cursor = 0; cursor < queue.length; cursor++) {
+    const node = graph.get(queue[cursor]);
+    if (!node) continue;
+    for (const variable of node.variables) variables.add(variable);
+    for (const target of node.references) {
+      if (target.startsWith('-') || visited.has(target)) continue;
+      visited.add(target);
+      queue.push(target);
+    }
+  }
+  return variables;
 }
 
 function collectKeys(source: string | readonly string[]): CatalogKeys {
@@ -56,11 +167,12 @@ function collectKeys(source: string | readonly string[]): CatalogKeys {
       parseErrors.push(entry.content.split('\n')[0].slice(0, 120));
       continue;
     }
-    if (entry.type !== 'Message') continue;
-    if (declaredIds.has(entry.id.name)) duplicates.add(entry.id.name);
-    declaredIds.add(entry.id.name);
-    if (entry.value) add(entry.id.name);
-    for (const attr of entry.attributes) add(`${entry.id.name}.${attr.id.name}`);
+    if (entry.type !== 'Message' && entry.type !== 'Term') continue;
+    const id = (entry.type === 'Term' ? '-' : '') + entry.id.name;
+    if (declaredIds.has(id)) duplicates.add(id);
+    declaredIds.add(id);
+    if (entry.value) add(id);
+    for (const attr of entry.attributes) add(`${id}.${attr.id.name}`);
   }
 
   // An override replaces the entire message, not just its value. Do not
@@ -70,7 +182,7 @@ function collectKeys(source: string | readonly string[]): CatalogKeys {
     for (const attr of entry.attributes) keys.add(`${entry.id.name}.${attr.id.name}`);
   }
 
-  return { keys, duplicates: [...duplicates], parseErrors };
+  return { keys, duplicates: [...duplicates], parseErrors, graph: buildReferenceGraph(resource) };
 }
 
 /**
@@ -130,11 +242,25 @@ export function checkCatalogs(
       });
     }
 
+    issues.push(...checkReferences(current.graph, locale));
+
     if (locale === referenceLocale) continue;
 
     for (const key of [...reference.keys].sort()) {
       if (!current.keys.has(key)) {
         issues.push({ kind: 'missing', locale, key, message: `"${key}" is missing.` });
+        continue;
+      }
+      // A translation may omit a variable (e.g. a language expresses it
+      // implicitly), but adding a variable absent from the reference can
+      // break callers that supply only the reference contract.
+      const expected = callerVariables(reference.graph, key);
+      const added = [...callerVariables(current.graph, key)].filter(name => !expected.has(name)).sort();
+      if (added.length > 0) {
+        issues.push({
+          kind: 'argument-mismatch', locale, key,
+          message: `"${key}" requires additional variable(s) not present in ${referenceLocale}: ${added.map(name => '$' + name).join(', ')}.`,
+        });
       }
     }
 

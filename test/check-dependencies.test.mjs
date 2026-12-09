@@ -1,0 +1,49 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { checkCatalogs, formatCheckReport } from '../dist/check.js';
+
+test('check detects exact missing values, attributes and terms in every locale', () => {
+  const report = checkCatalogs({ en: [
+    'owner =\n    .label = Label\nbad-value = { owner }\nbad-attribute = { owner.title }\nbad-term = { -absent }\n',
+    '-brand = Brand\nok = { owner.label } { -brand }\n',
+  ] });
+  assert.equal(report.keyCount, 5);
+  assert.deepEqual(report.issues.map(i => [i.kind, i.key]), [
+    ['missing-reference', 'bad-value'],
+    ['missing-reference', 'bad-attribute'],
+    ['missing-reference', 'bad-term'],
+  ]);
+  assert.match(formatCheckReport(report), /-absent/);
+});
+
+test('check reports potential cycles through values, attributes and terms without recursion', () => {
+  const report = checkCatalogs({ en: [
+    'first = { second.label }\nsecond = Value\n    .label = { -bridge }\n',
+    '-bridge = { first }\nself = { self }\n',
+  ] });
+  assert.deepEqual(report.issues.filter(i => i.kind === 'cyclic-reference').map(i => i.key), ['-bridge', 'self']);
+  const long = Array.from({ length: 300 }, (_, i) =>
+    'msg-' + i + ' = ' + (i === 299 ? 'Last' : '{ msg-' + (i + 1) + ' }')).join('\n');
+  assert.deepEqual(checkCatalogs({ en: long }).issues, []);
+});
+
+test('check compares transitive argument requirements, not identical select structures', () => {
+  const en = 'base = { $name }\napp = { base }\nfield = Text\n    .label = { $label }\ncount = { $n ->\n    [one] One\n   *[other] Many\n}\n-term = { $case ->\n    [short] Short\n   *[other] Long\n}\nbrand = { -term(case: "short") }\n';
+  const ru = 'base = { $name } { $extra }\napp = { base }\nfield = Text\n    .label = { $caption }\ncount = { $n ->\n    [one] One\n    [few] Few\n   *[other] Many\n}\n-term = { $case ->\n    [short] Short\n   *[other] Long\n}\nbrand = { -term(case: "short") }\n';
+  const report = checkCatalogs({ en, ru });
+  assert.deepEqual(report.issues.map(i => [i.kind, i.key]), [
+    ['argument-mismatch', 'app'], ['argument-mismatch', 'base'], ['argument-mismatch', 'field.label'],
+  ]);
+  assert.deepEqual(checkCatalogs({ en: 'text = { $name }', ru: 'text = Text' }).issues, []);
+});
+
+test('check evaluates only effective reference definitions and detects duplicate terms', () => {
+  const report = checkCatalogs({ en: [
+    'app = { missing }\n-brand = { -absent }\n',
+    'app = { -brand }\n-brand = Brand\n',
+  ] });
+  assert.deepEqual(report.issues.map(i => [i.kind, i.key]), [
+    ['duplicate', 'app'], ['duplicate', '-brand'],
+  ]);
+  assert.equal(report.keyCount, 1);
+});

@@ -1,0 +1,7 @@
+# Engineering audit V140 — 2026-12-09
+
+- V140-01: V139 CI 48309575090 reported three legacy usage assertions expecting attribute-only owners in usedKeys (Windows job 148322851713); update these to check actual public keys and legitimate attribute-only probes. Other jobs still pending when inspected. Dependency audit passed.
+- V140-02: check previously compared only public keys and syntax, missing broken message/term references and possible cycles. Build an exact effective pattern graph, report missing-reference and cyclic-reference, and detect duplicate terms. Iterative DFS avoids recursive graph depth. Cycles across conditional branches are potential, not necessarily exercised for every input.
+- V140-03: Translations introducing caller variables absent from the reference may fail with reference-typed arguments. Compare transitive message variable sets; do not treat term-local variables as caller requirements. Omitting reference variables is allowed, as are different select/plural branches. Static analysis does not prove that every selector path is reachable or validate custom function signatures.
+
+Added focused catalog/CLI regressions, retained previous usage diagnostics. No agent tests/build run. Main updated directly, generated dist left to CI. Catalogs intentionally assembled with extra resources at runtime must include those resources in the check input to avoid unresolved-reference diagnostics.
