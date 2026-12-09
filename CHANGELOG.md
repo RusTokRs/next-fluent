@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Instance locale and request configuration isolation)
+
+- Isolate automatic instance locale detection and instance navigation from other runtime instances; retain explicit request locale pins.
+- Avoid calling global request loaders from local-instance formatters, and share request-memoized catalog snapshots between instance messages and translations.
+- Version global configuration reads and request locale switches to prevent stale in-flight publication after an ABA change; independently resolve Next headers and cookies.
+
 ### Fixed (Catalog reference and argument consistency)
 
 - Check exact message/term references and attributes, potential cyclic references, duplicate terms and additional caller variables across locale catalogs, respecting effective definitions and term-local scopes.

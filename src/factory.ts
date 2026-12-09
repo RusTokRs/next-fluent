@@ -7,18 +7,21 @@ import type {
   Translations,
 } from './types';
 import { createI18nMiddleware } from './middleware';
-import { createNavigation } from './navigation';
+import { createNavigationWithLocale } from './navigation';
+import { cache } from 'react';
+import { getRequestStore } from './request-store';
+import { createFormatter } from './formatter';
 import {
   forLocale,
   getFormatter as getServerFormatter,
-  getLocale,
+  getInstanceLocale,
+  getInstanceMessages,
   getMessages as getServerMessages,
   type ForLocaleOptions,
 } from './server';
 import { canonicalizeLocale, matchSupportedLocale, validateI18nConfig } from './utils';
 import { snapshotRoutingConfig } from './routing';
-import { isFluentSourceArray, isJsonCatalog, type MessageSource } from './catalog';
-import { snapshotRequestConfigResult } from './request-config-snapshot';
+import type { MessageSource } from './catalog';
 import { snapshotTranslationOptions } from './translation-options';
 import { automaticCatalogFallbacks } from './catalog-fallbacks';
 
@@ -107,20 +110,35 @@ export function createI18n(input: I18nConfig): I18nRuntime {
     cookieName: config.cookieName,
   };
 
-  const navigationInstance = createNavigation({
+  // React cache keeps the automatically detected locale scoped to this
+  // particular runtime and render, not the shared application request store.
+  const instanceStore = cache((): { locale?: string; revision?: number } => ({}));
+  const resolveLocale = async (): Promise<string> => {
+    const locale = await getInstanceLocale(serverOptions);
+    const local = instanceStore();
+    local.locale = locale;
+    local.revision = getRequestStore().localeRevision ?? 0;
+    return locale;
+  };
+  const navigationInstance = createNavigationWithLocale({
     locales: config.locales,
     defaultLocale: config.defaultLocale,
     localePrefix: config.localePrefix,
     pathnames: config.pathnames,
     domains: config.domains,
     basePath: config.basePath,
+  }, () => {
+    const request = getRequestStore();
+    if (request.localeExplicit) return request.locale;
+    const local = instanceStore();
+    return local.revision === (request.localeRevision ?? 0) ? local.locale : undefined;
   });
 
   return {
     config,
     middleware: middlewareFn,
     navigation: navigationInstance,
-    getLocale: () => getLocale(serverOptions),
+    getLocale: resolveLocale,
     getTranslations: async (options?: string | GetTranslationsOptions) => {
       // Snapshot all caller-owned translation data before getLocale() yields.
       // Otherwise mutation can change the catalog or defaults for this call.
@@ -129,7 +147,7 @@ export function createI18n(input: I18nConfig): I18nRuntime {
         : options;
       const explicitLocale = typeof snapshot === 'object' && snapshot ? snapshot.locale : undefined;
       const locale = explicitLocale === undefined
-        ? await getLocale(serverOptions)
+        ? await resolveLocale()
         : resolveConfiguredLocale(explicitLocale);
       return forLocale(locale, toForLocaleOptions(locale, snapshot));
     },
@@ -142,21 +160,9 @@ export function createI18n(input: I18nConfig): I18nRuntime {
     },
     getMessages: async (locale?: string) => {
       const targetLocale = locale === undefined
-        ? await getLocale(serverOptions)
+        ? await resolveLocale()
         : resolveConfiguredLocale(locale);
-      if (loadMessages) {
-        const messages = await loadMessages(targetLocale);
-        if (
-          typeof messages !== 'string' &&
-          !isFluentSourceArray(messages) &&
-          !isJsonCatalog(messages)
-        ) {
-          throw new Error(
-            '[next-fluent] Request config must return messages as FTL text, an array of FTL sources, or a JSON catalog object.'
-          );
-        }
-        return (snapshotRequestConfigResult({ messages }) as { messages: MessageSource }).messages;
-      }
+      if (requestConfig) return getInstanceMessages(targetLocale, requestConfig);
       // Fall back to the global request config so this never silently returns
       // an empty catalog for apps configured via `setRequestConfig`.
       return getServerMessages(targetLocale);
@@ -166,10 +172,14 @@ export function createI18n(input: I18nConfig): I18nRuntime {
       const requestedLocale = options?.locale;
       const requestedTimeZone = options?.timeZone;
       const locale = requestedLocale === undefined
-        ? await getLocale(serverOptions)
+        ? await resolveLocale()
         : resolveConfiguredLocale(requestedLocale);
-      // Respect the request configuration: a formatter that ignores the
-      // configured `timeZone` renders server-local wall-clock times.
+      // A local catalog loader has no global request configuration. Do not
+      // call another application's loader or inherit its locale/format presets.
+      if (requestConfig) return createFormatter({
+        locale,
+        timeZone: requestedTimeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+      });
       return getServerFormatter({ locale, timeZone: requestedTimeZone });
     },
     getStaticParams: () => {

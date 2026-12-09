@@ -49,6 +49,14 @@ export function createNavigation<Locales extends readonly string[] = readonly st
 export function createNavigation<Locales extends readonly string[] = readonly string[]>(
   input: NavigationConfig<Locales>
 ): Navigation<Locales> {
+  return createNavigationWithLocale(input);
+}
+
+/** @internal Instance navigation uses the locale of its own runtime. */
+export function createNavigationWithLocale<Locales extends readonly string[] = readonly string[]>(
+  input: NavigationConfig<Locales>,
+  readRequestLocale: () => string | undefined = requestLocale
+): Navigation<Locales> {
   const config = snapshotRoutingConfig(input);
   validateI18nConfig({
     locales: config.locales,
@@ -227,7 +235,7 @@ export function createNavigation<Locales extends readonly string[] = readonly st
    * `defaultLocale` fallback behaves exactly as it did before.
    */
   function redirectLocale(explicit: string | undefined): string {
-    return explicit ?? requestLocale() ?? defaultLocale;
+    return explicit ?? readRequestLocale() ?? defaultLocale;
   }
 
   function redirect(

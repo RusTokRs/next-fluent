@@ -202,3 +202,32 @@ test('a translation or provider read keeps its loader and fallback policy during
     }
   }
 });
+
+
+test('instance formatters never invoke a foreign global request loader', async () => {
+  const { createI18n } = await import('../dist/factory.js');
+  const previous = server.getRequestConfig();
+  let globalCalls = 0;
+  server.setRequestConfig(() => {
+    globalCalls++;
+    return { locale: 'de', messages: '', timeZone: 'Pacific/Kiritimati',
+      formats: { number: { special: { style: 'percent' } } } };
+  });
+  try {
+    const runtime = createI18n({
+      locales: ['en'], defaultLocale: 'en', loadMessages: () => 'hello = Local',
+    });
+    const formatter = await runtime.getFormatter({ locale: 'en', timeZone: 'UTC' });
+    assert.equal(formatter.locale, 'en');
+    assert.equal(formatter.timeZone, 'UTC');
+    assert.equal(globalCalls, 0);
+    assert.equal(await runtime.getMessages('en'), 'hello = Local');
+    assert.equal((await runtime.forLocale('en'))('hello'), 'Local');
+    assert.equal(globalCalls, 0);
+    const globalRuntime = createI18n({ locales: ['en'], defaultLocale: 'en' });
+    assert.equal((await globalRuntime.getFormatter({ locale: 'en' })).locale, 'de');
+    assert.equal(globalCalls, 1);
+  } finally {
+    server.setRequestConfig(previous ?? undefined);
+  }
+});

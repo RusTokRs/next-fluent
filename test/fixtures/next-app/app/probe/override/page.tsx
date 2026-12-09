@@ -1,4 +1,5 @@
 import { headers } from 'next/headers';
+import { createI18n } from '@rustokrs/next-fluent/server';
 import {
   getFormatter,
   getRequestConfigSnapshot,
@@ -14,6 +15,22 @@ export const dynamic = 'force-dynamic';
 export default async function ResolvedLocaleProbe() {
   const requestHeaders = await headers();
   const probe = requestHeaders.get('x-probe-resolved-locale');
+
+  if (probe === 'instances') {
+    const a = createI18n({ locales: ['en', 'ru'], defaultLocale: 'en',
+      headerName: 'x-instance-a', loadMessages: (locale) => 'hello = A-' + locale });
+    const b = createI18n({ locales: ['en', 'ru'], defaultLocale: 'ru',
+      headerName: 'x-instance-b', loadMessages: (locale) => 'hello = B-' + locale });
+    const [first, second] = await Promise.all([a.getTranslations(), b.getTranslations()]);
+    const aLocale = await a.getLocale();
+    const bLocale = await b.getLocale();
+    const globalBefore = getRequestStore().locale ?? 'unset';
+    setRequestLocale('en', ['en', 'ru']);
+    const pinned = await b.getLocale();
+    return <main data-instance-a={first('hello')} data-instance-b={second('hello')}
+      data-instance-a-locale={aLocale} data-instance-b-locale={bLocale}
+      data-instance-global-before={globalBefore} data-instance-pinned={pinned}>instance isolation</main>;
+  }
 
   if (probe === 'snapshot') {
     setRequestLocale('en-x-snap', ['en-x-snap']);

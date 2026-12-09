@@ -291,6 +291,18 @@ async function checkLocaleDetection(base, output) {
   // A request-config result may resolve the requested tag to a different
   // effective locale. Its snapshot must not seed the active request's
   // time-zone/clock side channels.
+  const instanceProbe = await fetch(`${base}/probe/override`, {
+    headers: { 'x-probe-resolved-locale': 'instances', 'x-instance-a': 'en', 'x-instance-b': 'ru' },
+  });
+  const instanceHtml = await instanceProbe.text();
+  if (instanceProbe.status !== 200 || ![
+    'data-instance-a="A-en"', 'data-instance-b="B-ru"',
+    'data-instance-a-locale="en"', 'data-instance-b-locale="ru"',
+    'data-instance-global-before="unset"', 'data-instance-pinned="en"',
+  ].every(marker => instanceHtml.includes(marker))) {
+    throw new Error('Instance isolation probe failed: ' + instanceHtml.slice(0, 1000));
+  }
+
   const snapshotProbe = await fetch(`${base}/probe/override`, {
     redirect: 'manual',
     headers: { 'x-probe-resolved-locale': 'snapshot' },

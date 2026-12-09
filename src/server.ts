@@ -42,6 +42,7 @@ let globalConfigFn: RequestConfigFn | null = null;
 let globalLocales: readonly string[] = ['en'];
 let globalDefaultLocale: string = 'en';
 let globalLocalesConfigured = false;
+let globalConfigRevision = 0;
 
 const VALID_SERVER_COOKIE_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 
@@ -136,10 +137,12 @@ export function configureServerI18n(config: {
   globalDefaultLocale = (localesProvided || globalLocalesConfigured)
     ? matchSupportedLocale(defaultLocale, locales) ?? defaultLocale
     : canonicalizeLocale(defaultLocale) ?? defaultLocale;
+  globalConfigRevision++;
 }
 
 export function setRequestConfig(fn: RequestConfigFn): RequestConfigFn {
   globalConfigFn = fn ?? null;
+  globalConfigRevision++;
   return fn;
 }
 
@@ -206,6 +209,7 @@ export function setRequestLocale(locale: string, locales?: readonly string[]): v
 
   const store = getRequestStore();
   if (store.locale !== undefined && canonicalizeLocale(store.locale) !== canonicalizeLocale(matched)) {
+    store.localeRevision = (store.localeRevision ?? 0) + 1;
     // Locale-specific defaults must not survive an explicit locale change.
     store.defaultTranslationValues = undefined;
     store.timeZone = undefined;
@@ -218,9 +222,19 @@ export function setRequestLocale(locale: string, locales?: readonly string[]): v
     store.bundles.clear();
   }
   store.locale = matched;
+  store.localeExplicit = true;
 }
 
-export async function getLocale(options?: ServerI18nOptions): Promise<string> {
+export function getLocale(options?: ServerI18nOptions): Promise<string> {
+  return resolveRequestLocale(options, false);
+}
+
+/** @internal Resolve an instance without publishing automatic detection globally. */
+export function getInstanceLocale(options: ServerI18nOptions): Promise<string> {
+  return resolveRequestLocale(options, true);
+}
+
+async function resolveRequestLocale(options: ServerI18nOptions | undefined, instanceScoped: boolean): Promise<string> {
   if (options !== undefined) {
     if (typeof options !== 'object' || options === null || Array.isArray(options)) {
       throw new Error('[next-fluent] getLocale options must be a plain object.');
@@ -277,7 +291,12 @@ export async function getLocale(options?: ServerI18nOptions): Promise<string> {
 
   const store = getRequestStore();
   const resolveStoredLocale = (): string | undefined =>
-    resolveStoredRequestLocale(store.locale, allowedLocales ?? configuredLocales, requestedLocales);
+    resolveStoredRequestLocale(instanceScoped && !store.localeExplicit ? undefined : store.locale,
+      allowedLocales ?? configuredLocales, requestedLocales);
+  const remember = (locale: string): string => {
+    if (!instanceScoped) store.locale = locale;
+    return locale;
+  };
   const storedLocale = resolveStoredLocale();
   if (storedLocale !== undefined) return storedLocale;
 
@@ -291,8 +310,11 @@ export async function getLocale(options?: ServerI18nOptions): Promise<string> {
   let cookieStore: { get(name: string): { value: string } | undefined } | undefined;
   try {
     const { headers, cookies } = await import('next/headers.js').catch(() => import('next/headers'));
-    headerStore = await headers();
-    cookieStore = await cookies();
+    // These APIs can fail independently during static rendering.
+    [headerStore, cookieStore] = await Promise.all([
+      Promise.resolve().then(() => headers()).catch(() => undefined),
+      Promise.resolve().then(() => cookies()).catch(() => undefined),
+    ]);
   } catch {
     // Outside request context (e.g. build time or static export)
   }
@@ -303,54 +325,48 @@ export async function getLocale(options?: ServerI18nOptions): Promise<string> {
   const concurrentStoredLocale = resolveStoredLocale();
   if (concurrentStoredLocale !== undefined) return concurrentStoredLocale;
 
-  if (headerStore && cookieStore) {
+  if (headerStore || cookieStore) {
     // 1. Primary effective header with allow-list validation
-    const rawHeader = headerStore.get(headerKey);
+    const rawHeader = headerStore?.get(headerKey);
     if (allowedLocales) {
       const validHeaderLocale = matchSupportedLocale(rawHeader, allowedLocales);
       if (validHeaderLocale) {
-        store.locale = validHeaderLocale;
-        return validHeaderLocale;
+        return remember(validHeaderLocale);
       }
     } else if (rawHeader) {
       const canonical = canonicalizeLocale(rawHeader);
       if (canonical) {
-        store.locale = canonical;
-        return canonical;
+        return remember(canonical);
       }
     }
 
     // 2. Cookies with allow-list validation
     for (const cName of cookieList) {
-      const cVal = cookieStore.get(cName)?.value;
+      const cVal = cookieStore?.get(cName)?.value;
       if (allowedLocales) {
         const validCookieLocale = matchSupportedLocale(cVal, allowedLocales);
         if (validCookieLocale) {
-          store.locale = validCookieLocale;
-          return validCookieLocale;
+          return remember(validCookieLocale);
         }
       } else if (cVal) {
         const canonical = canonicalizeLocale(cVal);
         if (canonical) {
-          store.locale = canonical;
-          return canonical;
+          return remember(canonical);
         }
       }
     }
 
     // 3. Accept-Language with allow-list negotiation
-    const acceptLang = headerStore.get('accept-language');
+    const acceptLang = headerStore?.get('accept-language');
     if (acceptLang && allowedLocales) {
       const resolved = resolveAcceptLanguage(acceptLang, allowedLocales, defLocale);
       if (resolved) {
-        store.locale = resolved;
-        return resolved;
+        return remember(resolved);
       }
     }
   }
 
-  store.locale = defLocale;
-  return defLocale;
+  return remember(defLocale);
 }
 function isRequestConfigFn(value: unknown): value is RequestConfigFn {
   return typeof value === 'function';
@@ -403,6 +419,8 @@ async function resolveConfigFn(): Promise<RequestConfigFn | null> {
  */
 function captureConfigRead(override?: RequestConfigFn) {
   const instanceScoped = override !== undefined;
+  const revision = globalConfigRevision;
+  const localeRevision = getRequestStore().localeRevision ?? 0;
   const locales = globalLocales;
   const defaultLocale = globalDefaultLocale;
   let loader = override ?? globalConfigFn;
@@ -410,6 +428,7 @@ function captureConfigRead(override?: RequestConfigFn) {
   const hadLoader = loader !== null;
   return {
     instanceScoped,
+    revision: instanceScoped ? 0 : revision,
     locales,
     defaultLocale,
     hadLoader,
@@ -421,7 +440,8 @@ function captureConfigRead(override?: RequestConfigFn) {
       });
     },
     isCurrent(): boolean {
-      return !instanceScoped && loader === globalConfigFn &&
+      return !instanceScoped && revision === globalConfigRevision &&
+        localeRevision === (getRequestStore().localeRevision ?? 0) && loader === globalConfigFn &&
         locales === globalLocales && defaultLocale === globalDefaultLocale;
     },
   };
@@ -436,7 +456,7 @@ type ConfigRead = ReturnType<typeof captureConfigRead>;
  * instance-scoped loaders used by `createI18n`.
  */
 const runConfigFn = cache(
-  (fn: RequestConfigFn, locale: string, namespaceKey: string): Promise<RequestConfigResult> => {
+  (fn: RequestConfigFn, locale: string, namespaceKey: string, _revision: number): Promise<RequestConfigResult> => {
     const namespace = namespaceSelectionFromCacheKey(namespaceKey);
     return Promise.resolve()
       .then(() => fn({ locale, namespace }))
@@ -480,7 +500,7 @@ async function loadConfig(
   // getRequestConfigSnapshot() return caller-visible data, while later
   // translations in this render must continue to see the original config.
   const result = snapshotRequestConfigResult(
-    await runConfigFn(configFn, locale, namespaceKey)
+    await runConfigFn(configFn, locale, namespaceKey, read.revision)
   ) as RequestConfigResult;
   if (
     !result ||
@@ -555,6 +575,11 @@ export async function getMessages(localeArg?: string): Promise<MessageSource> {
   const read = captureConfigRead();
   const locale = localeArg === undefined ? await getLocale() : localeArg;
   return (await loadConfig(locale, read)).messages;
+}
+
+/** @internal Read the same isolated loader snapshot used by instance translations. */
+export async function getInstanceMessages(locale: string, loader: RequestConfigFn): Promise<MessageSource> {
+  return (await loadConfig(locale, captureConfigRead(loader), undefined, false, false)).messages;
 }
 
 /**
