@@ -10,6 +10,7 @@ import type {
   Formats,
   GetMessageFallbackFn,
   NamespaceArgs,
+  NamespaceAttributeArgs,
   NamespaceKeys,
   OnErrorFn,
   RichTranslationValues,
@@ -343,7 +344,7 @@ export function useNow(options?: { updateInterval?: number }): Date {
 
 export function useTranslations<Namespace extends string>(
   namespace: Namespace
-): Translations<NamespaceKeys<Namespace>, NamespaceArgs<Namespace>>;
+): Translations<NamespaceKeys<Namespace>, NamespaceArgs<Namespace>, NamespaceAttributeArgs<Namespace>>;
 export function useTranslations(): Translations;
 export function useTranslations(namespace?: string): Translations {
   const context = useContext(FluentContext);

@@ -51,3 +51,15 @@ test('a long reference chain is followed without recursive graph traversal', () 
   const messages = extractMessagesFromFtl(lines.join('\n'));
   assert.deepEqual(messages[0].valueVariables, ['last']);
 });
+
+
+test('typegen emits independent aggregate attribute arguments and attribute-only owners', () => {
+  const declarations = generateTypeDeclarations(
+    'app-field = { $text }\n    .label = { $label }\n    .title = { $title }\napp-only =\n    .label = Label\n'
+  );
+  assert.match(declarations, /export interface AppMessageAttributes \{[\s\S]*?'app-field': \{ 'label': string \| number \| Date; 'title': string \| number \| Date \};/);
+  assert.match(declarations, /'app-only': Record<string, never>;/);
+  assert.match(declarations, /interface FluentMessageAttributes extends AppMessageAttributes \{\}/);
+  const keys = declarations.slice(declarations.indexOf('export type AppMessageKey'), declarations.indexOf('export interface AppMessageArgs'));
+  assert.doesNotMatch(keys, /'app-only'/);
+});

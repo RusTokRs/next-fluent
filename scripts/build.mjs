@@ -159,4 +159,14 @@ execFileSync(
   { cwd: root, stdio: 'inherit' }
 );
 
+// Declaration imports follow the same ESM resolution rules as runtime imports.
+// Without .js, NodeNext consumers silently lose imported types when
+// skipLibCheck is enabled, even though Bundler resolution accepts them.
+for (const name of entryNames) {
+  const file = resolve(dist, `${name}.d.ts`);
+  const code = await readFile(file, 'utf8');
+  const rewritten = rewriteRelativeModuleSpecifiers(code, '.js');
+  if (rewritten !== code) await writeFile(file, rewritten);
+}
+
 console.log('[next-fluent] Build completed successfully.');

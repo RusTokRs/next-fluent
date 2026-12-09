@@ -12,6 +12,7 @@ import type {
   RichTranslationValues,
   Translations,
   NamespaceArgs,
+  NamespaceAttributeArgs,
   NamespaceKeys,
   NamespaceSelection,
 } from './types';
@@ -714,7 +715,7 @@ export interface ForLocaleOptions {
 export function forLocale<Namespace extends string>(
   locale: string,
   namespace: Namespace
-): Promise<Translations<NamespaceKeys<Namespace>, NamespaceArgs<Namespace>>>;
+): Promise<Translations<NamespaceKeys<Namespace>, NamespaceArgs<Namespace>, NamespaceAttributeArgs<Namespace>>>;
 export function forLocale<
   Key extends string = DefaultKey,
   ArgsMap extends object = FluentMessages
@@ -862,7 +863,7 @@ async function translateForLocale(
 
 export function getTranslations<Namespace extends string>(
   namespace: Namespace
-): Promise<Translations<NamespaceKeys<Namespace>, NamespaceArgs<Namespace>>>;
+): Promise<Translations<NamespaceKeys<Namespace>, NamespaceArgs<Namespace>, NamespaceAttributeArgs<Namespace>>>;
 export function getTranslations<
   Key extends string = DefaultKey,
   ArgsMap extends object = FluentMessages

@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Attribute contracts and NodeNext declarations)
+
+- Rewrite generated ESM declaration imports to explicit .js specifiers so NodeNext retains navigation and translation types.
+- Emit a separate aggregate attribute argument map, including attribute-only message owners; preserve namespace inference and require rich message variables while permitting React elements and tag renderers.
+- Report unsupported React element interpolation in aggregate string attributes instead of returning placeholder tokens.
+
 ### Fixed (Transitive Fluent TypeGen arguments)
 
 - Resolve message and attribute references across the effective catalog when generating required argument types; respect last-definition overrides and term-local scope.

@@ -145,3 +145,15 @@ test('FluentType instances passed by the caller are accepted', () => {
   assert.notEqual(at, 'when');
   assert.ok(at.startsWith('On '), at);
 });
+
+
+test('t.attrs never exposes React element placeholder tokens in string attributes', () => {
+  const errors = [];
+  const t = createTranslator(createFluentBundle('en', 'field = Value\n    .label = { $name }\n'), {
+    onError: (error) => errors.push(error),
+    defaultTranslationValues: { name: React.createElement('b', null, 'Ada') },
+  });
+  assert.deepEqual(t.attrs('field'), {});
+  assert.equal(errors[0].code, FluentErrorCode.UNSUPPORTED_VALUE);
+  assert.deepEqual(t.attrs('field', { name: 'Ada' }), { label: 'Ada' });
+});

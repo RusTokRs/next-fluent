@@ -128,7 +128,7 @@ void prefixedRouting;
 defineRouting({ locales: ['en'] as const, defaultLocale: 'en', localePrefix: { mode: 'sometimes' } });
 
 function attributesConsumer() {
-  const attrs: Record<string, string> = t.attrs('hello', { name: 'Ada' });
+  const attrs: Record<string, string> = t.attrs('field', { label: 'Save' });
   const plain: string = t.plain('title');
   void attrs;
   void plain;
@@ -314,3 +314,42 @@ function typedRedirectConsumer() {
   typedRoutes.permanentRedirect('/about', { locale: 'fr' });
 }
 void typedRedirectConsumer;
+
+
+// TypeGen emits separate attribute metadata. Keep this explicit augmentation
+// as a consumer-side regression fixture, including an attribute-only owner.
+declare global {
+  interface FluentMessages {
+    'app-field': { text: string };
+    'app.field': { text: string };
+  }
+  interface FluentMessageAttributes {
+    'app-field': { label: string };
+    'app.field': { label: string };
+    'app-only': Record<string, never>;
+    'app.only': Record<string, never>;
+  }
+}
+t.attrs('field', { label: 'Save' });
+t.attrs('only');
+// @ts-expect-error Attribute arguments are independent of value arguments
+t.attrs('field', { text: 'Wrong' });
+// @ts-expect-error Attribute variables must be supplied
+t.attrs('field');
+// @ts-expect-error Attribute-only owners do not become value keys
+t('only');
+t.rich('hello', { name: 'Ada', link: (children: ReactNode) => children });
+t.rich('hello', { name: createElement('strong', null, 'Ada') });
+t.rich('title', { link: (children: ReactNode) => children });
+// @ts-expect-error Rich calls require the message's variables
+t.rich('hello', { link: (children: ReactNode) => children });
+// @ts-expect-error Rich calls cannot omit required values
+t.rich('hello');
+async function serverAttributesConsumer() {
+  const translate = await getTranslations('app');
+  translate.attrs('only');
+  translate.attrs('field', { label: 'Save' });
+  // @ts-expect-error Server attributes require the same variables
+  translate.attrs('field', { text: 'Wrong' });
+}
+void serverAttributesConsumer;

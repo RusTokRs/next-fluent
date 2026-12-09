@@ -512,6 +512,15 @@ export function createTranslator(
           if (attributeErrors.length > 0) {
             errorBundle ??= b;
             errors.push(...attributeErrors);
+          } else if (formatted.includes(REACT_ELEMENT_TOKEN_PREFIX)) {
+            // Attribute results are strings, never rich React content.
+            report({
+              code: FluentErrorCode.UNSUPPORTED_VALUE,
+              key,
+              namespace,
+              locale: bundleLocale(b),
+            });
+            return {};
           } else {
             result.push([attrKey, stripBidiIsolates(formatted)]);
           }

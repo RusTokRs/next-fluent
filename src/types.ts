@@ -35,6 +35,9 @@ export type RichTranslationValues = Record<
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-empty-object-type
   interface FluentMessages {}
+  // Separate metadata for aggregate attribute lookups, including attribute-only messages.
+  // eslint-disable-next-line @typescript-eslint/no-empty-object-type
+  interface FluentMessageAttributes {}
 }
 
 type AppFluentMessages = FluentMessages;
@@ -71,15 +74,36 @@ export type MessageArgsFor<K extends string, ArgsMap extends object> =
       : [args: ArgsMap[K]]
     : [args?: FluentArgs];
 
+type AttributeMap = keyof FluentMessageAttributes extends never ? undefined : FluentMessageAttributes;
+
+export type NamespaceAttributeArgs<Namespace extends string> =
+  AttributeMap extends undefined ? undefined : {
+    [K in Extract<keyof FluentMessageAttributes, string> as K extends `${Namespace}.${infer Rest}`
+      ? Rest
+      : K extends `${Namespace}-${infer Rest}`
+        ? Rest
+        : never]: FluentMessageAttributes[K];
+  };
+
+type RichArgsFor<K extends string, ArgsMap extends object> =
+  K extends keyof ArgsMap
+    ? ArgsMap[K] extends Record<string, never> | undefined
+      ? [values?: RichTranslationValues]
+      : [values: { [P in keyof ArgsMap[K]]: ArgsMap[K][P] | React.ReactElement } & RichTranslationValues]
+    : [values?: RichTranslationValues];
+
 export interface TranslationFn<
   Key extends string = DefaultKey,
-  ArgsMap extends object = AppFluentMessages
+  ArgsMap extends object = AppFluentMessages,
+  AttrMap extends object | undefined = AttributeMap
 > {
   <K extends Key>(key: K, ...args: MessageArgsFor<K, ArgsMap>): string;
   raw<K extends Key>(key: K, ...args: MessageArgsFor<K, ArgsMap>): string[] | string;
-  rich<K extends Key>(key: K, values?: RichTranslationValues): React.ReactNode;
+  rich<K extends Key>(key: K, ...values: RichArgsFor<K, ArgsMap>): React.ReactNode;
   /** Every attribute of a message, in declaration order. */
-  attrs<K extends Key>(key: K, ...args: MessageArgsFor<K, ArgsMap>): Record<string, string>;
+  attrs<K extends AttrMap extends object ? Extract<keyof AttrMap, string> : Key>(
+    key: K, ...args: MessageArgsFor<K, AttrMap extends object ? AttrMap : ArgsMap>
+  ): Record<string, string>;
   /** Message text with rich-text markers removed. */
   plain<K extends Key>(key: K, ...args: MessageArgsFor<K, ArgsMap>): string;
   has<K extends Key>(key: K): boolean;
@@ -87,8 +111,9 @@ export interface TranslationFn<
 
 export type Translations<
   Key extends string = DefaultKey,
-  ArgsMap extends object = AppFluentMessages
-> = TranslationFn<Key, ArgsMap>;
+  ArgsMap extends object = AppFluentMessages,
+  AttrMap extends object | undefined = AttributeMap
+> = TranslationFn<Key, ArgsMap, AttrMap>;
 
 type FormattedMessageArgs<Key extends DefaultKey, ArgsMap extends object> =
   Key extends keyof ArgsMap

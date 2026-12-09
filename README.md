@@ -768,6 +768,8 @@ declare global {
 
 Once declared, `useTranslations('namespace')` and `getTranslations('namespace')` **automatically autocomplete message keys and validate arguments** across your entire project!
 
+Generated declarations include a separate `FluentMessageAttributes` map when the catalog contains attributes. `t.attrs()` then accepts attribute-only owners and requires the union of their attribute variables rather than their value variables. Regenerate existing declarations to enable the new contract. Typed `t.rich()` calls require their message variables (a React element can replace a variable), and still allow additional tag renderers. Attribute output rejects React-element placeholder tokens instead of returning them as strings. Declaration builds use explicit `.js` relative specifiers for NodeNext consumers.
+
 Arguments include variables inherited transitively through message references,
 including exact attribute references across catalog resources. Later definitions
 replace earlier ones, as at runtime. Term-local variables are not exposed as

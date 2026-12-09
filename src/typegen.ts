@@ -240,6 +240,25 @@ export function generateTypeDeclarations(
     }
   }
 
+  // Aggregate attribute lookup addresses the owner even when it has no value.
+  // Its arguments are the union of attribute requirements, not value variables.
+  const attributeEntries = allMessages.flatMap((message) => {
+    if (message.attributes.length === 0) return [];
+    const variables = [...new Set(Object.values(message.attributeVariables).flat())].sort();
+    const spellings = message.id === message.dotId ? [message.id] : [message.id, message.dotId];
+    return spellings.map((key) => ({ key, variables }));
+  });
+  const attributeBlock = attributeEntries.length === 0 ? '' :
+    '\nexport interface AppMessageAttributes {\n' +
+    attributeEntries.map(({ key, variables }) => {
+      const args = variables.length === 0 ? 'Record<string, never>' :
+        '{ ' + variables.map((name) => "'" + name + "': string | number | Date").join('; ') + ' }';
+      return "  '" + key + "': " + args + ';';
+    }).join('\n') + '\n}\n';
+  const attributeMerge = attributeEntries.length === 0 ? '' :
+    '\n  // eslint-disable-next-line @typescript-eslint/no-empty-object-type\n' +
+    '  interface FluentMessageAttributes extends AppMessageAttributes {}';
+
   const keyUnion = allKeyEntries.map((e) => `  | '${e.key}'`).join('\n');
 
   const argsEntries = allKeyEntries.map((e) => {
@@ -294,10 +313,10 @@ ${allKeyEntries
   })
   .join('\n')}
 }
-
+${attributeBlock}
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-empty-object-type
-  interface FluentMessages extends AppMessages {}
+  interface FluentMessages extends AppMessages {}${attributeMerge}
 }
 `;
 }
