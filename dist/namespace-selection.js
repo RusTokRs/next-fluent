@@ -1,11 +1,14 @@
+function hasControlCharacters(namespace) {
+  return /[\u0000-\u001f\u007f]/.test(namespace);
+}
 function isSafeNamespaceName(namespace) {
-  return namespace.length > 0 && namespace !== "." && namespace !== ".." && !namespace.includes("/") && !namespace.includes("\\") && !namespace.includes(":") && // eslint-disable-next-line no-control-regex -- reject control characters in loader path components
-  !/[\u0000-\u001f\u007f]/.test(namespace);
+  return namespace.length > 0 && namespace !== "." && namespace !== ".." && !namespace.includes("/") && !namespace.includes("\\") && !namespace.includes(":");
 }
 const INVALID_NAMESPACE = '[next-fluent] "namespace" must contain non-empty, path-safe namespace names.';
 function normalizeNamespaceSelection(value) {
   if (value === void 0) return void 0;
   if (typeof value === "string") {
+    if (hasControlCharacters(value)) throw new TypeError(INVALID_NAMESPACE);
     const namespace = value.trim();
     if (namespace === "") return void 0;
     if (!isSafeNamespaceName(namespace)) throw new TypeError(INVALID_NAMESPACE);
@@ -20,7 +23,7 @@ function normalizeNamespaceSelection(value) {
       throw new TypeError('[next-fluent] "namespace" must not be a sparse array.');
     }
     const rawNamespace = entries[index];
-    if (typeof rawNamespace !== "string") {
+    if (typeof rawNamespace !== "string" || hasControlCharacters(rawNamespace)) {
       throw new TypeError(INVALID_NAMESPACE);
     }
     const namespace = rawNamespace.trim();

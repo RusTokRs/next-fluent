@@ -94,7 +94,11 @@ import { getRequestStore as getRequestStore2 } from "./request-store.js";
 function setRequestLocale(locale, locales) {
   const canonical = canonicalizeLocale(locale);
   if (!canonical) throw new Error("[next-fluent] Invalid request locale.");
-  const allowed = locales ?? (globalLocalesConfigured ? globalLocales : void 0);
+  const suppliedLocales = snapshotServerLocales(locales);
+  if (suppliedLocales !== void 0) {
+    validateI18nConfig({ locales: suppliedLocales, defaultLocale: suppliedLocales[0] });
+  }
+  const allowed = suppliedLocales ?? (globalLocalesConfigured ? globalLocales : void 0);
   const matched = allowed ? matchSupportedLocale(canonical, allowed) : canonical;
   if (!matched) throw new Error(`[next-fluent] Unsupported request locale: ${canonical}`);
   if (!isRequestScopeActive()) {
@@ -334,7 +338,8 @@ async function getFormatter(options) {
   });
 }
 function getStaticParams(locales) {
-  const list = locales && locales.length > 0 ? locales : globalLocales;
+  const list = Array.isArray(locales) && locales.length === 0 ? globalLocales : snapshotServerLocales(locales) ?? globalLocales;
+  validateI18nConfig({ locales: list, defaultLocale: list[0] });
   return list.map((locale) => ({ locale }));
 }
 async function getFormats() {
@@ -379,8 +384,8 @@ async function forLocale(locale, options) {
   if (namespace !== void 0 && typeof namespace !== "string") {
     throw new TypeError('[next-fluent] Translator "namespace" must be a single string.');
   }
-  namespace = namespace?.trim() || void 0;
   namespaceSelectionCacheKey(namespace);
+  namespace = namespace?.trim() || void 0;
   const store = getRequestStore();
   const config = explicitMessages !== void 0 ? void 0 : await loadConfig(locale, requestConfig, namespace);
   const effectiveLocale = config?.locale ?? locale;
