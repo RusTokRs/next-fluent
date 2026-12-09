@@ -59,9 +59,14 @@ export interface TranslationFn<Key extends string = DefaultKey, ArgsMap extends 
 export type Translations<Key extends string = DefaultKey, ArgsMap extends object = AppFluentMessages, AttrMap extends object | undefined = AttributeMap> = TranslationFn<Key, ArgsMap, AttrMap>;
 type FormattedMessageArgs<Key extends DefaultKey, ArgsMap extends object> = Key extends keyof ArgsMap ? ArgsMap[Key] extends Record<string, never> | undefined ? {
     args?: never;
-} : {
+} : ({
     args: ArgsMap[Key];
-} : {
+} | {
+    args?: Partial<ArgsMap[Key]>;
+    values: {
+        [P in keyof ArgsMap[Key]]: ArgsMap[Key][P] | React.ReactElement;
+    } & RichTranslationValues;
+}) : {
     args?: FluentArgs;
 };
 export type FormattedMessageProps<Key extends DefaultKey = DefaultKey, ArgsMap extends object = AppFluentMessages> = Key extends unknown ? {

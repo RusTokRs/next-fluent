@@ -13,6 +13,44 @@ function createReactElementToken(key) {
 }
 const TOKEN_OR_TAG_PATTERN = "(?:\\u2068)?\\uE000NF_EL_([a-zA-Z0-9_-]+)_\\uE001(?:\\u2069)?|<\\/?([a-zA-Z][a-zA-Z0-9_-]*)\\s*\\/?>";
 const STRIP_PATTERN = new RegExp(TOKEN_OR_TAG_PATTERN, "g");
+function createRichMarkupContext() {
+  const nonce = Array.from(
+    globalThis.crypto.getRandomValues(new Uint32Array(4)),
+    (word) => word.toString(16).padStart(8, "0")
+  ).join("");
+  const tags = [];
+  const elements = [];
+  const prefix = "\uE002NF_" + nonce + "_";
+  const suffix = "\uE003";
+  const pattern = () => new RegExp(
+    "(?:\\u2068)?" + prefix + "E(\\d+)" + suffix + "(?:\\u2069)?|" + prefix + "T(\\d+)" + suffix,
+    "g"
+  );
+  return {
+    tags,
+    elements,
+    pattern,
+    markCatalogText(text) {
+      return text.replace(/<\/?[a-zA-Z][a-zA-Z0-9_-]*\s*\/?>/g, (tag) => {
+        const index = tags.push(tag) - 1;
+        return prefix + "T" + index + suffix;
+      });
+    },
+    markElement(element) {
+      const index = elements.push(element) - 1;
+      return prefix + "E" + index + suffix;
+    },
+    restore(text) {
+      return text.replace(pattern(), (match, element, tag) => tag !== void 0 ? tags[Number(tag)] ?? match : element !== void 0 && elements[Number(element)] !== void 0 ? "" : match);
+    },
+    plain(text) {
+      return text.replace(
+        pattern(),
+        (match, element, tag) => tag !== void 0 && tags[Number(tag)] !== void 0 || element !== void 0 && elements[Number(element)] !== void 0 ? "" : match
+      ).replace(/[\u2068\u2069]/g, "");
+    }
+  };
+}
 function interpolationText(value) {
   if (typeof value === "string") return value;
   if (typeof value === "number" || typeof value === "bigint" || typeof value === "boolean") {
@@ -38,34 +76,48 @@ function stripRichText(text) {
     ""
   );
 }
-function parseRichText(text, values) {
+function parseRichText(text, values, markup) {
   if (!values) {
-    return text;
+    return markup ? markup.restore(text) : text;
   }
   const hasTokens = text.includes(REACT_ELEMENT_TOKEN_PREFIX);
   const hasTags = text.includes("<");
-  if (!hasTokens && !hasTags) {
+  if (!markup && !hasTokens && !hasTags) {
     return text;
   }
   const hasInteractive = Object.keys(values).some(
     (k) => typeof values[k] === "function" || React.isValidElement(values[k])
   );
   if (!hasInteractive) {
-    return text;
+    return markup ? markup.restore(text) : text;
   }
   const root = { children: [] };
   const stack = [root];
   let lastIndex = 0;
   let match;
-  const regex = new RegExp(TOKEN_OR_TAG_PATTERN, "g");
+  const regex = markup ? markup.pattern() : new RegExp(TOKEN_OR_TAG_PATTERN, "g");
   while ((match = regex.exec(text)) !== null) {
-    const [fullMatch, elementTokenKey, tagName] = match;
+    let [fullMatch, elementTokenKey, tagName] = match;
     const matchIndex = match.index;
     if (matchIndex > lastIndex) {
       const textChunk = text.slice(lastIndex, matchIndex);
       stack[stack.length - 1].children.push(textChunk);
     }
     lastIndex = regex.lastIndex;
+    if (markup) {
+      if (elementTokenKey !== void 0) {
+        stack[stack.length - 1].children.push(markup.elements[Number(elementTokenKey)] ?? fullMatch);
+        continue;
+      }
+      const tag = markup.tags[Number(tagName)];
+      if (tag === void 0) {
+        stack[stack.length - 1].children.push(fullMatch);
+        continue;
+      }
+      fullMatch = tag;
+      tagName = /^<\/?([a-zA-Z][a-zA-Z0-9_-]*)/.exec(tag)?.[1] ?? "";
+      elementTokenKey = "";
+    }
     if (elementTokenKey) {
       if (Object.hasOwn(values, elementTokenKey)) {
         const val = values[elementTokenKey];
@@ -113,9 +165,9 @@ function parseRichText(text, values) {
             );
           } else {
             stack[stack.length - 1].children.push(
-              `<${tagName}>`,
+              finishedNode.opening ?? `<${tagName}>`,
               innerChildren,
-              `</${tagName}>`
+              fullMatch
             );
           }
         } else {
@@ -123,7 +175,7 @@ function parseRichText(text, values) {
         }
       } else {
         if (Object.hasOwn(values, tagName)) {
-          stack.push({ tag: tagName, children: [] });
+          stack.push({ tag: tagName, opening: fullMatch, children: [] });
         } else {
           stack[stack.length - 1].children.push(fullMatch);
         }
@@ -136,7 +188,7 @@ function parseRichText(text, values) {
   while (stack.length > 1) {
     const unclosed = stack.pop();
     stack[stack.length - 1].children.push(
-      `<${unclosed.tag}>`,
+      unclosed.opening ?? `<${unclosed.tag}>`,
       ...unclosed.children
     );
   }
@@ -148,6 +200,7 @@ export {
   REACT_ELEMENT_TOKEN_PREFIX,
   REACT_ELEMENT_TOKEN_SUFFIX,
   createReactElementToken,
+  createRichMarkupContext,
   parseRichText,
   stripRichText
 };

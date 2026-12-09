@@ -4,7 +4,7 @@ import { buildKeyCandidates, canonicalizeLocale, withKebabKey } from "./utils.js
 import { toFluentSource } from "./catalog.js";
 import {
   parseRichText,
-  stripRichText,
+  createRichMarkupContext,
   createReactElementToken,
   REACT_ELEMENT_TOKEN_PREFIX
 } from "./rich.js";
@@ -72,13 +72,13 @@ function toFluentArgument(value) {
   }
   return void 0;
 }
-function buildFluentArgs(values) {
-  const args = {};
+function buildFluentArgs(values, markup) {
+  const args = /* @__PURE__ */ Object.create(null);
   const rejected = [];
   if (!values) return { args, rejected };
   for (const [k, v] of Object.entries(values)) {
     if (React.isValidElement(v)) {
-      args[k] = createReactElementToken(k);
+      args[k] = markup ? markup.markElement(v) : createReactElementToken(k);
       continue;
     }
     if (v === null || v === void 0) {
@@ -150,11 +150,14 @@ function createTranslator(bundle, namespaceOrFallbackOrOpts, maybeNamespace) {
   const report = createErrorReporter({ onError, getMessageFallback, debug });
   const defaults = buildFluentArgs(defaultTranslationValues);
   const bundleLocale = (targetBundle) => targetBundle.locales?.[0];
-  const formatCandidate = (targetBundle, candidate, args) => {
+  const formatCandidate = (targetBundle, candidate, args, markup) => {
+    const formatter = markup ? Object.create(targetBundle, {
+      _transform: { value: (text) => markup.markCatalogText(targetBundle._transform(text)) }
+    }) : targetBundle;
     const msg = targetBundle.getMessage(candidate);
     if (msg?.value) {
       const errors = [];
-      const formatted = targetBundle.formatPattern(msg.value, args, errors);
+      const formatted = formatter.formatPattern(msg.value, args, errors);
       if (errors.length > 0) return { kind: "error", errors };
       return { kind: "ok", value: formatted };
     }
@@ -167,7 +170,7 @@ function createTranslator(bundle, namespaceOrFallbackOrOpts, maybeNamespace) {
         const pattern = parentMsg.attributes[attrName] ?? parentMsg.attributes[withKebabKey(attrName)];
         if (pattern) {
           const errors = [];
-          const formatted = targetBundle.formatPattern(pattern, args, errors);
+          const formatted = formatter.formatPattern(pattern, args, errors);
           if (errors.length > 0) return { kind: "error", errors };
           return { kind: "ok", value: formatted };
         }
@@ -175,13 +178,13 @@ function createTranslator(bundle, namespaceOrFallbackOrOpts, maybeNamespace) {
     }
     return { kind: "missing" };
   };
-  const formatKey = (key, args, rejectedArgs) => {
-    const mergedArgs = Object.keys(defaults.args).length > 0 || Object.keys(args ?? {}).length > 0 ? { ...defaults.args, ...args } : void 0;
-    const rejected = defaults.rejected.length > 0 || rejectedArgs.length > 0 ? [...defaults.rejected, ...rejectedArgs] : void 0;
+  const formatKey = (key, args, rejectedArgs, markup) => {
+    const mergedArgs = markup ? args : Object.keys(defaults.args).length > 0 || Object.keys(args ?? {}).length > 0 ? Object.assign(/* @__PURE__ */ Object.create(null), defaults.args, args) : void 0;
+    const rejected = markup ? rejectedArgs.length ? rejectedArgs : void 0 : defaults.rejected.length > 0 || rejectedArgs.length > 0 ? [...defaults.rejected, ...rejectedArgs] : void 0;
     const candidates = buildKeyCandidates(namespace, key, { strictNamespace });
     for (const b of allBundles) {
       for (const candidate of candidates) {
-        const formatted = formatCandidate(b, candidate, mergedArgs);
+        const formatted = formatCandidate(b, candidate, mergedArgs, markup);
         if (formatted.kind === "error") {
           const details = rejected ? {
             code: FluentErrorCode.INVALID_ARGUMENT,
@@ -261,7 +264,7 @@ function createTranslator(bundle, namespaceOrFallbackOrOpts, maybeNamespace) {
   };
   tFn.raw = ((key, args) => {
     const built = buildFluentArgs(args);
-    const mergedArgs = Object.keys(defaults.args).length > 0 || Object.keys(built.args).length > 0 ? { ...defaults.args, ...built.args } : void 0;
+    const mergedArgs = Object.keys(defaults.args).length > 0 || Object.keys(built.args).length > 0 ? Object.assign(/* @__PURE__ */ Object.create(null), defaults.args, built.args) : void 0;
     const candidates = buildKeyCandidates(namespace, key, { strictNamespace });
     for (const b of allBundles) {
       for (const candidate of candidates) {
@@ -273,13 +276,14 @@ function createTranslator(bundle, namespaceOrFallbackOrOpts, maybeNamespace) {
   });
   tFn.rich = (key, values) => {
     const mergedValues = defaultTranslationValues || values ? { ...defaultTranslationValues ?? {}, ...values ?? {} } : void 0;
-    const built = buildFluentArgs(mergedValues);
-    const formattedText = formatKey(key, built.args, built.rejected);
-    return parseRichText(formattedText, mergedValues);
+    const markup = createRichMarkupContext();
+    const built = buildFluentArgs(mergedValues, markup);
+    const formattedText = formatKey(key, built.args, built.rejected, markup);
+    return parseRichText(formattedText, mergedValues, markup);
   };
   tFn.attrs = ((key, args) => {
     const built = buildFluentArgs(args);
-    const mergedArgs = Object.keys(defaults.args).length > 0 || Object.keys(built.args).length > 0 ? { ...defaults.args, ...built.args } : void 0;
+    const mergedArgs = Object.keys(defaults.args).length > 0 || Object.keys(built.args).length > 0 ? Object.assign(/* @__PURE__ */ Object.create(null), defaults.args, built.args) : void 0;
     const candidates = buildKeyCandidates(namespace, key, { strictNamespace });
     const seenAttributes = /* @__PURE__ */ new Set();
     const result = [];
@@ -337,8 +341,9 @@ function createTranslator(bundle, namespaceOrFallbackOrOpts, maybeNamespace) {
     return Object.fromEntries(result);
   });
   tFn.plain = ((key, args) => {
-    const built = buildFluentArgs(args);
-    return stripRichText(formatKey(key, built.args, built.rejected));
+    const markup = createRichMarkupContext();
+    const built = buildFluentArgs({ ...defaultTranslationValues, ...args }, markup);
+    return markup.plain(formatKey(key, built.args, built.rejected, markup));
   });
   tFn.has = (key) => {
     const candidates = buildKeyCandidates(namespace, key, { strictNamespace });
