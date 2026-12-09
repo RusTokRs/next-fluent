@@ -353,3 +353,10 @@ async function serverAttributesConsumer() {
   translate.attrs('field', { text: 'Wrong' });
 }
 void serverAttributesConsumer;
+
+
+// FormattedMessage accepts required rich variables via values without dummy args.
+createElement(FormattedMessage, { id: 'app-hello', values: { name: createElement('b', null, 'Ada') } });
+createElement(FormattedMessage, { id: 'app-hello', values: { name: 'Ada', link: (children: ReactNode) => children } });
+// @ts-expect-error Values must contain the required variable when args are omitted
+createElement(FormattedMessage, { id: 'app-hello', values: { link: (children: ReactNode) => children } });

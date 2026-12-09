@@ -223,7 +223,9 @@ test('N14: trustedHosts rejects foreign Host values with 421 before any redirect
 test('typegen omits the bare id key for attribute-only messages', () => {
   const d = String.fromCharCode(36);
   const output = generateTypeDeclarations(`only-attrs =\n    .title = Just a title\nvalue-msg = Has { ${d}name }`);
-  assert.ok(!output.includes("'only-attrs':"), 'attribute-only id must not be a value key');
+  const [valueDeclarations, attributeDeclarations] = output.split('export interface AppMessageAttributes');
+  assert.ok(!valueDeclarations.includes("'only-attrs':"), 'attribute-only id must not be a value key');
+  assert.ok(attributeDeclarations.includes("'only-attrs':"), 'attribute-only owner must be an aggregate attribute key');
   assert.ok(output.includes("'only-attrs.title'"));
   assert.ok(output.includes("'value-msg':"));
 });

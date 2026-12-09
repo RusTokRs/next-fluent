@@ -274,8 +274,10 @@ test('what typegen declares is what the runtime resolves', async () => {
     'shadowed =\n    .gone = Old\n',
     'shadowed =\n    .here = New\n',
   ];
+  const declarations = generateTypeDeclarations(catalogs);
+  const [valueDeclarations, attributeDeclarations] = declarations.split('export interface AppMessageAttributes');
   const declared = new Set(
-    [...generateTypeDeclarations(catalogs).matchAll(/'([^']+)'\??:/g)].map((match) => match[1])
+    [...valueDeclarations.matchAll(/'([^']+)'\??:/g)].map((match) => match[1])
   );
 
   const errors = [];
@@ -291,6 +293,12 @@ test('what typegen declares is what the runtime resolves', async () => {
   // And the reverse: a key the runtime can resolve is reachable by name.
   assert.ok(declared.has('shared.label'), 'the surviving attribute is declared');
   assert.equal(declared.has('shared.title'), false, 'the shadowed one is not');
+  const owners = new Set([...attributeDeclarations.matchAll(/'([^']+)'\??:/g)].map((match) => match[1]));
+  for (const owner of owners) {
+    errors.length = 0;
+    assert.ok(Object.keys(t.attrs(owner)).length > 0, owner);
+    assert.equal(errors.length, 0, owner);
+  }
 });
 
 test('generation is stable when nothing changed', async () => {

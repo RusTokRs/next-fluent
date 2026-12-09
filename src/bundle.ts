@@ -12,7 +12,8 @@ import { buildKeyCandidates, canonicalizeLocale, withKebabKey } from './utils';
 import { toFluentSource, type MessageSource } from './catalog';
 import {
   parseRichText,
-  stripRichText,
+  createRichMarkupContext,
+  type RichMarkupContext,
   createReactElementToken,
   REACT_ELEMENT_TOKEN_PREFIX,
 } from './rich';
@@ -167,14 +168,15 @@ function toFluentArgument(value: unknown): FluentVariable | undefined {
  * instead of being dropped — dropping them turned every message that used the
  * variable into an unresolvable reference.
  */
-function buildFluentArgs(values: Record<string, unknown> | undefined): BuiltArgs {
-  const args: FluentArgs = {};
+function buildFluentArgs(values: Record<string, unknown> | undefined, markup?: RichMarkupContext): BuiltArgs {
+  // Fluent checks argument presence with `in`; never inherit Object.prototype.
+  const args: FluentArgs = Object.create(null) as FluentArgs;
   const rejected: string[] = [];
   if (!values) return { args, rejected };
 
   for (const [k, v] of Object.entries(values)) {
     if (React.isValidElement(v)) {
-      args[k] = createReactElementToken(k);
+      args[k] = markup ? markup.markElement(v) : createReactElementToken(k);
       continue;
     }
     if (v === null || v === undefined) {
@@ -265,12 +267,21 @@ export function createTranslator(
   const formatCandidate = (
     targetBundle: FluentBundle,
     candidate: string,
-    args?: FluentArgs
+    args?: FluentArgs,
+    markup?: RichMarkupContext
   ): FormatCandidateResult => {
+    // Fluent 0.19.1 applies _transform only to catalog pattern text, not
+    // interpolated values. Use an isolated view inheriting the existing
+    // bundle's resources/functions/Intl cache; never mutate the shared bundle.
+    const formatter: FluentBundle = markup
+      ? Object.create(targetBundle, {
+          _transform: { value: (text: string) => markup.markCatalogText(targetBundle._transform(text)) },
+        }) as FluentBundle
+      : targetBundle;
     const msg = targetBundle.getMessage(candidate);
     if (msg?.value) {
       const errors: Error[] = [];
-      const formatted = targetBundle.formatPattern(msg.value, args, errors);
+      const formatted = formatter.formatPattern(msg.value, args, errors);
       if (errors.length > 0) return { kind: 'error', errors };
       return { kind: 'ok', value: formatted };
     }
@@ -291,7 +302,7 @@ export function createTranslator(
 
         if (pattern) {
           const errors: Error[] = [];
-          const formatted = targetBundle.formatPattern(pattern, args, errors);
+          const formatted = formatter.formatPattern(pattern, args, errors);
           if (errors.length > 0) return { kind: 'error', errors };
           return { kind: 'ok', value: formatted };
         }
@@ -309,13 +320,15 @@ export function createTranslator(
   const formatKey = (
     key: string,
     args: FluentArgs | undefined,
-    rejectedArgs: readonly string[]
+    rejectedArgs: readonly string[],
+    markup?: RichMarkupContext
   ): string => {
-    const mergedArgs =
+    // Rich/plain callers already merged defaults before assigning provenance.
+    const mergedArgs = markup ? args :
       Object.keys(defaults.args).length > 0 || Object.keys(args ?? {}).length > 0
-        ? { ...defaults.args, ...args }
+        ? Object.assign(Object.create(null) as FluentArgs, defaults.args, args)
         : undefined;
-    const rejected =
+    const rejected = markup ? (rejectedArgs.length ? rejectedArgs : undefined) :
       defaults.rejected.length > 0 || rejectedArgs.length > 0
         ? [...defaults.rejected, ...rejectedArgs]
         : undefined;
@@ -323,7 +336,7 @@ export function createTranslator(
 
     for (const b of allBundles) {
       for (const candidate of candidates) {
-        const formatted = formatCandidate(b, candidate, mergedArgs);
+        const formatted = formatCandidate(b, candidate, mergedArgs, markup);
         if (formatted.kind === 'error') {
           // Never expose Fluent's partially formatted output. A message that
           // exists but cannot be formatted is a terminal resolution failure
@@ -448,7 +461,7 @@ export function createTranslator(
     const built = buildFluentArgs(args);
     const mergedArgs =
       Object.keys(defaults.args).length > 0 || Object.keys(built.args).length > 0
-        ? { ...defaults.args, ...built.args }
+        ? Object.assign(Object.create(null) as FluentArgs, defaults.args, built.args)
         : undefined;
     const candidates = buildKeyCandidates(namespace, key, { strictNamespace });
     for (const b of allBundles) {
@@ -467,9 +480,10 @@ export function createTranslator(
         ? { ...(defaultTranslationValues ?? {}), ...(values ?? {}) }
         : undefined;
 
-    const built = buildFluentArgs(mergedValues);
-    const formattedText = formatKey(key, built.args, built.rejected);
-    return parseRichText(formattedText, mergedValues);
+    const markup = createRichMarkupContext();
+    const built = buildFluentArgs(mergedValues, markup);
+    const formattedText = formatKey(key, built.args, built.rejected, markup);
+    return parseRichText(formattedText, mergedValues, markup);
   };
 
   /**
@@ -487,7 +501,7 @@ export function createTranslator(
     const built = buildFluentArgs(args);
     const mergedArgs =
       Object.keys(defaults.args).length > 0 || Object.keys(built.args).length > 0
-        ? { ...defaults.args, ...built.args }
+        ? Object.assign(Object.create(null) as FluentArgs, defaults.args, built.args)
         : undefined;
     const candidates = buildKeyCandidates(namespace, key, { strictNamespace });
     const seenAttributes = new Set<string>();
@@ -569,8 +583,9 @@ export function createTranslator(
    * same text is also needed in `aria-label`, `title`, `alt` or `<meta>`.
    */
   tFn.plain = ((key: string, args?: FluentArgs): string => {
-    const built = buildFluentArgs(args);
-    return stripRichText(formatKey(key, built.args, built.rejected));
+    const markup = createRichMarkupContext();
+    const built = buildFluentArgs({ ...defaultTranslationValues, ...args }, markup);
+    return markup.plain(formatKey(key, built.args, built.rejected, markup));
   });
 
   /**

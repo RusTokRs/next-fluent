@@ -119,7 +119,13 @@ type FormattedMessageArgs<Key extends DefaultKey, ArgsMap extends object> =
   Key extends keyof ArgsMap
     ? ArgsMap[Key] extends Record<string, never> | undefined
       ? { args?: never }
-      : { args: ArgsMap[Key] }
+      : (
+          | { args: ArgsMap[Key] }
+          | {
+              args?: Partial<ArgsMap[Key]>;
+              values: { [P in keyof ArgsMap[Key]]: ArgsMap[Key][P] | React.ReactElement } & RichTranslationValues;
+            }
+        )
     : { args?: FluentArgs };
 
 export type FormattedMessageProps<

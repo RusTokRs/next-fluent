@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Rich markup provenance and component arguments)
+
+- Interpret only catalog-origin markup and actual React element arguments in rich translations; preserve interpolated strings and literal error fallbacks without modifying the shared bundle.
+- Preserve literal interpolated markup in plain translations and the original spelling of malformed catalog tags.
+- Accept required variables through FormattedMessage values without dummy args, and avoid inherited properties in Fluent argument maps.
+- Update existing typegen regression checks to distinguish value keys from aggregate attribute owners.
+
 ### Fixed (Attribute contracts and NodeNext declarations)
 
 - Rewrite generated ESM declaration imports to explicit .js specifiers so NodeNext retains navigation and translation types.

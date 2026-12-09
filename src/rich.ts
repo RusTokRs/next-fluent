@@ -3,6 +3,7 @@ import type { RichTranslationValues } from './types';
 
 interface ASTNode {
   tag?: string;
+  opening?: string;
   children: (React.ReactNode | string)[];
 }
 
@@ -25,6 +26,52 @@ const TOKEN_OR_TAG_PATTERN =
   '(?:\\u2068)?\\uE000NF_EL_([a-zA-Z0-9_-]+)_\\uE001(?:\\u2069)?|<\\/?([a-zA-Z][a-zA-Z0-9_-]*)\\s*\\/?>';
 
 const STRIP_PATTERN = new RegExp(TOKEN_OR_TAG_PATTERN, 'g');
+
+/**
+ * Per-format provenance: only complete tags from catalog text and actual
+ * React element arguments become markers. Formatted user strings (including
+ * strings returned by functions) are never interpreted as raw markup.
+ */
+export function createRichMarkupContext() {
+  const nonce = Array.from(globalThis.crypto.getRandomValues(new Uint32Array(4)),
+    (word) => word.toString(16).padStart(8, '0')).join('');
+  const tags: string[] = [];
+  const elements: React.ReactElement[] = [];
+  const prefix = '\uE002NF_' + nonce + '_';
+  const suffix = '\uE003';
+  const pattern = () => new RegExp(
+    '(?:\\u2068)?' + prefix + 'E(\\d+)' + suffix + '(?:\\u2069)?|' +
+    prefix + 'T(\\d+)' + suffix, 'g'
+  );
+  return {
+    tags,
+    elements,
+    pattern,
+    markCatalogText(text: string): string {
+      return text.replace(/<\/?[a-zA-Z][a-zA-Z0-9_-]*\s*\/?>/g, (tag) => {
+        const index = tags.push(tag) - 1;
+        return prefix + 'T' + index + suffix;
+      });
+    },
+    markElement(element: React.ReactElement): string {
+      const index = elements.push(element) - 1;
+      return prefix + 'E' + index + suffix;
+    },
+    restore(text: string): string {
+      return text.replace(pattern(), (match, element: string | undefined, tag: string | undefined) =>
+        tag !== undefined ? tags[Number(tag)] ?? match :
+          element !== undefined && elements[Number(element)] !== undefined ? '' : match);
+    },
+    plain(text: string): string {
+      return text.replace(pattern(), (match, element: string | undefined, tag: string | undefined) =>
+        (tag !== undefined && tags[Number(tag)] !== undefined) ||
+        (element !== undefined && elements[Number(element)] !== undefined) ? '' : match
+      ).replace(/[\u2068\u2069]/g, '');
+    },
+  };
+}
+
+export type RichMarkupContext = ReturnType<typeof createRichMarkupContext>;
 
 function interpolationText(value: unknown): string | undefined {
   if (typeof value === 'string') return value;
@@ -74,16 +121,17 @@ export function stripRichText(text: string): string {
  */
 export function parseRichText(
   text: string,
-  values?: RichTranslationValues
+  values?: RichTranslationValues,
+  markup?: RichMarkupContext
 ): React.ReactNode {
   if (!values) {
-    return text;
+    return markup ? markup.restore(text) : text;
   }
 
   const hasTokens = text.includes(REACT_ELEMENT_TOKEN_PREFIX);
   const hasTags = text.includes('<');
 
-  if (!hasTokens && !hasTags) {
+  if (!markup && !hasTokens && !hasTags) {
     return text;
   }
 
@@ -91,7 +139,7 @@ export function parseRichText(
     (k) => typeof values[k] === 'function' || React.isValidElement(values[k])
   );
   if (!hasInteractive) {
-    return text;
+    return markup ? markup.restore(text) : text;
   }
 
   const root: ASTNode = { children: [] };
@@ -99,10 +147,10 @@ export function parseRichText(
   let lastIndex = 0;
   let match: RegExpExecArray | null;
 
-  const regex = new RegExp(TOKEN_OR_TAG_PATTERN, 'g');
+  const regex = markup ? markup.pattern() : new RegExp(TOKEN_OR_TAG_PATTERN, 'g');
 
   while ((match = regex.exec(text)) !== null) {
-    const [fullMatch, elementTokenKey, tagName] = match;
+    let [fullMatch, elementTokenKey, tagName] = match;
     const matchIndex = match.index;
 
     // Push preceding text chunk
@@ -111,6 +159,21 @@ export function parseRichText(
       stack[stack.length - 1].children.push(textChunk);
     }
     lastIndex = regex.lastIndex;
+
+    if (markup) {
+      if (elementTokenKey !== undefined) {
+        stack[stack.length - 1].children.push(markup.elements[Number(elementTokenKey)] ?? fullMatch);
+        continue;
+      }
+      const tag = markup.tags[Number(tagName)];
+      if (tag === undefined) {
+        stack[stack.length - 1].children.push(fullMatch);
+        continue;
+      }
+      fullMatch = tag;
+      tagName = /^<\/?([a-zA-Z][a-zA-Z0-9_-]*)/.exec(tag)?.[1] ?? '';
+      elementTokenKey = '';
+    }
 
     // Case 1: Interpolated React element variable token
     if (elementTokenKey) {
@@ -170,9 +233,9 @@ export function parseRichText(
             );
           } else {
             stack[stack.length - 1].children.push(
-              `<${tagName}>`,
+              finishedNode.opening ?? `<${tagName}>`,
               innerChildren,
-              `</${tagName}>`
+              fullMatch
             );
           }
         } else {
@@ -181,7 +244,7 @@ export function parseRichText(
       } else {
         // Open tag
         if (Object.hasOwn(values, tagName)) {
-          stack.push({ tag: tagName, children: [] });
+          stack.push({ tag: tagName, opening: fullMatch, children: [] });
         } else {
           stack[stack.length - 1].children.push(fullMatch);
         }
@@ -198,7 +261,7 @@ export function parseRichText(
   while (stack.length > 1) {
     const unclosed = stack.pop()!;
     stack[stack.length - 1].children.push(
-      `<${unclosed.tag}>`,
+      unclosed.opening ?? `<${unclosed.tag}>`,
       ...unclosed.children
     );
   }
