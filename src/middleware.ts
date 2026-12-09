@@ -370,12 +370,12 @@ export function createI18nMiddleware(input: I18nMiddlewareOptions) {
     const internalPath = (locale: string, externalPath: string) => {
       // An identity mapping is still a successful route match. Do not let a
       // different locale's public slug reinterpret that route.
-      if (findInternalPath(externalPath, locale, pathnames)) {
+      if (findInternalPath(externalPath, locale, pathnames, false)) {
         return rewriteLocalizedPath(externalPath, locale, pathnames);
       }
       for (const candidate of allLocales) {
         if (candidate === locale) continue;
-        if (findInternalPath(externalPath, candidate, pathnames)) {
+        if (findInternalPath(externalPath, candidate, pathnames, false)) {
           return rewriteLocalizedPath(externalPath, candidate, pathnames);
         }
       }
@@ -391,7 +391,7 @@ export function createI18nMiddleware(input: I18nMiddlewareOptions) {
      */
     const canonicalPath = (locale: string, externalPath: string): string =>
       pathnames
-        ? localizePath(externalPath, locale, locale, pathnames, undefined, allLocales).pathname
+        ? localizePath(externalPath, locale, locale, pathnames, undefined, allLocales, false).pathname
         : externalPath;
 
     // Resolve the actual cookie name (localeCookie.name overrides cookieName).
@@ -420,7 +420,7 @@ export function createI18nMiddleware(input: I18nMiddlewareOptions) {
      */
     let slugLocale: string | undefined;
     if (pathnames && matchedPrefix === undefined) {
-      const owners = locales.filter((candidate) => findInternalPath(pathname, candidate, pathnames));
+      const owners = locales.filter((candidate) => findInternalPath(pathname, candidate, pathnames, false));
       // Only a slug owned by exactly one locale is evidence, and only when that
       // locale is not the default: the default locale's slug is the generic
       // form every request can land on, so letting it win would override

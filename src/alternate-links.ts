@@ -66,7 +66,7 @@ export function buildAlternateLinksHeader(options: AlternateLinksOptions): strin
       ? locales
       : [options.currentLocale, ...locales.filter((locale) => locale !== options.currentLocale)];
     for (const locale of candidates) {
-      const candidate = findInternalPath(pathname, locale, pathnames);
+      const candidate = findInternalPath(pathname, locale, pathnames, false);
       if (candidate) {
         match = candidate;
         break;
@@ -79,7 +79,9 @@ export function buildAlternateLinksHeader(options: AlternateLinksOptions): strin
   // Route parameters that also appear in the query were consumed by the
   // pathname: `/dokumenty/7?id=7` must not advertise `?id=7` in the alternates
   // any more than `resolveLocalizedPathname` keeps it in a navigation href.
-  const consumedParams = new Set(Object.keys(params));
+  const consumedParams = new Set(Object.entries(params)
+    .filter(([, value]) => !Array.isArray(value) || value.length > 0)
+    .map(([name]) => name));
   const cleanSearch = (value: string): string => {
     if (consumedParams.size === 0 || !value) return value;
     const query = new URLSearchParams(value.startsWith('?') ? value.slice(1) : value);

@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Concrete route matching and URL query preservation)
+
+- Treat incoming middleware, rewrite and hreflang paths as concrete URL values rather than unfilled developer templates; retain strict template validation for navigation inputs.
+- Preserve same-named query parameters in hreflang when an optional catch-all has no path value.
+- Preserve query fields on absolute host URL objects and reject traversal across encoded slash boundaries when generating dynamic parameters.
+
 ### Fixed (Middleware cookie migration and header isolation)
 
 - Read and migrate legacy locale cookies using the effective `localeCookie.name`; preserve explicit locale switches even when Accept-Language agrees with the target.

@@ -168,6 +168,10 @@ regardless of declaration order. A concrete parent wins over an optional empty
 tail. Public URLs are ranked using the locale's translated templates; internal
 fallbacks use the internal templates. Explicit parameterized internal templates
 in URL objects retain their identity before query parameters are substituted.
+Middleware and internal URL rewrites instead treat incoming paths as concrete
+values, including literal brackets. Optional catch-all routes with an empty
+path tail preserve same-named query parameters in alternate links. Absolute
+URL objects constructed from a host also preserve the `query` field.
 
 #### Per-domain locale prefixes
 

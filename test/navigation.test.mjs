@@ -289,3 +289,20 @@ test('redirect accepts both the url form and next-intl object form', () => {
   assert.equal(target(() => redirect({ href: '/about', locale: 'en', forcePrefix: true })), 'NEXT_REDIRECT');
   assert.equal(target(() => redirect({ href: '/about', locale: 'ru' }, 'replace')), 'NEXT_REDIRECT');
 });
+
+
+test('absolute host URL objects retain query parameters and fragments', () => {
+  const config = { locales: ['en', 'ru'], defaultLocale: 'en', localePrefix: 'always' };
+  const href = resolveLocalizedPathname({
+    locale: 'ru',
+    href: {
+      protocol: 'https:', hostname: 'example.com', pathname: '/docs',
+      search: '?q=old&keep=1', query: { q: 'new', tag: ['a', 'b'], page: 2, omitted: null },
+      hash: 'details',
+    },
+  }, config);
+  assert.equal(href, 'https://example.com/docs?q=new&keep=1&tag=a&tag=b&page=2#details');
+  assert.equal(resolveLocalizedPathname({
+    href: { host: 'example.com', pathname: '/docs', query: 'tag=a&tag=b' },
+  }, config), 'https://example.com/docs?tag=a&tag=b');
+});

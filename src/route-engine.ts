@@ -119,7 +119,8 @@ export function externalTemplate(
 export function findInternalPath(
   pathname: string,
   locale: string,
-  pathnames?: Pathnames
+  pathnames?: Pathnames,
+  allowExplicitTemplate = true
 ): Match | null {
   if (!pathnames) return null;
   const entries = Object.keys(pathnames);
@@ -136,13 +137,15 @@ export function findInternalPath(
   // Match localized public templates before internal fallbacks, including
   // explicit parameterized templates, so declaration order cannot shadow a
   // public route with another route's internal key.
-  for (const internal of entries) {
-    if (isExplicitTemplate(externalTemplate(internal, locale, pathnames))) {
-      return { template: internal, params: {} };
+  if (allowExplicitTemplate) {
+    for (const internal of entries) {
+      if (isExplicitTemplate(externalTemplate(internal, locale, pathnames))) {
+        return { template: internal, params: {} };
+      }
     }
-  }
-  for (const internal of entries) {
-    if (isExplicitTemplate(internal)) return { template: internal, params: {} };
+    for (const internal of entries) {
+      if (isExplicitTemplate(internal)) return { template: internal, params: {} };
+    }
   }
   // Public templates take precedence over internal fallbacks. Rank the actual
   // template being matched in each pass; a localized route may have a very
@@ -167,7 +170,7 @@ function assertValidRouteParameterSegment(value: string, name: string): void {
   // URL parsers normalize literal dot segments even after encodeURIComponent:
   // "." and ".." can therefore collapse or escape the generated route.
   // eslint-disable-next-line no-control-regex -- reject control bytes in URL path segments
-  if (value === '' || value === '.' || value === '..' || value.includes('\\') || /[\u0000-\u001f\u007f]/.test(value)) {
+  if (value === '' || value.split('/').some((part) => part === '.' || part === '..') || value.includes('\\') || /[\u0000-\u001f\u007f]/.test(value)) {
     throw new Error(`[next-fluent] Invalid route parameter segment "${name}".`);
   }
 }
@@ -204,11 +207,12 @@ export function localizePath(
   targetLocale: string,
   pathnames?: Pathnames,
   query?: Record<string, unknown>,
-  locales?: readonly string[]
+  locales?: readonly string[],
+  allowExplicitTemplate = true
 ): { pathname: string; consumed: string[] } {
-  const match = findInternalPath(pathname, sourceLocale, pathnames)
-    ?? findInternalPath(pathname, targetLocale, pathnames)
-    ?? locales?.map((locale) => findInternalPath(pathname, locale, pathnames)).find(Boolean);
+  const match = findInternalPath(pathname, sourceLocale, pathnames, allowExplicitTemplate)
+    ?? findInternalPath(pathname, targetLocale, pathnames, allowExplicitTemplate)
+    ?? locales?.map((locale) => findInternalPath(pathname, locale, pathnames, allowExplicitTemplate)).find(Boolean);
   if (!match) return { pathname, consumed: [] };
   const params = { ...match.params };
   for (const [name, value] of Object.entries(query ?? {})) {
@@ -240,7 +244,8 @@ export function rewriteLocalizedPath(
   locale: string,
   pathnames?: Pathnames
 ): string {
-  const match = findInternalPath(pathname, locale, pathnames);
+  // Rewrites operate on concrete URL paths, not developer template inputs.
+  const match = findInternalPath(pathname, locale, pathnames, false);
   if (!match) return pathname;
   const result = renderTemplate(match.template, match.params);
   return pathname.length > 1 && pathname.endsWith('/') && !result.endsWith('/')

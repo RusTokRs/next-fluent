@@ -134,6 +134,7 @@ export function absoluteUrlFromObject(urlObj: UrlObject): string | undefined {
   }
   url.pathname = pathname;
   url.search = search;
+  if (urlObj.query) applyObjectQuery(url.searchParams, urlObj.query);
   url.hash = hash;
   assertSafeHref(url.href);
   return url.href;
@@ -145,6 +146,29 @@ function queryParamString(value: unknown): string | undefined {
     return String(value);
   }
   return undefined;
+}
+
+function applyObjectQuery(params: URLSearchParams, query: UrlObject['query']): void {
+  if (query) {
+    if (typeof query === 'string') {
+      const rawQuery = query.startsWith('?') ? query.slice(1) : query;
+      new URLSearchParams(rawQuery).forEach((val, key) => params.append(key, val));
+    } else {
+      for (const [k, v] of Object.entries(query)) {
+        if (v !== undefined && v !== null) {
+          if (Array.isArray(v)) {
+            for (const item of v) {
+              const normalized = queryParamString(item);
+              if (normalized !== undefined) params.append(k, normalized);
+            }
+          } else {
+            const normalized = queryParamString(v);
+            if (normalized !== undefined) params.set(k, normalized);
+          }
+        }
+      }
+    }
+  }
 }
 
 export function formatUrlObject(urlObj: UrlObject): {
@@ -191,26 +215,7 @@ export function formatUrlObject(urlObj: UrlObject): {
     const rawSearch = urlObj.search.startsWith('?') ? urlObj.search.slice(1) : urlObj.search;
     new URLSearchParams(rawSearch).forEach((val, key) => params.append(key, val));
   }
-  if (urlObj.query) {
-    if (typeof urlObj.query === 'string') {
-      const rawQuery = urlObj.query.startsWith('?') ? urlObj.query.slice(1) : urlObj.query;
-      new URLSearchParams(rawQuery).forEach((val, key) => params.append(key, val));
-    } else {
-      for (const [k, v] of Object.entries(urlObj.query)) {
-        if (v !== undefined && v !== null) {
-          if (Array.isArray(v)) {
-            for (const item of v) {
-              const normalized = queryParamString(item);
-              if (normalized !== undefined) params.append(k, normalized);
-            }
-          } else {
-            const normalized = queryParamString(v);
-            if (normalized !== undefined) params.set(k, normalized);
-          }
-        }
-      }
-    }
-  }
+  applyObjectQuery(params, urlObj.query);
 
   const qs = params.toString();
   const search = qs ? `?${qs}` : '';
@@ -433,12 +438,12 @@ export function rewriteToInternalPath(
   pathnames?: Pathnames
 ): string {
   if (!pathnames) return pathname;
-  if (findInternalPath(pathname, locale, pathnames)) {
+  if (findInternalPath(pathname, locale, pathnames, false)) {
     return rewriteLocalizedPath(pathname, locale, pathnames);
   }
   for (const candidate of locales) {
     if (candidate === locale) continue;
-    if (findInternalPath(pathname, candidate, pathnames)) {
+    if (findInternalPath(pathname, candidate, pathnames, false)) {
       return rewriteLocalizedPath(pathname, candidate, pathnames);
     }
   }

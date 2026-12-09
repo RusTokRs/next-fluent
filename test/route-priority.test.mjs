@@ -225,3 +225,58 @@ test('localized public parameter templates outrank internal template fallbacks',
     params: {},
   });
 });
+
+
+test('incoming bracket-valued parameters are concrete URLs, not unfilled templates', async () => {
+  const pathnames = {
+    '/docs/[id]': { en: '/docs/[id]', ru: '/one/[id]' },
+  };
+  const routing = config(pathnames);
+  const middleware = createI18nMiddleware(routing);
+  const url = new URL('https://example.test/ru/one/[id]?q=1');
+  const response = await middleware({
+    url: url.href,
+    nextUrl: { pathname: url.pathname, search: url.search },
+    headers: new Headers({ host: url.host }),
+    cookies: { get: () => undefined },
+  });
+  assert.equal(response.status, 307);
+  assert.equal(response.headers.get('location'), 'https://example.test/ru/one/%5Bid%5D?q=1');
+  const canonical = new URL(response.headers.get('location'));
+  const rewritten = await middleware({
+    url: canonical.href,
+    nextUrl: { pathname: canonical.pathname, search: canonical.search },
+    headers: new Headers({ host: canonical.host }),
+    cookies: { get: () => undefined },
+  });
+  assert.equal(rewritten.headers.get('x-middleware-rewrite'), 'https://example.test/ru/docs/%5Bid%5D?q=1');
+  assert.match(rewritten.headers.get('link'), /<https:\/\/example\.test\/en\/docs\/%5Bid%5D\?q=1>/);
+  assert.throws(() => createNavigation(routing).getPathname({ href: '/docs/[id]', locale: 'ru' }),
+    /Missing route parameter: id/);
+});
+
+test('hreflang preserves query values when optional catch-all has no path value', () => {
+  const pathnames = { '/docs/[[...rest]]': { en: '/docs/[[...rest]]', ru: '/optional/[[...rest]]' } };
+  const routing = config(pathnames);
+  const header = buildAlternateLinksHeader({
+    ...routing, pathname: '/docs', origin: 'https://example.test',
+    search: '?rest=filter&keep=1',
+  });
+  assert.match(header, /<https:\/\/example\.test\/ru\/optional\?rest=filter&keep=1>/);
+  const concrete = buildAlternateLinksHeader({
+    ...routing, pathname: '/docs/a/b', origin: 'https://example.test',
+    search: '?rest=filter&keep=1',
+  });
+  assert.match(concrete, /<https:\/\/example\.test\/ru\/optional\/a\/b\?keep=1>/);
+});
+
+test('generated route parameters cannot embed traversal across encoded slash boundaries', () => {
+  const nav = createNavigation(config({ '/docs/[id]': '/docs/[id]', '/many/[...rest]': '/many/[...rest]' }));
+  for (const id of ['a/../b', '../a', 'a/./b', '/..']) {
+    assert.throws(() => nav.getPathname({ locale: 'ru', href: { pathname: '/docs/[id]', query: { id } } }),
+      /Invalid route parameter segment/);
+    assert.throws(() => nav.getPathname({ locale: 'ru', href: { pathname: '/many/[...rest]', query: { rest: ['safe', id] } } }),
+      /Invalid route parameter segment/);
+  }
+  assert.equal(nav.getPathname({ locale: 'ru', href: { pathname: '/docs/[id]', query: { id: 'a/b' } } }), '/ru/docs/a%2Fb');
+});
