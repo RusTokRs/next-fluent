@@ -329,3 +329,36 @@ test('a call preceding every binding is never reported as missing', () => {
   assert.deepEqual(report.issues.filter((issue) => issue.kind === 'missing'), []);
   assert.equal(report.issues.filter((issue) => issue.kind === 'dynamic').length, 1);
 });
+
+
+test('usage follows live message and term dependencies without retaining dead roots', () => {
+  const catalogs = { en: [
+    'app-title = { shared }\nshared = { target.label }\n-bridge = { target.title }\napp-brand = { -bridge }\ndead = { dead-dependency }\ndead-dependency = Dead\n',
+    'target = Unused value\n    .label = { nested }\n    .title = Title\n    .unused = Unused\nnested = { shared }\n',
+  ] };
+  const report = analyzeUsage(catalogs, [file('page.tsx',
+    "const t = useTranslations('app');\nt('title');\nt('brand');"
+  )]);
+  assert.deepEqual(report.usedKeys, ['app-brand', 'app-title', 'nested', 'shared', 'target.label', 'target.title']);
+  assert.deepEqual(report.issues.filter(issue => issue.kind === 'unused').map(issue => issue.key),
+    ['dead', 'dead-dependency', 'target', 'target.unused']);
+});
+
+test('usage follows only effective definitions and exact term attribute references', () => {
+  const report = analyzeUsage({ en: [
+    'entry = { old }\nold = Old\n-term = Term\n    .label = { old }\n',
+    'entry = { -term.label ->\n    [x] X\n   *[other] Other\n}\n-term = Term\n    .label = { current }\ncurrent = Current\n',
+  ] }, [file('page.tsx', "const t = useTranslations();\nt('entry');")]);
+  assert.deepEqual(report.usedKeys, ['current', 'entry']);
+  assert.deepEqual(report.issues.filter(issue => issue.kind === 'unused').map(issue => issue.key), ['old']);
+});
+
+test('usage resolves nested owner aliases and aggregate attribute fallback candidates', () => {
+  const report = analyzeUsage({ en:
+    'app-menu-item = Item\n    .label = Label\napp-field = Value\nfield =\n    .title = Title\n'
+  }, [file('page.tsx', "const t = useTranslations('app');\nt('menu.item.label');\nt.attrs('field');")]);
+  assert.ok(report.usedKeys.includes('app-menu-item.label'));
+  assert.ok(report.usedKeys.includes('field.title'));
+  assert.equal(report.issues.some(issue => issue.kind === 'missing' || issue.kind === 'missing-attributes'), false);
+  assert.ok(report.usedKeys.every(key => report.catalogKeys.includes(key)));
+});

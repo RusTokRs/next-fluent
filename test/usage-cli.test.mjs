@@ -439,3 +439,15 @@ test('large catalog check reports are fully flushed to piped stdout', (t) => {
   assert.equal(human.status, 1, human.stderr);
   assert.ok(human.stdout.trimEnd().endsWith(`[next-fluent] ${count} issue(s) found.`));
 });
+
+
+test('CLI resolves canonical reference locale aliases for both reports', (t) => {
+  const p = project("const t = useTranslations();\nt('hello');\n");
+  t.after(p.cleanup);
+  fs.renameSync(path.join(p.dir, 'messages/en.ftl'), path.join(p.dir, 'messages/en-US.ftl'));
+  const { status, stdout } = p.check(['--reference', 'EN_us', '--json']);
+  assert.equal(status, 0, stdout);
+  const report = JSON.parse(stdout);
+  assert.equal(report.referenceLocale, 'en-US');
+  assert.equal(report.usage.referenceLocale, 'en-US');
+});

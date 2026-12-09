@@ -846,7 +846,7 @@ npx next-fluent check --input messages --src app --usage
 | `missing` | a literal key is used but absent from the reference locale | fails the command |
 | `missing-attributes` | `t.attrs(k)` on a message with no attributes, or `t.plain(k)` on a message with no value | fails the command |
 | `dynamic` | `t(key)` or `` t(`x-${id}`) `` — unverifiable statically, listed for review | advisory |
-| `unused` | a catalog key no call site references — a safe-delete candidate | advisory |
+| `unused` | a catalog key not reached from recognized static call sites or their Fluent dependencies — review before deleting | advisory |
 
 CLI options are command-specific: `--watch` belongs to `typegen`, `--reference`,
 `--json` and `--usage` belong to `check`, and `--output` belongs to
@@ -860,6 +860,11 @@ conservative: it resolves keys through the same candidate list the runtime uses
 (`useTranslations('checkout')` + `t('total')` finds both `checkout-total` and
 `checkout.total`), it counts every attribute of a message behind `t.attrs()`,
 and anything it cannot resolve is reported as `dynamic` rather than guessed at.
+The analyzer follows transitive message and term references from used keys,
+including exact attribute targets and last-definition overrides. Dynamic calls
+can still use keys not statically reached, so an unused finding is not proof
+that deletion is safe. CLI `--reference` accepts canonical locale aliases
+(for example `EN_us` for `en-US`) in both reports.
 A single call site can be exempted with a `// next-fluent-ignore` comment, whole
 namespaces with `--ignore-unused <prefix>`.
 

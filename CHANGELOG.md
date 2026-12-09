@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Usage dependency reachability and CLI locale aliases)
+
+- Follow transitive Fluent message and term dependencies from recognized live keys, including precise attribute targets and effective overrides; avoid counting attribute-only owners as public value keys.
+- Resolve nested attribute owner aliases and aggregate attribute candidates consistently with runtime lookups.
+- Canonicalize CLI reference locale aliases for both consistency and usage reports.
+- Align the existing failed-rollback regression with V138 atomic backup restoration: preserve the installed output if restoration fails.
+
 ### Fixed (Catalog watcher and rollback conflict handling)
 
 - Poll catalog metadata alongside native directory notifications to observe linked files outside the watched tree; include device identity and unambiguous structured signatures.

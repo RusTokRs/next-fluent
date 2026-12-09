@@ -1,5 +1,6 @@
 import { effectiveMessages, parseFtlSources } from './ftl-parse';
-import { buildKeyCandidates } from './utils';
+import { buildKeyCandidates, withKebabKey } from './utils';
+import { Visitor, type MessageReference, type TermReference, type Pattern } from '@fluent/syntax';
 import { toFluentSource, type MessageSource } from './catalog';
 
 /**
@@ -1438,6 +1439,21 @@ interface CatalogIndex {
    * kept apart from `keys` so a call that can never resolve is still reported.
    */
   attributeOnly: Set<string>;
+  dependencies: Map<string, Set<string>>;
+}
+
+class UsageReferences extends Visitor {
+  readonly keys = new Set<string>();
+
+  visitMessageReference(node: MessageReference): void {
+    this.keys.add(node.id.name + (node.attribute ? '.' + node.attribute.name : ''));
+    this.genericVisit(node);
+  }
+
+  visitTermReference(node: TermReference): void {
+    this.keys.add('-' + node.id.name + (node.attribute ? '.' + node.attribute.name : ''));
+    this.genericVisit(node);
+  }
 }
 
 function indexCatalog(source: MessageSource): CatalogIndex {
@@ -1446,21 +1462,42 @@ function indexCatalog(source: MessageSource): CatalogIndex {
   const withAttributes = new Set<string>();
   const withValue = new Set<string>();
   const attributeOnly = new Set<string>();
+  const dependencies = new Map<string, Set<string>>();
+  const addDependencies = (key: string, pattern: Pattern) => {
+    const collector = new UsageReferences();
+    collector.visit(pattern);
+    dependencies.set(key, collector.keys);
+  };
 
   for (const entry of effectiveMessages(resource).values()) {
     if (entry.value) {
       keys.add(entry.id.name);
       withValue.add(entry.id.name);
+      addDependencies(entry.id.name, entry.value);
     } else if (entry.attributes.length > 0) {
       attributeOnly.add(entry.id.name);
     }
     for (const attr of entry.attributes) {
       keys.add(`${entry.id.name}.${attr.id.name}`);
       withAttributes.add(entry.id.name);
+      addDependencies(entry.id.name + '.' + attr.id.name, attr.value);
     }
   }
 
-  return { keys, withAttributes, withValue, attributeOnly };
+  // A term is not a public translation key, but it can lead to messages
+  // that are reachable only through that term. Keep last-definition semantics.
+  const terms = new Map<string, Extract<(typeof resource.body)[number], { type: 'Term' }>>();
+  for (const entry of resource.body) {
+    if (entry.type === 'Term') terms.set(entry.id.name, entry);
+  }
+  for (const entry of terms.values()) {
+    addDependencies('-' + entry.id.name, entry.value);
+    for (const attr of entry.attributes) {
+      addDependencies('-' + entry.id.name + '.' + attr.id.name, attr.value);
+    }
+  }
+
+  return { keys, withAttributes, withValue, attributeOnly, dependencies };
 }
 
 /**
@@ -1522,6 +1559,7 @@ export function analyzeUsage(
         withAttributes: new Set<string>(),
         withValue: new Set<string>(),
         attributeOnly: new Set<string>(),
+        dependencies: new Map<string, Set<string>>(),
       };
   const ignore = options.ignore ?? [];
 
@@ -1579,11 +1617,44 @@ export function analyzeUsage(
         index.keys.has(candidate) ||
         (readsAttributes && index.attributeOnly.has(candidate));
 
+      const candidates = buildKeyCandidates(site.namespace, key);
+      // Runtime attribute lookup tries the original owner then its kebab alias.
+      // Keep that order instead of flattening all dots, which would lose the
+      // delimiter separating an attribute from its message.
+      const resolveCandidate = (candidate: string): string | undefined => {
+        if (accept(candidate)) return candidate;
+        const dot = candidate.lastIndexOf('.');
+        if (dot === -1) return undefined;
+        const owner = candidate.slice(0, dot);
+        const actualOwner = index.withValue.has(owner) || index.attributeOnly.has(owner)
+          ? owner : withKebabKey(owner);
+        const attribute = actualOwner + candidate.slice(dot);
+        return index.keys.has(attribute) ? attribute : undefined;
+      };
+      // attrs() scans every candidate owner with attributes, not just the
+      // first value match. A namespaced value can precede a bare attribute owner.
+      if (site.method === 'attrs' && site.namespaceKnown) {
+        const owners = [...new Set(candidates.filter(candidate => index.withAttributes.has(candidate)))];
+        if (owners.length > 0) {
+          const seen = new Set<string>();
+          for (const owner of owners) {
+            if (index.withValue.has(owner)) usedKeys.add(owner);
+            for (const candidate of index.keys) {
+              if (!candidate.startsWith(owner + '.')) continue;
+              const attr = candidate.slice(owner.length + 1);
+              if (seen.has(attr)) continue;
+              seen.add(attr);
+              usedKeys.add(candidate);
+            }
+          }
+          continue;
+        }
+      }
       const resolved = site.namespaceKnown
-        ? buildKeyCandidates(site.namespace, key).find(accept)
+        ? candidates.map(resolveCandidate).find((candidate) => candidate !== undefined)
         : findInAnyNamespace(index, key, accept);
       if (resolved) {
-        usedKeys.add(resolved);
+        if (index.keys.has(resolved)) usedKeys.add(resolved);
         // `t.attrs(key)` reads every attribute at once, and so does `t.raw(key)`
         // for a message that has no value (it returns their values as a list),
         // so all of them count as used — otherwise the report flags attributes
@@ -1653,6 +1724,20 @@ export function analyzeUsage(
         line: site.line,
         message: `"${key}" is used in ${file.path} but is missing from ${referenceLocale || 'the catalog'}.`,
       });
+    }
+  }
+
+  // Follow the effective catalog's references from live roots only. A dead
+  // message must not keep its own dependencies alive. The same iterative
+  // traversal handles cycles and chains across independently parsed resources.
+  const visited = new Set(usedKeys);
+  const queue = [...usedKeys];
+  for (let cursor = 0; cursor < queue.length; cursor++) {
+    for (const dependency of index.dependencies.get(queue[cursor]) ?? []) {
+      if (visited.has(dependency)) continue;
+      visited.add(dependency);
+      queue.push(dependency);
+      if (index.keys.has(dependency)) usedKeys.add(dependency);
     }
   }
 

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { pseudoLocalizeFtl } from '../dist/pseudo.js';
 import { checkCatalogs, formatCheckReport } from '../dist/check.js';
 import { analyzeUsage, formatUsageReport } from '../dist/usage.js';
+import { canonicalizeLocale } from '../dist/utils.js';
 import {
   collectCatalogFiles,
   collectSourceFiles,
@@ -243,8 +244,15 @@ if (command === 'check') {
     process.exit(1);
   }
 
+  // File grouping canonicalizes locale spellings. Accept the same aliases
+  // for --reference, preserving an exact raw key for non-locale filenames.
+  const referenceLocale = options.reference
+    ? Object.hasOwn(catalogs, options.reference)
+      ? options.reference
+      : canonicalizeLocale(options.reference) ?? options.reference
+    : undefined;
   const report = runGuarded(() =>
-    checkCatalogs(catalogs, { referenceLocale: options.reference || undefined })
+    checkCatalogs(catalogs, { referenceLocale })
   );
 
   let usageReport = null;
@@ -283,7 +291,7 @@ if (command === 'check') {
     });
     usageReport = runGuarded(() =>
       analyzeUsage(catalogs, sources, {
-        referenceLocale: options.reference || undefined,
+        referenceLocale,
         reportUnused: !options.allowUnused,
         ignore: options.ignoreUnused,
       })

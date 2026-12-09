@@ -144,7 +144,9 @@ fs.renameSync = (from, to) => {
     assert.equal(existsSync(rollbackMarker), true);
     assert.match(result.stderr, /Rollback was incomplete/);
     assert.equal(existsSync(firstOutput), false);
-    assert.equal(existsSync(secondOutput), false);
+    // Failed backup rename must leave the installed output in place, not a hole.
+    assert.equal(existsSync(secondOutput), true);
+    assert.notEqual(readFileSync(secondOutput, 'utf8'), previousOutput);
 
     const recoveryDirectories = readdirSync(output).filter((name) =>
       name.startsWith('.next-fluent-pseudo-')
