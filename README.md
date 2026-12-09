@@ -540,7 +540,7 @@ For an instance created with `createI18n`, explicit primary locales passed to
 `getMessages`, `getTranslations`, `forLocale` or `getFormatter` must resolve
 to one of `config.locales`. Canonical aliases are mapped to the configured
 spelling before a loader runs; unsupported and null values fail early.
-Explicit `fallbackLocales` remain separate fallback choices.
+Explicit `fallbackLocales` remain separate fallback choices. Server APIs reject invalid single `fallbackLocale` values before loading catalogs, deduplicate equivalent locale tags when loading fallbacks, and preserve the first supplied spelling and priority.
 
 An entry the FTL parser cannot read is not silently pruned when it belongs to
 the selected namespace or is referenced transitively by one of its messages or

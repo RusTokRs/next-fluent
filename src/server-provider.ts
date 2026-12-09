@@ -4,6 +4,7 @@ import { getRequestConfigSnapshot } from './server.js';
 import type { MessageSource } from './catalog';
 import type { NamespaceSelection } from './types';
 import { normalizeNamespaceSelection } from './namespace-selection';
+import { canonicalizeLocale } from './utils';
 
 export interface FluentServerProviderProps {
   children: React.ReactNode;
@@ -41,7 +42,7 @@ export async function FluentServerProvider({ children, locale, namespace }: Flue
   const selectedNamespace = normalizeNamespaceSelection(namespace);
   const config = await getRequestConfigSnapshot(locale, selectedNamespace);
   const fallbackConfig = config.fallbackMessages === undefined &&
-    config.fallbackLocale && config.fallbackLocale !== config.locale
+    config.fallbackLocale && canonicalizeLocale(config.fallbackLocale) !== canonicalizeLocale(config.locale)
     ? await getRequestConfigSnapshot(config.fallbackLocale, selectedNamespace)
     : undefined;
   const [messages, fallbackMessages] = await Promise.all([

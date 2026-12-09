@@ -373,3 +373,57 @@ test('namespace controls cannot disappear during normalization', async () => {
     server.setRequestConfig(previous ?? undefined);
   }
 });
+
+
+test('single fallback locale is validated before application loaders and request snapshots', async () => {
+  const previous = server.getRequestConfig();
+  const calls = [];
+  server.setRequestConfig(({ locale }) => {
+    calls.push(locale);
+    return { locale, messages: 'hello = Hello' };
+  });
+  try {
+    for (const fallbackLocale of [null, '', 'not_a_locale!!', 123]) {
+      await assert.rejects(server.forLocale('en', { fallbackLocale }), /fallbackLocale.*valid locale string/);
+      await assert.rejects(server.getTranslations({ locale: 'en', fallbackLocale }), /fallbackLocale.*valid locale string/);
+    }
+    assert.deepEqual(calls, []);
+
+    for (const fallbackLocale of [null, '', 'not_a_locale!!', 123]) {
+      server.setRequestConfig(({ locale }) => ({ locale, messages: '', fallbackLocale }));
+      await assert.rejects(server.forLocale('en'), /fallbackLocale.*valid locale string/);
+      await assert.rejects(FluentServerProvider({ locale: 'en', children: null }), /fallbackLocale.*valid locale string/);
+    }
+    server.setRequestConfig(({ locale }) => ({ locale, messages: '', fallbackMessages: null }));
+    await assert.rejects(server.getRequestConfigSnapshot('en'), /fallbackMessages/);
+    await assert.rejects(FluentServerProvider({ locale: 'en', children: null }), /fallbackMessages/);
+  } finally {
+    server.setRequestConfig(previous ?? undefined);
+  }
+});
+
+test('server fallback loading deduplicates locale aliases and preserves priority and spelling', async () => {
+  const previous = server.getRequestConfig();
+  const calls = [];
+  server.setRequestConfig(({ locale }) => {
+    calls.push(locale);
+    return {
+      locale,
+      messages: locale === 'en_US' ? 'missing = English' :
+        locale === 'de' ? 'missing = German\nsecond = German' : 'hello = French',
+      fallbackLocale: locale === 'fr' ? 'FR' : undefined,
+    };
+  });
+  try {
+    const t = await server.forLocale('fr', { fallbackLocales: ['FR', 'en_US', 'en-US', 'EN-us', 'de'] });
+    assert.equal(t('missing'), 'English');
+    assert.equal(t('second'), 'German');
+    assert.deepEqual(calls, ['fr', 'en_US', 'de']);
+    calls.length = 0;
+    const element = await FluentServerProvider({ locale: 'fr', children: null });
+    assert.equal(element.props.fallbackMessages, undefined);
+    assert.deepEqual(calls, ['fr']);
+  } finally {
+    server.setRequestConfig(previous ?? undefined);
+  }
+});

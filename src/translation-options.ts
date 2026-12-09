@@ -5,6 +5,7 @@ import { canonicalizeLocale } from './utils';
 interface TranslationOptions {
   messages?: MessageSource;
   fallbackMessages?: MessageSource;
+  fallbackLocale?: string;
   fallbackLocales?: readonly string[];
   defaultTranslationValues?: RichTranslationValues;
   functions?: Record<string, FluentFunction>;
@@ -26,6 +27,15 @@ function snapshotMessageSource(source: MessageSource | undefined): MessageSource
     snapshot.push(entry);
   }
   return snapshot;
+}
+
+/** Validate a single fallback tag without changing its loader-facing spelling. */
+export function validateFallbackLocale(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string' || !canonicalizeLocale(value)) {
+    throw new Error('[next-fluent] "fallbackLocale" must be a valid locale string.');
+  }
+  return value;
 }
 
 /** Validate own entries before copying: slice() can materialize inherited
@@ -88,6 +98,7 @@ export function snapshotTranslationOptions<T extends TranslationOptions>(options
     ...options,
     messages: snapshotMessageSource(options.messages),
     fallbackMessages: snapshotMessageSource(options.fallbackMessages),
+    fallbackLocale: validateFallbackLocale(options.fallbackLocale),
     fallbackLocales: snapshotFallbackLocales(options.fallbackLocales),
     defaultTranslationValues: snapshotRichTranslationValues(options.defaultTranslationValues),
     functions: snapshotFluentFunctions(options.functions),

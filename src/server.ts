@@ -32,7 +32,7 @@ import {
   namespaceSelectionFromCacheKey,
   normalizeNamespaceSelection,
 } from './namespace-selection';
-import { snapshotRichTranslationValues, snapshotTranslationOptions } from './translation-options';
+import { snapshotRichTranslationValues, snapshotTranslationOptions, validateFallbackLocale } from './translation-options';
 import { cloneFormats, snapshotRequestConfigResult } from './request-config-snapshot';
 import { resolveStoredRequestLocale } from './request-locale';
 
@@ -443,6 +443,14 @@ async function loadConfig(
   if (result.locale !== undefined && !resultLocale) {
     throw new Error('[next-fluent] Request config returned an invalid locale.');
   }
+  // Validate fallback configuration before publishing any request-store defaults.
+  validateFallbackLocale(result.fallbackLocale);
+  if (result.fallbackMessages !== undefined &&
+      typeof result.fallbackMessages !== 'string' &&
+      !isFluentSourceArray(result.fallbackMessages) &&
+      !isJsonCatalog(result.fallbackMessages)) {
+    throw new Error('[next-fluent] Request config "fallbackMessages" must be FTL text, an array of FTL sources, or a JSON catalog object.');
+  }
   const normalizedResult =
     resultLocale !== undefined && resultLocale !== result.locale
       ? { ...result, locale: resultLocale }
@@ -693,14 +701,21 @@ export async function forLocale(
   }
 
   // 2. Fallback locales from request/config
-  const fallbacksToLoad = new Set<string>();
-  if (fallbackLocale && fallbackLocale !== effectiveLocale && fallbackMessages === undefined) {
-    fallbacksToLoad.add(fallbackLocale);
+  // Compare canonical identities, but keep the first spelling supplied to
+  // the loader. Alias duplicates and the primary locale must not be reloaded.
+  const fallbacksToLoad = new Map<string, string>();
+  const effectiveIdentity = canonicalizeLocale(effectiveLocale);
+  const addFallback = (fallback: string): void => {
+    const identity = canonicalizeLocale(fallback);
+    if (identity && identity !== effectiveIdentity && !fallbacksToLoad.has(identity)) {
+      fallbacksToLoad.set(identity, fallback);
+    }
+  };
+  if (fallbackLocale !== undefined && fallbackMessages === undefined) {
+    addFallback(fallbackLocale);
   }
   if (fallbackLocales) {
-    for (const fb of fallbackLocales) {
-      if (fb && fb !== effectiveLocale) fallbacksToLoad.add(fb);
-    }
+    for (const fb of fallbackLocales) addFallback(fb);
   }
 
   if (fallbacksToLoad.size > 0) {
@@ -708,7 +723,7 @@ export async function forLocale(
     // fallback concurrently while Promise.all preserves the declared priority
     // order used by createTranslator.
     const fallbackBundles = await Promise.all(
-      [...fallbacksToLoad].map(async (fbLocale) => {
+      [...fallbacksToLoad.values()].map(async (fbLocale) => {
         const fbConfig = await loadConfig(fbLocale, requestConfig, namespace);
         const resolvedFallbackLocale = fbConfig.locale ?? fbLocale;
         const fallbackFunctions = mergeFluentFunctions(fbConfig.functions, mergedFunctions);

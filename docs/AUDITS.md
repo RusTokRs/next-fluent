@@ -1,5 +1,5 @@
 # Engineering audits
 
-Historical reports V1–V124 and the original engineering review were removed from the current tree at the repository owner's request. They remain available in Git history.
+Current audit: [V125 — fallback validation and locale identity](audits/ENGINEERING_AUDIT_V125.md).
 
-New findings should be recorded under `docs/audits/`, not in the repository root. Keep this index limited to current reports.
+Historical audit files were removed from the current tree at the repository owner's request. Do not recreate them or place audit reports in the repository root.

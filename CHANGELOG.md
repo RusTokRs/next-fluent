@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Fallback locale validation)
+
+- Validate single fallback locale options before invoking loaders, and reject malformed fallback configuration before publishing request defaults or forwarding it to Client Components.
+- Skip equivalent primary locale aliases and deduplicate fallback locale aliases without changing loader-facing spelling or priority.
+
 ### Fixed (Server validation and build graph)
 
 - Reject control characters in namespace selections before trimming, including control-only strings, consistently across server translators, request snapshots and catalog pruning.
