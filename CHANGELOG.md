@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Concurrent request configuration reads)
+
+- Capture the loader and locale configuration for a complete server translation/provider read, so concurrent registrations cannot mix primary and fallback catalogs.
+- Prevent fallback loads or obsolete configuration reads from publishing defaults into the active request store; reset locale-specific defaults when a pinned locale changes.
+- Preserve an explicit request-config registration made while a plugin alias import is in flight.
+
 ### Fixed (Bundle cache bounds and input snapshots)
 
 - Enforce a shared 500-entry LRU budget across custom-function tables without strongly retaining their closures; release all custom cache entries on clear.

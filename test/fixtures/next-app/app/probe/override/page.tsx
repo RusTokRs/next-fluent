@@ -52,5 +52,29 @@ export default async function ResolvedLocaleProbe() {
     );
   }
 
+  if (probe === 'locale-change') {
+    setRequestLocale('en', ['en', 'ru']);
+    await getTranslations();
+    const before = getTimeZone();
+    // An alias of the same locale must preserve the defaults.
+    setRequestLocale('EN', ['en', 'ru']);
+    const alias = getTimeZone();
+    setRequestLocale('ru', ['en', 'ru']);
+    await getTranslations();
+    const store = getRequestStore();
+    return (
+      <main
+        data-probe-before={before}
+        data-probe-alias={alias}
+        data-probe-after={getTimeZone()}
+        data-probe-now={getNow().toISOString()}
+        data-probe-marker={String(store.defaultTranslationValues?.configMarker)}
+        data-probe-formats={Object.keys(store.formats?.number ?? {}).sort().join(',')}
+      >
+        locale change isolation
+      </main>
+    );
+  }
+
   return <main data-probe-error="unknown scenario">Unknown probe</main>;
 }

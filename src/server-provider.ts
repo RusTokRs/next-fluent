@@ -1,10 +1,9 @@
 import React from 'react';
 import { FluentProvider } from './client.js';
-import { getRequestConfigSnapshot } from './server.js';
+import { getRequestConfigChain } from './server.js';
 import type { MessageSource } from './catalog';
 import type { NamespaceSelection } from './types';
 import { normalizeNamespaceSelection } from './namespace-selection';
-import { fallbackLoadLocales } from './catalog-fallbacks';
 
 export interface FluentServerProviderProps {
   children: React.ReactNode;
@@ -40,12 +39,7 @@ export async function FluentServerProvider({ children, locale, namespace }: Flue
   // Snapshot before the first await: the same immutable selection must drive
   // both the loader and the later catalog-pruning pass.
   const selectedNamespace = normalizeNamespaceSelection(namespace);
-  const config = await getRequestConfigSnapshot(locale, selectedNamespace);
-  const fallbackConfigs = await Promise.all(
-    fallbackLoadLocales(
-      config.locale, config.fallbackLocale, config.fallbackMessages !== undefined, config.fallbackLocales
-    ).map((target) => getRequestConfigSnapshot(target, selectedNamespace))
-  );
+  const { config, fallbackConfigs } = await getRequestConfigChain(locale, selectedNamespace);
   const fallbackCatalogs = await Promise.all(fallbackConfigs.map(async (entry) => ({
     locale: entry.locale,
     messages: await selectNamespaceMessages(entry.messages, selectedNamespace),

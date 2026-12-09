@@ -138,7 +138,7 @@ export function configureServerI18n(config: {
 }
 
 export function setRequestConfig(fn: RequestConfigFn): RequestConfigFn {
-  globalConfigFn = fn;
+  globalConfigFn = fn ?? null;
   return fn;
 }
 
@@ -203,7 +203,20 @@ export function setRequestLocale(locale: string, locales?: readonly string[]): v
     return;
   }
 
-  getRequestStore().locale = matched;
+  const store = getRequestStore();
+  if (store.locale !== undefined && canonicalizeLocale(store.locale) !== canonicalizeLocale(matched)) {
+    // Locale-specific defaults must not survive an explicit locale change.
+    store.defaultTranslationValues = undefined;
+    store.timeZone = undefined;
+    store.now = undefined;
+    store.formats = undefined;
+    store.useIsolating = undefined;
+    store.onError = undefined;
+    store.getMessageFallback = undefined;
+    store.strictNamespace = undefined;
+    store.bundles.clear();
+  }
+  store.locale = matched;
 }
 
 export async function getLocale(options?: ServerI18nOptions): Promise<string> {
@@ -237,6 +250,7 @@ export async function getLocale(options?: ServerI18nOptions): Promise<string> {
 
   const requestedLocales = snapshotServerLocales(suppliedLocales);
   const requestedCookieNames = snapshotServerCookieNames(suppliedCookieNames);
+  const configuredLocales = globalLocales;
   const allowedLocales = requestedLocales ?? (
     globalLocalesConfigured && globalLocales.length > 0 ? globalLocales : undefined
   );
@@ -262,7 +276,7 @@ export async function getLocale(options?: ServerI18nOptions): Promise<string> {
 
   const store = getRequestStore();
   const resolveStoredLocale = (): string | undefined =>
-    resolveStoredRequestLocale(store.locale, allowedLocales ?? globalLocales, requestedLocales);
+    resolveStoredRequestLocale(store.locale, allowedLocales ?? configuredLocales, requestedLocales);
   const storedLocale = resolveStoredLocale();
   if (storedLocale !== undefined) return storedLocale;
 
@@ -348,6 +362,8 @@ async function resolveConfigFn(): Promise<RequestConfigFn | null> {
     // Dynamically attempt to load plugin-aliased configuration if present.
     // @ts-expect-error Virtual alias created by next-fluent plugin
     const mod: unknown = await import('@rustokrs/next-fluent/config');
+    // Registration during the import takes precedence over its default export.
+    if (globalConfigFn) return globalConfigFn;
     const candidate =
       typeof mod === 'object' && mod !== null && 'default' in mod
         ? mod.default
@@ -360,6 +376,7 @@ async function resolveConfigFn(): Promise<RequestConfigFn | null> {
     globalConfigFn = candidate;
     return candidate;
   } catch (error) {
+    if (globalConfigFn) return globalConfigFn;
     const message =
       error instanceof Error ? error.message : typeof error === 'string' ? error : 'Unknown error';
     const hasPackagePathErrorCode =
@@ -378,6 +395,39 @@ async function resolveConfigFn(): Promise<RequestConfigFn | null> {
 
   return null;
 }
+
+/**
+ * One logical read uses one loader and one locale configuration, even across
+ * asynchronous primary/fallback loads. Resolving the plugin alias is lazy so
+ * explicit in-memory catalogs do not import application configuration.
+ */
+function captureConfigRead(override?: RequestConfigFn) {
+  const instanceScoped = override !== undefined;
+  const locales = globalLocales;
+  const defaultLocale = globalDefaultLocale;
+  let loader = override ?? globalConfigFn;
+  let pending: Promise<RequestConfigFn | null> | undefined;
+  const hadLoader = loader !== null;
+  return {
+    instanceScoped,
+    locales,
+    defaultLocale,
+    hadLoader,
+    getLoader(): Promise<RequestConfigFn | null> {
+      if (loader) return Promise.resolve(loader);
+      return pending ??= resolveConfigFn().then((resolved) => {
+        loader = resolved;
+        return resolved;
+      });
+    },
+    isCurrent(): boolean {
+      return !instanceScoped && loader === globalConfigFn &&
+        locales === globalLocales && defaultLocale === globalDefaultLocale;
+    },
+  };
+}
+
+type ConfigRead = ReturnType<typeof captureConfigRead>;
 
 /**
  * Request-scoped dedupe of config loader invocations. `cache()` memoizes within
@@ -412,9 +462,10 @@ function isCurrentRequestLocale(locale: string): boolean {
 
 async function loadConfig(
   locale: string,
-  override?: RequestConfigFn,
+  read: ConfigRead,
   namespace?: NamespaceSelection,
-  inferFallback = true
+  inferFallback = true,
+  publish = true
 ): Promise<RequestConfigResult> {
   // Locale values may originate in route params or explicit public API options.
   // Validate them before invoking application code: request configs commonly
@@ -423,7 +474,7 @@ async function loadConfig(
     throw new Error('[next-fluent] Invalid request locale.');
   }
   const namespaceKey = namespaceSelectionCacheKey(namespace);
-  const configFn = override ?? await resolveConfigFn();
+  const configFn = await read.getLoader();
   if (!configFn) return { locale, messages: '' };
   // Never expose the React-cached snapshot itself: getMessages() and
   // getRequestConfigSnapshot() return caller-visible data, while later
@@ -462,11 +513,11 @@ async function loadConfig(
   // Instance loaders supply their own fallback settings rather than using
   // another application's global locale list.
   let resolvedResult = normalizedResult;
-  if (normalizedResult.fallbackLocale === undefined && !override && inferFallback) {
+  if (normalizedResult.fallbackLocale === undefined && !read.instanceScoped && inferFallback) {
     if (normalizedResult.fallbackMessages !== undefined) {
-      resolvedResult = { ...normalizedResult, fallbackLocale: globalDefaultLocale };
+      resolvedResult = { ...normalizedResult, fallbackLocale: read.defaultLocale };
     } else if (normalizedResult.fallbackLocales === undefined) {
-      const [first, ...rest] = automaticCatalogFallbacks(effectiveLocale, globalLocales, globalDefaultLocale);
+      const [first, ...rest] = automaticCatalogFallbacks(effectiveLocale, read.locales, read.defaultLocale);
       if (first !== undefined) {
         resolvedResult = {
           ...normalizedResult,
@@ -484,7 +535,7 @@ async function loadConfig(
   }
   // Instance-scoped loaders and configs for other locales must not leak
   // side-channel values into the active request's shared store.
-  if (!override && isCurrentRequestLocale(effectiveLocale)) {
+  if (publish && read.isCurrent() && isCurrentRequestLocale(locale) && isCurrentRequestLocale(effectiveLocale)) {
     const store = getRequestStore();
     store.defaultTranslationValues ??= snapshotRichTranslationValues(normalizedResult.defaultTranslationValues);
     store.timeZone ??= normalizedResult.timeZone;
@@ -501,8 +552,9 @@ async function loadConfig(
 }
 
 export async function getMessages(localeArg?: string): Promise<MessageSource> {
+  const read = captureConfigRead();
   const locale = localeArg === undefined ? await getLocale() : localeArg;
-  return (await loadConfig(locale)).messages;
+  return (await loadConfig(locale, read)).messages;
 }
 
 /**
@@ -518,13 +570,23 @@ export async function getRequestConfigSnapshot(
   timeZone: string;
   now: Date;
 }> {
-  // Normalize before locale detection yields: callers may pass a mutable namespace array.
+  const read = captureConfigRead();
   const selectedNamespace = normalizeNamespaceSelection(namespace);
   const requestedLocale = localeArg === undefined ? await getLocale() : localeArg;
-  const result = await loadConfig(requestedLocale, undefined, selectedNamespace);
+  return readConfigSnapshot(requestedLocale, selectedNamespace, read);
+}
+
+async function readConfigSnapshot(
+  requestedLocale: string,
+  namespace: NamespaceSelection | undefined,
+  read: ConfigRead,
+  publish = true
+): Promise<RequestConfigResult & { locale: string; timeZone: string; now: Date }> {
+  const result = await loadConfig(requestedLocale, read, namespace, publish, publish);
   const store = getRequestStore();
   const locale = (result.locale && canonicalizeLocale(result.locale)) || requestedLocale;
-  const belongsToRequest = isCurrentRequestLocale(locale);
+  const belongsToRequest = publish && read.isCurrent() &&
+    isCurrentRequestLocale(requestedLocale) && isCurrentRequestLocale(locale);
   const timeZone = result.timeZone ?? (
     belongsToRequest ? store.timeZone ?? getTimeZone() : getSystemTimeZone()
   );
@@ -548,6 +610,20 @@ export async function getRequestConfigSnapshot(
     timeZone,
     now,
   };
+}
+
+/** @internal Read the provider's full catalog chain using one configuration. */
+export async function getRequestConfigChain(localeArg?: string, namespace?: NamespaceSelection) {
+  const read = captureConfigRead();
+  const selected = normalizeNamespaceSelection(namespace);
+  const locale = localeArg === undefined ? await getLocale() : localeArg;
+  const config = await readConfigSnapshot(locale, selected, read);
+  const fallbackConfigs = await Promise.all(
+    fallbackLoadLocales(
+      config.locale, config.fallbackLocale, config.fallbackMessages !== undefined, config.fallbackLocales
+    ).map((target) => readConfigSnapshot(target, selected, read, false))
+  );
+  return { config, fallbackConfigs };
 }
 
 function getSystemTimeZone(): string {
@@ -575,13 +651,15 @@ export async function getFormatter(options?: {
   timeZone?: string;
 }): Promise<Formatter> {
   // Capture both caller-owned values before locale/config loading can await.
+  const read = captureConfigRead();
   const requestedLocale = options?.locale;
   const requestedTimeZone = options?.timeZone;
   const locale = requestedLocale === undefined ? await getLocale() : requestedLocale;
-  const config = await loadConfig(locale);
+  const config = await loadConfig(locale, read);
   const effectiveLocale = config.locale ?? locale;
   const store = getRequestStore();
-  const requestDefaults = isCurrentRequestLocale(effectiveLocale) ? store : undefined;
+  const requestDefaults = read.isCurrent() && isCurrentRequestLocale(locale) &&
+    isCurrentRequestLocale(effectiveLocale) ? store : undefined;
   const timeZone = requestedTimeZone ?? config.timeZone ??
     requestDefaults?.timeZone ?? getSystemTimeZone();
   return createFormatter({
@@ -608,8 +686,9 @@ export function getStaticParams(locales?: readonly string[]): { locale: string }
 export async function getFormats(): Promise<Formats | undefined> {
   const store = getRequestStore();
   if (store.formats) return cloneFormats(store.formats);
+  const read = captureConfigRead();
   const locale = await getLocale();
-  const config = await loadConfig(locale);
+  const config = await loadConfig(locale, read);
   return cloneFormats(config.formats ?? store.formats);
 }
 
@@ -642,9 +721,17 @@ export function forLocale<
   locale: string,
   options?: string | ForLocaleOptions
 ): Promise<Translations<Key, ArgsMap>>;
-export async function forLocale(
+export function forLocale(
   locale: string,
   options?: string | ForLocaleOptions
+): Promise<Translations> {
+  return translateForLocale(locale, options);
+}
+
+async function translateForLocale(
+  locale: string,
+  options?: string | ForLocaleOptions,
+  capturedRead?: ConfigRead
 ): Promise<Translations> {
   let namespace: string | undefined;
   let fallbackLocale: string | undefined;
@@ -690,10 +777,11 @@ export async function forLocale(
   // even when explicit messages bypass the request loader.
   namespaceSelectionCacheKey(namespace);
   namespace = namespace?.trim() || undefined;
+  const read = capturedRead ?? captureConfigRead(requestConfig);
   const store = getRequestStore();
   const config = explicitMessages !== undefined
     ? undefined
-    : await loadConfig(locale, requestConfig, namespace,
+    : await loadConfig(locale, read, namespace,
         fallbackLocale === undefined && fallbackMessages === undefined && fallbackLocales === undefined);
   const effectiveLocale = config?.locale ?? locale;
   fallbackLocale ??= config?.fallbackLocale;
@@ -702,18 +790,19 @@ export async function forLocale(
   if (fallbackLocale === undefined && fallbackMessages !== undefined) {
     // A direct fallback catalog is associated with the configured default
     // locale unless the caller explicitly names another fallbackLocale.
-    fallbackLocale = globalDefaultLocale;
+    fallbackLocale = read.defaultLocale;
   } else if (
     fallbackLocale === undefined &&
     fallbackLocales === undefined && requestConfig === undefined &&
-    explicitMessages !== undefined && globalConfigFn !== null
+    explicitMessages !== undefined && read.hadLoader
   ) {
     // Explicit catalogs bypass loadConfig but can use the configured loader.
-    const [first, ...rest] = automaticCatalogFallbacks(effectiveLocale, globalLocales, globalDefaultLocale);
+    const [first, ...rest] = automaticCatalogFallbacks(effectiveLocale, read.locales, read.defaultLocale);
     fallbackLocale = first;
     fallbackLocales = rest;
   }
-  const requestDefaults = !requestConfig && isCurrentRequestLocale(effectiveLocale) ? store : undefined;
+  const requestDefaults = read.isCurrent() && isCurrentRequestLocale(locale) &&
+    isCurrentRequestLocale(effectiveLocale) ? store : undefined;
   defaultTranslationValues ??= config?.defaultTranslationValues ?? requestDefaults?.defaultTranslationValues;
   strictNamespace ??= config?.strictNamespace ?? requestDefaults?.strictNamespace;
   useIsolating ??= config?.useIsolating ?? requestDefaults?.useIsolating;
@@ -747,7 +836,7 @@ export async function forLocale(
     // order used by createTranslator.
     const fallbackBundles = await Promise.all(
       fallbacksToLoad.map(async (fbLocale) => {
-        const fbConfig = await loadConfig(fbLocale, requestConfig, namespace, false);
+        const fbConfig = await loadConfig(fbLocale, read, namespace, false, false);
         const resolvedFallbackLocale = fbConfig.locale ?? fbLocale;
         const fallbackFunctions = mergeFluentFunctions(fbConfig.functions, mergedFunctions);
         return createServerBundle(resolvedFallbackLocale, fbConfig.messages, {
@@ -788,7 +877,8 @@ export async function getTranslations(
   const snapshot = typeof options === 'object' && options
     ? snapshotTranslationOptions(options)
     : options;
+  const read = captureConfigRead();
   const explicitLocale = typeof snapshot === 'object' && snapshot ? snapshot.locale : undefined;
   const locale = explicitLocale === undefined ? await getLocale() : explicitLocale;
-  return forLocale(locale, snapshot);
+  return translateForLocale(locale, snapshot, read);
 }

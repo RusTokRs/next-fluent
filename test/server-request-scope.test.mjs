@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import * as server from '../dist/server.js';
+import { FluentServerProvider } from '../dist/server-provider.js';
 
 const BASELINE = { locales: ['en'], defaultLocale: 'en' };
 
@@ -149,4 +150,52 @@ test('server static params and explicit request locale lists reject malformed co
   const custom = ['en', 'fr'];
   custom.map = () => { throw new Error('caller map must not run'); };
   assert.deepEqual(server.getStaticParams(custom), [{ locale: 'en' }, { locale: 'fr' }]);
+});
+
+
+test('a translation or provider read keeps its loader and fallback policy during reconfiguration', async () => {
+  const previous = server.getRequestConfig();
+  for (const kind of ['translator', 'provider']) {
+    let entered;
+    let release;
+    const started = new Promise((resolve) => { entered = resolve; });
+    const gate = new Promise((resolve) => { release = resolve; });
+    const calls = [];
+    server.configureServerI18n({ locales: ['fr', 'en'], defaultLocale: 'en' });
+    server.setRequestConfig(async ({ locale }) => {
+      calls.push('old:' + locale);
+      if (locale === 'fr') await (entered(), gate);
+      return { locale, messages: locale === 'fr' ? 'title = Old' : 'fallback = Old fallback' };
+    });
+    try {
+      const pending = kind === 'translator'
+        ? server.getTranslations({ locale: 'fr' })
+        : FluentServerProvider({ locale: 'fr', children: null });
+      await started;
+      server.configureServerI18n({ locales: ['fr', 'de'], defaultLocale: 'de' });
+      server.setRequestConfig(({ locale }) => {
+        calls.push('new:' + locale);
+        return { locale, messages: locale === 'fr' ? 'title = New' : 'fallback = New fallback' };
+      });
+      release();
+      const result = await pending;
+      if (kind === 'translator') {
+        assert.equal(result('title'), 'Old');
+        assert.equal(result('fallback'), 'Old fallback');
+      } else {
+        assert.equal(result.props.messages, 'title = Old');
+        assert.equal(result.props.fallbackLocale, 'en');
+        assert.equal(result.props.fallbackMessages, 'fallback = Old fallback');
+      }
+      assert.deepEqual(calls, ['old:fr', 'old:en']);
+      const next = await server.getTranslations({ locale: 'fr' });
+      assert.equal(next('title'), 'New');
+      assert.equal(next('fallback'), 'New fallback');
+      assert.deepEqual(calls, ['old:fr', 'old:en', 'new:fr', 'new:de']);
+    } finally {
+      release?.();
+      server.setRequestConfig(previous ?? undefined);
+      server.configureServerI18n(BASELINE);
+    }
+  }
 });

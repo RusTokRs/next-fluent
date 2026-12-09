@@ -329,6 +329,23 @@ async function checkLocaleDetection(base, output) {
     throw new Error(`Resolved-locale formatter/translator borrowed active-locale defaults.\n${formatterHtml.slice(0, 1000)}\n${output}`);
   }
 
+  const changeProbe = await fetch(`${base}/probe/override`, {
+    redirect: 'manual',
+    headers: { 'x-probe-resolved-locale': 'locale-change' },
+  });
+  const changeHtml = await changeProbe.text();
+  const changeMarkers = [
+    'data-probe-before="UTC"',
+    'data-probe-alias="UTC"',
+    'data-probe-after="Europe/Moscow"',
+    'data-probe-now="2024-02-01T00:00:00.000Z"',
+    'data-probe-marker="ru-config"',
+    'data-probe-formats="price,ruProbe"',
+  ];
+  if (changeProbe.status !== 200 || changeMarkers.some((marker) => !changeHtml.includes(marker))) {
+    throw new Error(`Locale change retained stale request defaults.\n${changeHtml.slice(0, 1000)}\n${output}`);
+  }
+
   const cacheProbe = await fetch(`${base}/probe`, {
     redirect: 'manual',
     headers: { 'accept-language': 'ru', 'x-probe-cache-mutation': '1' },
