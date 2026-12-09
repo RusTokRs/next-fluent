@@ -160,3 +160,44 @@ user-profile = Profile
   assert.deepEqual(profileMsg.attributes, ['aria-label']);
   assert.deepEqual(profileMsg.variables, ['username']);
 });
+
+
+test('custom function caches share one LRU budget across live tables', () => {
+  clearBundleCache();
+  // Keep the tables alive, reproducing many long-lived runtimes.
+  const tables = Array.from({ length: 501 }, (_, i) => ({ MARKER: () => String(i) }));
+  const source = 'msg = { MARKER() }';
+  const first = getCachedFluentBundle('en', source, { functions: tables[0] });
+  const second = getCachedFluentBundle('en', source, { functions: tables[1] });
+  for (const functions of tables.slice(2, 500)) {
+    getCachedFluentBundle('en', source, { functions });
+  }
+  // Promote the oldest entry before exceeding the shared limit.
+  assert.equal(getCachedFluentBundle('en', source, { functions: tables[0] }), first);
+  getCachedFluentBundle('en', source, { functions: tables[500] });
+  assert.equal(getCachedFluentBundle('en', source, { functions: tables[0] }), first);
+  assert.notEqual(getCachedFluentBundle('en', source, { functions: tables[1] }), second);
+  clearBundleCache();
+  assert.notEqual(getCachedFluentBundle('en', source, { functions: tables[0] }), first);
+});
+
+test('low-level bundle cache normalizes locale aliases and snapshots source arrays safely', () => {
+  clearBundleCache();
+  const sources = ['msg = Original'];
+  sources.map = () => { throw new Error('caller map must not run'); };
+  const bundle = getCachedFluentBundle('en_US', sources);
+  assert.deepEqual(bundle.locales, ['en-US']);
+  assert.equal(getCachedFluentBundle('EN-us', ['msg = Original']), bundle);
+  sources[0] = 'msg = Changed';
+  assert.notEqual(getCachedFluentBundle('en-US', sources), bundle);
+  assert.equal(bundle.formatPattern(bundle.getMessage('msg').value), 'Original');
+
+  const inherited = new Array(1);
+  Object.setPrototypeOf(inherited, Object.assign(Object.create(Array.prototype), { 0: 'msg = Inherited' }));
+  const accessor = [];
+  Object.defineProperty(accessor, 0, { get() { throw new Error('getter must not run'); } });
+  for (const malformed of [inherited, accessor, [null], new Array(1)]) {
+    assert.throws(() => getCachedFluentBundle('en', malformed), /own FTL source strings/);
+  }
+  assert.throws(() => getCachedFluentBundle('../outside', 'msg = Invalid'), /Invalid Fluent bundle locale/);
+});

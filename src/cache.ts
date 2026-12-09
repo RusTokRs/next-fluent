@@ -1,6 +1,7 @@
 import { FluentBundle, FluentResource, type FluentFunction } from '@fluent/bundle';
 import { createDefaultFunctions } from './functions';
 import { stripCatalogBom } from './catalog';
+import { canonicalizeLocale } from './utils';
 
 export interface CreateFluentBundleOptions {
   useIsolating?: boolean;
@@ -65,15 +66,19 @@ interface CachedBundle {
 }
 
 /**
- * Cache keyed by the custom-functions object itself.
- *
- * A bundle built with custom Fluent functions cannot join the shared cache (the
- * functions are part of its behavior), but the same functions object is usually
- * reused — a module-level table, or the stable identity `FluentProvider`
- * maintains — and re-parsing the whole catalog on every request is pure waste.
- * A `WeakMap` keyed by that object keeps the isolation without leaking it.
+ * The function table owns its cached bundles weakly, while one shared LRU
+ * index enforces a global limit across all live tables. The index must not
+ * keep a table's cache alive: custom functions can capture request data.
  */
-const functionBundleCaches = new WeakMap<object, LRUCache<CachedBundle>>();
+interface FunctionCacheBucket {
+  id: number;
+  entries: Map<string, CachedBundle>;
+}
+
+let functionBundleCaches = new WeakMap<object, FunctionCacheBucket>();
+const functionCacheIndex = new Map<string, WeakRef<FunctionCacheBucket>>();
+let nextBucketIdentity = 0;
+
 const functionIdentities = new WeakMap<FluentFunction, number>();
 let nextFunctionIdentity = 0;
 
@@ -94,20 +99,45 @@ function getFunctionSignature(
   return JSON.stringify(entries);
 }
 
-/**
- * Bumped by `clearBundleCache()`. Per-functions caches cannot be enumerated
- * (that is what makes them leak-free), so a clear invalidates them by changing
- * the keys instead.
- */
-let cacheGeneration = 0;
-
-function getFunctionBundleCache(functions: object): LRUCache<CachedBundle> {
-  let cache = functionBundleCaches.get(functions);
-  if (!cache) {
-    cache = new LRUCache<CachedBundle>(MAX_BUNDLE_CACHE);
-    functionBundleCaches.set(functions, cache);
+function getFunctionBundleCache(functions: object): FunctionCacheBucket {
+  let bucket = functionBundleCaches.get(functions);
+  if (!bucket) {
+    bucket = { id: ++nextBucketIdentity, entries: new Map() };
+    functionBundleCaches.set(functions, bucket);
   }
-  return cache;
+  return bucket;
+}
+
+function touchFunctionCache(bucket: FunctionCacheBucket, key: string): void {
+  // The key includes the bucket identity, so separate tables never share
+  // a bundle even if their current function signatures are identical.
+  functionCacheIndex.delete(key);
+  functionCacheIndex.set(key, new WeakRef(bucket));
+  if (functionCacheIndex.size > MAX_BUNDLE_CACHE) {
+    const oldest = functionCacheIndex.keys().next().value;
+    if (oldest !== undefined) {
+      functionCacheIndex.get(oldest)?.deref()?.entries.delete(oldest);
+      functionCacheIndex.delete(oldest);
+    }
+  }
+}
+
+function normalizeSource(raw: string | readonly string[]): string | readonly string[] {
+  if (typeof raw === 'string') return stripCatalogBom(raw);
+  if (!Array.isArray(raw)) {
+    throw new TypeError('[next-fluent] Bundle sources must be FTL text or arrays of FTL strings.');
+  }
+  const sources: string[] = [];
+  for (let index = 0; index < raw.length; index++) {
+    // Read each own data property exactly once, without caller array methods,
+    // inherited entries, getters or an overridden Symbol.species.
+    const descriptor = Object.getOwnPropertyDescriptor(raw, index);
+    if (!descriptor || !('value' in descriptor) || typeof descriptor.value !== 'string') {
+      throw new TypeError('[next-fluent] Bundle source arrays must contain only own FTL source strings.');
+    }
+    sources.push(stripCatalogBom(descriptor.value));
+  }
+  return sources;
 }
 
 function sameSource(a: string | readonly string[], b: string | readonly string[]): boolean {
@@ -132,9 +162,9 @@ export function getCachedFluentBundle(
 ): FluentBundle {
   // A byte-order mark is stripped before hashing so both spellings of the same
   // catalog share one cache entry, and so the first entry survives the parser.
-  const ftlSource: string | readonly string[] = typeof rawSource === 'string'
-    ? stripCatalogBom(rawSource)
-    : rawSource.map(stripCatalogBom);
+  const canonicalLocale = canonicalizeLocale(locale);
+  if (!canonicalLocale) throw new Error('[next-fluent] Invalid Fluent bundle locale.');
+  const ftlSource = normalizeSource(rawSource);
   const useIsolating = options.useIsolating ?? true;
   // Snapshot the function table once: its object identity can stay stable while
   // callers replace entries, so cache identity must include each current value.
@@ -143,22 +173,21 @@ export function getCachedFluentBundle(
   const functionSignature = hasCustomFunctions ? getFunctionSignature(customFunctions) : '';
 
   const sourceHash = computeSourceHash(ftlSource);
-  const cacheKey = `${locale}:iso=${useIsolating}:gen=${cacheGeneration}:fn=${functionSignature ?? 'uncacheable'}:${sourceHash}`;
-  const cache = options.disableCache || (hasCustomFunctions && functionSignature === undefined)
+  const cacheEnabled = !options.disableCache && functionSignature !== undefined;
+  const bucket = cacheEnabled && hasCustomFunctions && options.functions
+    ? getFunctionBundleCache(options.functions)
+    : undefined;
+  const cacheKey = `${bucket?.id ?? 0}:${canonicalLocale}:iso=${useIsolating}:fn=${functionSignature ?? 'uncacheable'}:${sourceHash}`;
+  const cached = !cacheEnabled
     ? undefined
-    : hasCustomFunctions
-      ? getFunctionBundleCache(options.functions as object)
-      : bundleCache;
-
-  if (cache) {
-    const cached = cache.get(cacheKey);
-    if (cached && sameSource(cached.source, ftlSource)) {
-      return cached.bundle;
-    }
+    : bucket ? bucket.entries.get(cacheKey) : bundleCache.get(cacheKey);
+  if (cached && sameSource(cached.source, ftlSource)) {
+    if (bucket) touchFunctionCache(bucket, cacheKey);
+    return cached.bundle;
   }
 
-  const defaultFunctions = createDefaultFunctions(locale);
-  const bundle = new FluentBundle(locale, {
+  const defaultFunctions = createDefaultFunctions(canonicalLocale);
+  const bundle = new FluentBundle(canonicalLocale, {
     useIsolating,
     functions: {
       ...defaultFunctions,
@@ -183,18 +212,24 @@ export function getCachedFluentBundle(
     bundle.addResource(resource, { allowOverrides: true });
   }
 
-  if (cache) {
-    cache.set(cacheKey, {
-      source: typeof ftlSource === 'string' ? ftlSource : [...ftlSource],
-      bundle,
-    });
+  if (cacheEnabled) {
+    const entry = { source: ftlSource, bundle };
+    if (bucket) {
+      bucket.entries.set(cacheKey, entry);
+      touchFunctionCache(bucket, cacheKey);
+    } else {
+      bundleCache.set(cacheKey, entry);
+    }
   }
 
   return bundle;
 }
 
 export function clearBundleCache(): void {
-  cacheGeneration++;
+  // Drop the weak ownership map itself, not just its lookup generation.
+  // Live function tables must not retain old bundles after a clear.
+  functionBundleCaches = new WeakMap();
+  functionCacheIndex.clear();
   resourceCache.clear();
   bundleCache.clear();
 }

@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Bundle cache bounds and input snapshots)
+
+- Enforce a shared 500-entry LRU budget across custom-function tables without strongly retaining their closures; release all custom cache entries on clear.
+- Normalize locale aliases at the low-level bundle cache boundary and snapshot FTL source arrays without invoking caller-controlled array methods or inherited entries.
+
 ### Fixed (Regional message inheritance and provider parity)
 
 - Resolve missing messages from configured regional parent catalogs before the default locale, retaining explicit fallback overrides.

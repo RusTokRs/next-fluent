@@ -17,7 +17,7 @@ The high-performance Project Fluent alternative to `next-intl`.
 - **Production Error Handling**: `onError` / `getMessageFallback` with typed `FluentErrorCode`s instead of hard-coded `console` noise.
 - **Cacheable Responses**: the locale cookie is only written on document requests when the stored value changes — a returning visitor never invalidates a cached page — and responses whose locale was *detected* rather than spelled in the URL carry `Vary: Accept-Language, Cookie`, so a shared cache cannot replay one visitor's language to the next. The first hit from a cookie-less client does carry `Set-Cookie`; prefixed pages such as `/ru/about` stay shared-cacheable.
 - **SEO**: automatic `Link: <url>; rel="alternate"; hreflang="…"` headers for every localized route, `x-default` included when there is no domain routing.
-- **Bounded LRU Caching**: Resource and bundle caches verify exact source equality even when 32-bit hashes collide.
+- **Bounded LRU Caching**: Resource and bundle caches verify exact source equality even when 32-bit hashes collide. Custom-function bundles share a global 500-entry LRU budget across all function tables, with weak ownership so discarded tables do not retain request-specific closures. `clearBundleCache()` drops all ordinary and custom-function cache entries.
 - **Clean Standards**: Uses standard `NEXT_LOCALE` cookie and `x-next-locale` headers.
 
 ---
