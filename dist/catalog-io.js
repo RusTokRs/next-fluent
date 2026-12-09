@@ -157,10 +157,14 @@ function catalogSnapshot(input) {
     }
     const files = isDirectory ? collectCatalogFiles(input) : [input];
     const root = isDirectory ? input : path.dirname(input);
-    return files.map((file) => {
-      const stats = fs.statSync(file);
-      return path.relative(root, file) + ":" + stats.mtimeMs + ":" + stats.ctimeMs + ":" + stats.size + ":" + stats.ino;
-    }).sort().join("|");
+    return JSON.stringify([
+      targetStats.dev,
+      targetStats.ino,
+      files.map((file) => {
+        const stats = fs.statSync(file);
+        return [path.relative(root, file), stats.dev, stats.ino, stats.mtimeMs, stats.ctimeMs, stats.size];
+      })
+    ]);
   } catch {
     return null;
   }
@@ -213,6 +217,7 @@ function watchCatalogs(input, output, handlers = {}) {
         handlers.onError?.(normalizeWatcherError(error));
       }
     }, 50);
+    if (handlers.unref) timer.unref?.();
   };
   const stop = () => {
     if (stopped) return;
@@ -284,6 +289,7 @@ function watchCatalogs(input, output, handlers = {}) {
     startPolling(catalogSnapshot(input));
     return stop;
   }
+  startPolling(initialSignature);
   watcher.on("error", (error) => {
     if (stopped) return;
     handlers.onError?.(error);

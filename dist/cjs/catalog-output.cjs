@@ -157,7 +157,11 @@ function writeCatalogFileAtomically(destination, content, directoryPrefix, stage
   try {
     replaceCatalogOutputStage(stage);
   } finally {
-    cleanupCatalogOutputStage(stage);
+    try {
+      cleanupCatalogOutputStage(stage);
+    } catch (error) {
+      console.warn("[next-fluent] Could not clean up typegen staging directory at " + stage.temporaryDirectory + ": " + (error instanceof Error ? error.message : String(error)));
+    }
   }
 }
 function writeTypegenCatalogOutput(inputFiles, output, content) {
@@ -192,6 +196,7 @@ function writePseudoOutputsTransactionally(files, inputDirectory, generated) {
         stage: null,
         hadPrevious: false,
         previousIdentity: null,
+        stagedIdentity: null,
         installAttempted: false,
         installed: false
       });
@@ -216,6 +221,7 @@ function writePseudoOutputsTransactionally(files, inputDirectory, generated) {
       );
       entry.hadPrevious = Boolean(entry.stage.previousStats);
       entry.previousIdentity = entry.hadPrevious ? fileIdentity(entry.destination, "Pseudo output") : null;
+      entry.stagedIdentity = fileIdentity(entry.stage.stageFile, "Staged pseudo output");
     }
     validateCatalogOutputs(files, destinations, inputDirectory, "pseudo");
     for (const entry of entries) {
@@ -257,16 +263,18 @@ function writePseudoOutputsTransactionally(files, inputDirectory, generated) {
         const destinationExists = pseudoPathExists(entry.destination);
         const backupExists = pseudoPathExists(stage?.backupFile);
         const installed = entry.installed || entry.installAttempted && !stageExists && destinationExists;
-        if (installed && destinationExists) {
-          import_node_fs.default.unlinkSync(entry.destination);
-        }
-        if (backupExists && stage) {
-          const currentDestinationExists = pseudoPathExists(entry.destination);
-          const originalStillPresent = entry.hadPrevious && entry.previousIdentity !== null && currentDestinationExists && fileIdentity(entry.destination, "Pseudo output") === entry.previousIdentity;
-          if (!originalStillPresent) {
-            if (currentDestinationExists) import_node_fs.default.unlinkSync(entry.destination);
-            import_node_fs.default.renameSync(stage.backupFile, entry.destination);
+        if (installed) {
+          const current = import_node_fs.default.lstatSync(entry.destination, { throwIfNoEntry: false });
+          if (!current?.isFile() || entry.stagedIdentity !== null && fileIdentity(entry.destination, "Pseudo output") !== entry.stagedIdentity || import_node_fs.default.readFileSync(entry.destination, "utf8") !== entry.content) {
+            throw new Error("Pseudo output changed during rollback: " + entry.destination);
           }
+          if (backupExists && stage) {
+            import_node_fs.default.renameSync(stage.backupFile, entry.destination);
+          } else {
+            import_node_fs.default.unlinkSync(entry.destination);
+          }
+        } else if (backupExists && stage && !destinationExists) {
+          throw new Error("Pseudo output disappeared during rollback: " + entry.destination);
         }
       } catch (rollbackError) {
         rollbackErrors.push(
