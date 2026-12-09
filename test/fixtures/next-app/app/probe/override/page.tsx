@@ -1,5 +1,5 @@
 import { headers } from 'next/headers';
-import { createI18n } from '@rustokrs/next-fluent/server';
+import { createI18n } from '@rustokrs/next-fluent/factory';
 import {
   getFormatter,
   getRequestConfigSnapshot,

@@ -21,6 +21,7 @@ import { defineRouting } from '@rustokrs/next-fluent/routing';
 import {
   assertSafeHref,
   createNavigation,
+  createNavigationWithLocale,
   formatUrlObject,
   isExternalUrl,
   resolveLocalizedPathname,
@@ -60,6 +61,7 @@ export {
   hasLocale,
   assertSafeHref,
   createNavigation,
+  createNavigationWithLocale,
   formatUrlObject,
   isExternalUrl,
   resolveLocalizedPathname,

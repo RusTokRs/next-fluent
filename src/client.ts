@@ -27,7 +27,7 @@ export type { FormattedMessageProps };
 export { createFormatter };
 
 interface FluentContextValue {
-  locale: string;
+  locale?: string;
   bundle: FluentBundle | null;
   messages?: MessageSource;
   fallbackLocale?: string;
@@ -45,7 +45,6 @@ interface FluentContextValue {
 }
 
 const FluentContext = createContext<FluentContextValue>({
-  locale: 'en',
   bundle: null,
   fallbackBundle: null,
   debug: false,
@@ -54,8 +53,8 @@ const FluentContext = createContext<FluentContextValue>({
 /**
  * Keeps the identity of a `functions` prop stable across renders.
  *
- * `getCachedFluentBundle` disables the bundle cache whenever custom functions
- * are present, and the provider memoizes on the `functions` reference — so the
+ * Custom-function bundles are cached by function-table identity, and the
+ * provider memoizes on the `functions` reference — so the
  * common `functions={{ plural }}` literal rebuilt the whole catalog (and every
  * descendant translator) on each render. Comparing the entries lets the same
  * functions keep one identity; genuinely new closures still rebuild, as they
@@ -111,8 +110,15 @@ function normalizeProviderSource(
   source: MessageSource | FluentBundle | undefined
 ): string | readonly string[] | FluentBundle | undefined {
   if (source === undefined) return undefined;
-  if (Array.isArray(source) && !isFluentSourceArray(source)) {
-    throw new TypeError('[next-fluent] Catalog arrays must contain only FTL source strings.');
+  if (Array.isArray(source)) {
+    if (!isFluentSourceArray(source)) {
+      throw new TypeError('[next-fluent] Catalog arrays must contain only FTL source strings.');
+    }
+    // Never expose the caller-owned array through context: another consumer
+    // could mutate it while the memoized bundle still uses its old contents.
+    const snapshot: string[] = [];
+    for (let index = 0; index < source.length; index++) snapshot.push(source[index]);
+    return Object.freeze(snapshot);
   }
   return isJsonCatalog(source) ? jsonToFluent(source) : source;
 }
@@ -200,7 +206,6 @@ export function FluentProvider({
       });
     }
     return normalizedMessages;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [locale, normalizedMessages, stableFunctions, useIsolating]);
 
   const fallbackBundle = useMemo<FluentBundle | null>(() => {
@@ -214,7 +219,6 @@ export function FluentProvider({
       });
     }
     return normalizedFallbackMessages;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fallbackLocale, normalizedFallbackMessages, stableFunctions, useIsolating]);
 
   const resolvedFallbackBundles = useMemo<readonly FluentBundle[] | undefined>(() => {
@@ -283,9 +287,9 @@ export function FluentProvider({
   return React.createElement(FluentContext.Provider, { value }, children);
 }
 
-export function useLocale(): string {
+export function useLocale(defaultLocale = 'en'): string {
   const context = useContext(FluentContext);
-  return context.locale;
+  return context.locale ?? defaultLocale;
 }
 
 export function useTimeZone(): string {
@@ -319,27 +323,28 @@ export function useFormatter(): Formatter {
 
 export function useNow(options?: { updateInterval?: number }): Date {
   const context = useContext(FluentContext);
-  const contextNow = context.now;
-  // A fixed, server/client-stable instant keeps hydration consistent. Without
-  // a provider-supplied `now`, the live clock starts ticking after mount.
-  const [now, setNow] = useState<Date>(() => new Date(contextNow?.getTime() ?? 0));
+  const seed = context.now?.getTime();
+  // Compare instants, not Date identities. Recreating the same Date prop
+  // must not reset a running clock. New provider instants are visible in
+  // the render that receives them, not only after an effect.
+  const [clock, setClock] = useState(() => ({ seed, instant: seed ?? 0 }));
   const interval = options?.updateInterval;
+  const ticking = interval !== undefined && Number.isInteger(interval) &&
+    interval > 0 && interval <= 2_147_483_647;
 
   useEffect(() => {
-    if (contextNow) {
-      setNow(new Date(contextNow.getTime()));
-    } else {
-      setNow(new Date());
-    }
-  }, [contextNow]);
+    setClock({ seed, instant: seed ?? Date.now() });
+  }, [seed]);
 
   useEffect(() => {
-    if (!interval || interval <= 0) return;
-    const timer = setInterval(() => setNow(new Date()), interval);
+    if (!ticking) return;
+    const timer = setInterval(() => setClock({ seed, instant: Date.now() }), interval);
     return () => clearInterval(timer);
-  }, [interval]);
+  }, [seed, ticking, interval]);
 
-  return new Date(now.getTime());
+  const instant = seed !== undefined && (!ticking || !Object.is(clock.seed, seed))
+    ? seed : clock.instant;
+  return new Date(instant);
 }
 
 export function useTranslations<Namespace extends string>(
@@ -426,8 +431,8 @@ type LocalizedLinkProps = Omit<
 
 export const LocalizedLink = forwardRef<HTMLAnchorElement, LocalizedLinkProps>(
   function LocalizedLink({ navConfig, href, locale: propLocale, forcePrefix, ...rest }, ref) {
-    const currentLocale = useLocale();
-    const targetLocale = propLocale ?? currentLocale ?? navConfig.defaultLocale;
+    const currentLocale = useLocale(navConfig.defaultLocale);
+    const targetLocale = propLocale ?? currentLocale;
     const localizedHref = switchLocaleHref(
       resolveLocalizedPathname({ href, locale: targetLocale, forcePrefix }, navConfig),
       propLocale,

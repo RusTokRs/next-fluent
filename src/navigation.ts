@@ -84,7 +84,7 @@ export function createNavigationWithLocale<Locales extends readonly string[] = r
   Link.displayName = 'I18nLink';
 
   function usePathname(): string {
-    const currentLocale = useLocale();
+    const currentLocale = useLocale(defaultLocale);
     // `usePathname` from next/navigation reads context and returns null outside
     // the router instead of throwing, so it is called unconditionally.
     const nextPathname = useNextPathname() || '';
@@ -116,7 +116,7 @@ export function createNavigationWithLocale<Locales extends readonly string[] = r
     // `next/navigation` throws outside the App Router, which is the expected
     // contract for this hook (a silent no-op stub hides real wiring bugs).
     const router = useNextRouter();
-    const currentLocale = useLocale();
+    const currentLocale = useLocale(defaultLocale);
 
     return useMemo(
       () => ({

@@ -46,6 +46,11 @@ export interface I18nRuntime {
   readonly navigation: Navigation;
 }
 
+function systemTimeZone(): string {
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone; }
+  catch { return 'UTC'; }
+}
+
 export function createI18n(input: I18nConfig): I18nRuntime {
   const config = snapshotRoutingConfig(input);
   validateI18nConfig(config);
@@ -178,7 +183,7 @@ export function createI18n(input: I18nConfig): I18nRuntime {
       // call another application's loader or inherit its locale/format presets.
       if (requestConfig) return createFormatter({
         locale,
-        timeZone: requestedTimeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+        timeZone: requestedTimeZone ?? systemTimeZone(),
       });
       return getServerFormatter({ locale, timeZone: requestedTimeZone });
     },

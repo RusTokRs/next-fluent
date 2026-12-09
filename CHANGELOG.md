@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Client provider snapshots and locale defaults)
+
+- Detach and freeze provider catalog arrays before exposing them through context; preserve nested provider isolation.
+- Resolve navigation's configured default without a provider; keep the standalone locale hook's established default.
+- Make provider clock changes immediately visible, compare Date timestamps rather than object identity, and reject invalid timer intervals by not starting a timer.
+- Register the V141 navigation helper in the client size fixture and correct the factory import in the integration probe.
+
 ### Fixed (Instance locale and request configuration isolation)
 
 - Isolate automatic instance locale detection and instance navigation from other runtime instances; retain explicit request locale pins.

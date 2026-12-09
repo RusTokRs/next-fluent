@@ -425,6 +425,12 @@ config (or of `<FluentServerProvider>`), so server and client render the same
 instant. Without one — a bare `FluentProvider` with no `now` — the server-side
 render uses the epoch (`1970-01-01T00:00:00Z`, hydration-safe) and the live clock
 starts right after mount; pass `now` when the SSR HTML has to show the real date.
+Provider `now` changes are visible immediately, and recreating a Date with the
+same timestamp does not reset a running clock. Only positive integer update
+intervals up to 2,147,483,647 ms start a timer. `useMessages()` returns a detached,
+frozen snapshot of FTL source arrays; replace provider catalog props rather than
+mutating them in place. Without a provider, navigation uses its configured
+default locale, while standalone `useLocale()` still defaults to `en`.
 
 ### Rich Text & React Node Interpolation
 

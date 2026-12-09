@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { FluentProvider, useNow, useTranslations } from '../dist/client.js';
+import { FluentProvider, useNow, useTranslations, useMessages, useLocale } from '../dist/client.js';
+import { createNavigation } from '../dist/navigation.js';
 import { createFluentBundle } from '../dist/bundle.js';
 
 function MutateNow({ value }) {
@@ -69,4 +70,52 @@ test('FluentProvider composes fallbackMessages before additional fallbackBundles
     )
   );
   assert.equal(markup, '<output>Привет|English|Deutsch|Default fallback</output>');
+});
+
+
+test('catalog source arrays are detached immutable snapshots for consumers', () => {
+  const sources = ['msg = Original'];
+  function MutateSource() {
+    const messages = useMessages();
+    assert.ok(Object.isFrozen(messages));
+    assert.notEqual(messages, sources);
+    assert.throws(() => { messages[0] = 'msg = Consumer edit'; }, TypeError);
+    sources[0] = 'msg = Caller edit';
+    return null;
+  }
+  function ReadSource() {
+    const t = useTranslations();
+    return React.createElement('output', null, useMessages()[0] + '|' + t('msg'));
+  }
+  const markup = renderToStaticMarkup(React.createElement(FluentProvider,
+    { locale: 'en', messages: sources },
+    React.createElement(React.Fragment, null, React.createElement(MutateSource), React.createElement(ReadSource))));
+  assert.equal(markup, '<output>msg = Original|Original</output>');
+  assert.equal(sources[0], 'msg = Caller edit');
+});
+
+test('locale hooks keep the public en default but navigation uses its configured default without a provider', () => {
+  const nav = createNavigation({ locales: ['de', 'fr'], defaultLocale: 'de', localePrefix: 'always' });
+  function Locales() {
+    return React.createElement('output', null, useLocale() + '|' + useLocale('de'));
+  }
+  assert.equal(renderToStaticMarkup(React.createElement(Locales)), '<output>en|de</output>');
+  const link = renderToStaticMarkup(React.createElement(nav.Link, { href: '/about' }, 'About'));
+  assert.match(link, /href="\/de\/about"/);
+  const wrapped = renderToStaticMarkup(React.createElement(FluentProvider, { locale: 'fr', messages: '' },
+    React.createElement(nav.Link, { href: '/about' }, 'About')));
+  assert.match(wrapped, /href="\/fr\/about"/);
+});
+
+test('nested providers keep their own time, locale and catalog snapshots', () => {
+  function Read() {
+    const t = useTranslations();
+    return React.createElement('output', null, useLocale() + ':' + useNow().getTime() + ':' + t('msg'));
+  }
+  const tree = React.createElement(FluentProvider, { locale: 'en', messages: 'msg = Outer', now: new Date(42) },
+    React.createElement(React.Fragment, null,
+      React.createElement(Read),
+      React.createElement(FluentProvider, { locale: 'de', messages: 'msg = Inner', now: new Date(84) }, React.createElement(Read)),
+      React.createElement(Read)));
+  assert.equal(renderToStaticMarkup(tree), '<output>en:42:Outer</output><output>de:84:Inner</output><output>en:42:Outer</output>');
 });
