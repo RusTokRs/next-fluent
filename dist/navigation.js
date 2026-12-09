@@ -25,6 +25,9 @@ function canPersistLocaleSwitch(config) {
   return cookieOptions.localeCookie !== false && (cookieOptions.localeDetection !== false || cookieOptions.localeCookie !== void 0);
 }
 function createNavigation(input) {
+  return createNavigationWithLocale(input);
+}
+function createNavigationWithLocale(input, readRequestLocale = requestLocale) {
   const config = snapshotRoutingConfig(input);
   validateI18nConfig({
     locales: config.locales,
@@ -42,7 +45,7 @@ function createNavigation(input) {
   });
   Link.displayName = "I18nLink";
   function usePathname() {
-    const currentLocale = useLocale();
+    const currentLocale = useLocale(defaultLocale);
     const nextPathname = useNextPathname() || "";
     let rawPathname = nextPathname;
     if (!rawPathname) return rawPathname;
@@ -62,7 +65,7 @@ function createNavigation(input) {
   }
   function useRouter() {
     const router = useNextRouter();
-    const currentLocale = useLocale();
+    const currentLocale = useLocale(defaultLocale);
     return useMemo(
       () => ({
         ...router,
@@ -135,7 +138,7 @@ function createNavigation(input) {
     return [href, { ...rest, ...extra }];
   }
   function redirectLocale(explicit) {
-    return explicit ?? requestLocale() ?? defaultLocale;
+    return explicit ?? readRequestLocale() ?? defaultLocale;
   }
   function redirect(url, options) {
     const [href, opts] = redirectArgs(url, options);
@@ -162,6 +165,7 @@ function createNavigation(input) {
 export {
   assertSafeHref,
   createNavigation,
+  createNavigationWithLocale,
   formatUrlObject,
   isExternalUrl2 as isExternalUrl,
   resolveLocalizedPathname2 as resolveLocalizedPathname

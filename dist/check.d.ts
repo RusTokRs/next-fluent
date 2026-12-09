@@ -6,7 +6,7 @@ import { type MessageSource } from './catalog.js';
  * compares every locale against a reference catalog and reports keys that are
  * missing, unexpected, duplicated or unparsable — before the app ships.
  */
-export type CatalogIssueKind = 'missing' | 'extra' | 'duplicate' | 'parse-error';
+export type CatalogIssueKind = 'missing' | 'extra' | 'duplicate' | 'parse-error' | 'missing-reference' | 'cyclic-reference' | 'argument-mismatch';
 export interface CatalogIssue {
     kind: CatalogIssueKind;
     locale: string;

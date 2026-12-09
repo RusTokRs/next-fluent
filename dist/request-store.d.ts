@@ -13,6 +13,10 @@ import type { Formats, GetMessageFallbackFn, OnErrorFn, RichTranslationValues } 
  */
 export interface RequestStore {
     locale?: string;
+    /** @internal Distinguish an explicit pin from automatically detected locale. */
+    localeExplicit?: boolean;
+    /** @internal Invalidates in-flight reads after a locale switch. */
+    localeRevision?: number;
     timeZone?: string;
     now?: Date;
     defaultTranslationValues?: RichTranslationValues;

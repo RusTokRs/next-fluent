@@ -23,6 +23,7 @@ let globalConfigFn = null;
 let globalLocales = ["en"];
 let globalDefaultLocale = "en";
 let globalLocalesConfigured = false;
+let globalConfigRevision = 0;
 const VALID_SERVER_COOKIE_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 function snapshotServerLocales(locales) {
   if (locales === void 0) return void 0;
@@ -73,9 +74,11 @@ function configureServerI18n(config) {
     globalLocalesConfigured = true;
   }
   globalDefaultLocale = localesProvided || globalLocalesConfigured ? matchSupportedLocale(defaultLocale, locales) ?? defaultLocale : canonicalizeLocale(defaultLocale) ?? defaultLocale;
+  globalConfigRevision++;
 }
 function setRequestConfig(fn) {
   globalConfigFn = fn ?? null;
+  globalConfigRevision++;
   return fn;
 }
 function getRequestConfig() {
@@ -112,6 +115,7 @@ function setRequestLocale(locale, locales) {
   }
   const store = getRequestStore();
   if (store.locale !== void 0 && canonicalizeLocale(store.locale) !== canonicalizeLocale(matched)) {
+    store.localeRevision = (store.localeRevision ?? 0) + 1;
     store.defaultTranslationValues = void 0;
     store.timeZone = void 0;
     store.now = void 0;
@@ -123,8 +127,15 @@ function setRequestLocale(locale, locales) {
     store.bundles.clear();
   }
   store.locale = matched;
+  store.localeExplicit = true;
 }
-async function getLocale(options) {
+function getLocale(options) {
+  return resolveRequestLocale(options, false);
+}
+function getInstanceLocale(options) {
+  return resolveRequestLocale(options, true);
+}
+async function resolveRequestLocale(options, instanceScoped) {
   if (options !== void 0) {
     if (typeof options !== "object" || options === null || Array.isArray(options)) {
       throw new Error("[next-fluent] getLocale options must be a plain object.");
@@ -154,7 +165,15 @@ async function getLocale(options) {
   }
   const defLocale = allowedLocales ? matchSupportedLocale(requestedDefaultLocale, allowedLocales) ?? requestedDefaultLocale : canonicalizeLocale(requestedDefaultLocale) ?? requestedDefaultLocale;
   const store = getRequestStore();
-  const resolveStoredLocale = () => resolveStoredRequestLocale(store.locale, allowedLocales ?? configuredLocales, requestedLocales);
+  const resolveStoredLocale = () => resolveStoredRequestLocale(
+    instanceScoped && !store.localeExplicit ? void 0 : store.locale,
+    allowedLocales ?? configuredLocales,
+    requestedLocales
+  );
+  const remember = (locale) => {
+    if (!instanceScoped) store.locale = locale;
+    return locale;
+  };
   const storedLocale = resolveStoredLocale();
   if (storedLocale !== void 0) return storedLocale;
   const headerKey = suppliedHeaderName ?? "x-next-locale";
@@ -166,54 +185,50 @@ async function getLocale(options) {
   let cookieStore;
   try {
     const { headers, cookies } = await import("next/headers.js").catch(() => import("next/headers"));
-    headerStore = await headers();
-    cookieStore = await cookies();
+    [headerStore, cookieStore] = await Promise.all([
+      Promise.resolve().then(() => headers()).catch(() => void 0),
+      Promise.resolve().then(() => cookies()).catch(() => void 0)
+    ]);
   } catch {
   }
   const concurrentStoredLocale = resolveStoredLocale();
   if (concurrentStoredLocale !== void 0) return concurrentStoredLocale;
-  if (headerStore && cookieStore) {
-    const rawHeader = headerStore.get(headerKey);
+  if (headerStore || cookieStore) {
+    const rawHeader = headerStore?.get(headerKey);
     if (allowedLocales) {
       const validHeaderLocale = matchSupportedLocale(rawHeader, allowedLocales);
       if (validHeaderLocale) {
-        store.locale = validHeaderLocale;
-        return validHeaderLocale;
+        return remember(validHeaderLocale);
       }
     } else if (rawHeader) {
       const canonical = canonicalizeLocale(rawHeader);
       if (canonical) {
-        store.locale = canonical;
-        return canonical;
+        return remember(canonical);
       }
     }
     for (const cName of cookieList) {
-      const cVal = cookieStore.get(cName)?.value;
+      const cVal = cookieStore?.get(cName)?.value;
       if (allowedLocales) {
         const validCookieLocale = matchSupportedLocale(cVal, allowedLocales);
         if (validCookieLocale) {
-          store.locale = validCookieLocale;
-          return validCookieLocale;
+          return remember(validCookieLocale);
         }
       } else if (cVal) {
         const canonical = canonicalizeLocale(cVal);
         if (canonical) {
-          store.locale = canonical;
-          return canonical;
+          return remember(canonical);
         }
       }
     }
-    const acceptLang = headerStore.get("accept-language");
+    const acceptLang = headerStore?.get("accept-language");
     if (acceptLang && allowedLocales) {
       const resolved = resolveAcceptLanguage(acceptLang, allowedLocales, defLocale);
       if (resolved) {
-        store.locale = resolved;
-        return resolved;
+        return remember(resolved);
       }
     }
   }
-  store.locale = defLocale;
-  return defLocale;
+  return remember(defLocale);
 }
 function isRequestConfigFn(value) {
   return typeof value === "function";
@@ -243,6 +258,8 @@ async function resolveConfigFn() {
 }
 function captureConfigRead(override) {
   const instanceScoped = override !== void 0;
+  const revision = globalConfigRevision;
+  const localeRevision = getRequestStore().localeRevision ?? 0;
   const locales = globalLocales;
   const defaultLocale = globalDefaultLocale;
   let loader = override ?? globalConfigFn;
@@ -250,6 +267,7 @@ function captureConfigRead(override) {
   const hadLoader = loader !== null;
   return {
     instanceScoped,
+    revision: instanceScoped ? 0 : revision,
     locales,
     defaultLocale,
     hadLoader,
@@ -261,12 +279,12 @@ function captureConfigRead(override) {
       });
     },
     isCurrent() {
-      return !instanceScoped && loader === globalConfigFn && locales === globalLocales && defaultLocale === globalDefaultLocale;
+      return !instanceScoped && revision === globalConfigRevision && localeRevision === (getRequestStore().localeRevision ?? 0) && loader === globalConfigFn && locales === globalLocales && defaultLocale === globalDefaultLocale;
     }
   };
 }
 const runConfigFn = cache(
-  (fn, locale, namespaceKey) => {
+  (fn, locale, namespaceKey, _revision) => {
     const namespace = namespaceSelectionFromCacheKey(namespaceKey);
     return Promise.resolve().then(() => fn({ locale, namespace })).then((result) => snapshotRequestConfigResult(result));
   }
@@ -285,7 +303,7 @@ async function loadConfig(locale, read, namespace, inferFallback = true, publish
   const configFn = await read.getLoader();
   if (!configFn) return { locale, messages: "" };
   const result = snapshotRequestConfigResult(
-    await runConfigFn(configFn, locale, namespaceKey)
+    await runConfigFn(configFn, locale, namespaceKey, read.revision)
   );
   if (!result || typeof result.messages !== "string" && !isFluentSourceArray(result.messages) && !isJsonCatalog(result.messages)) {
     throw new Error(
@@ -339,6 +357,9 @@ async function getMessages(localeArg) {
   const read = captureConfigRead();
   const locale = localeArg === void 0 ? await getLocale() : localeArg;
   return (await loadConfig(locale, read)).messages;
+}
+async function getInstanceMessages(locale, loader) {
+  return (await loadConfig(locale, captureConfigRead(loader), void 0, false, false)).messages;
 }
 async function getRequestConfigSnapshot(localeArg, namespace) {
   const read = captureConfigRead();
@@ -546,6 +567,8 @@ export {
   forLocale,
   getFormats,
   getFormatter,
+  getInstanceLocale,
+  getInstanceMessages,
   getLocale,
   getMessages,
   getNow,

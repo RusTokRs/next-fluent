@@ -1,5 +1,106 @@
 import { effectiveMessages, parseFtlSources } from "./ftl-parse.js";
+import { Visitor } from "@fluent/syntax";
 import { toFluentSource } from "./catalog.js";
+class PatternReferences extends Visitor {
+  references = /* @__PURE__ */ new Set();
+  variables = /* @__PURE__ */ new Set();
+  visitMessageReference(node) {
+    this.references.add(node.id.name + (node.attribute ? "." + node.attribute.name : ""));
+    this.genericVisit(node);
+  }
+  visitTermReference(node) {
+    this.references.add("-" + node.id.name + (node.attribute ? "." + node.attribute.name : ""));
+    this.genericVisit(node);
+  }
+  visitVariableReference(node) {
+    this.variables.add(node.id.name);
+    this.genericVisit(node);
+  }
+}
+function buildReferenceGraph(resource) {
+  const graph = /* @__PURE__ */ new Map();
+  const add = (key, pattern) => {
+    const refs = new PatternReferences();
+    refs.visit(pattern);
+    graph.set(key, refs);
+  };
+  const terms = /* @__PURE__ */ new Map();
+  for (const entry of resource.body) {
+    if (entry.type === "Term") terms.set(entry.id.name, entry);
+  }
+  for (const entry of effectiveMessages(resource).values()) {
+    if (entry.value) add(entry.id.name, entry.value);
+    for (const attr of entry.attributes) add(entry.id.name + "." + attr.id.name, attr.value);
+  }
+  for (const [id, term] of terms) {
+    add("-" + id, term.value);
+    for (const attr of term.attributes) add("-" + id + "." + attr.id.name, attr.value);
+  }
+  return graph;
+}
+function checkReferences(graph, locale) {
+  const issues = [];
+  for (const [key, refs] of graph) {
+    for (const target of refs.references) {
+      if (!graph.has(target)) {
+        issues.push({
+          kind: "missing-reference",
+          locale,
+          key,
+          message: `"${key}" references "${target}", which has no matching value or attribute in this catalog.`
+        });
+      }
+    }
+  }
+  const active = /* @__PURE__ */ new Set();
+  const complete = /* @__PURE__ */ new Set();
+  for (const key of graph.keys()) {
+    if (complete.has(key)) continue;
+    const stack = [{ key, edges: graph.get(key).references.values() }];
+    active.add(key);
+    while (stack.length > 0) {
+      const current = stack[stack.length - 1];
+      const next = current.edges.next();
+      if (next.done) {
+        active.delete(current.key);
+        complete.add(current.key);
+        stack.pop();
+        continue;
+      }
+      const target = next.value;
+      if (active.has(target)) {
+        issues.push({
+          kind: "cyclic-reference",
+          locale,
+          key: current.key,
+          message: `Potential cyclic reference: "${current.key}" references active ancestor "${target}".`
+        });
+      } else if (!complete.has(target)) {
+        const node = graph.get(target);
+        if (!node) continue;
+        active.add(target);
+        stack.push({ key: target, edges: node.references.values() });
+      }
+    }
+  }
+  return issues;
+}
+function callerVariables(graph, key) {
+  const variables = /* @__PURE__ */ new Set();
+  const visited = /* @__PURE__ */ new Set([key]);
+  const queue = [key];
+  for (let cursor = 0; cursor < queue.length; cursor++) {
+    const node = graph.get(queue[cursor]);
+    if (!node) continue;
+    for (const variable of node.variables) variables.add(variable);
+    for (const target of node.references) {
+      if (target.startsWith("-") || visited.has(target)) continue;
+      visited.add(target);
+      queue.push(target);
+    }
+  }
+  return variables;
+}
 function collectKeys(source) {
   const resource = parseFtlSources(source, "The catalog");
   const keys = /* @__PURE__ */ new Set();
@@ -16,17 +117,18 @@ function collectKeys(source) {
       parseErrors.push(entry.content.split("\n")[0].slice(0, 120));
       continue;
     }
-    if (entry.type !== "Message") continue;
-    if (declaredIds.has(entry.id.name)) duplicates.add(entry.id.name);
-    declaredIds.add(entry.id.name);
-    if (entry.value) add(entry.id.name);
-    for (const attr of entry.attributes) add(`${entry.id.name}.${attr.id.name}`);
+    if (entry.type !== "Message" && entry.type !== "Term") continue;
+    const id = (entry.type === "Term" ? "-" : "") + entry.id.name;
+    if (declaredIds.has(id)) duplicates.add(id);
+    declaredIds.add(id);
+    if (entry.value) add(id);
+    for (const attr of entry.attributes) add(`${id}.${attr.id.name}`);
   }
   for (const entry of effectiveMessages(resource).values()) {
     if (entry.value) keys.add(entry.id.name);
     for (const attr of entry.attributes) keys.add(`${entry.id.name}.${attr.id.name}`);
   }
-  return { keys, duplicates: [...duplicates], parseErrors };
+  return { keys, duplicates: [...duplicates], parseErrors, graph: buildReferenceGraph(resource) };
 }
 function checkCatalogs(catalogs, options = {}) {
   const locales = Object.keys(catalogs);
@@ -70,10 +172,22 @@ function checkCatalogs(catalogs, options = {}) {
         message: `"${key}" is defined more than once; Fluent keeps the last definition.`
       });
     }
+    issues.push(...checkReferences(current.graph, locale));
     if (locale === referenceLocale) continue;
     for (const key of [...reference.keys].sort()) {
       if (!current.keys.has(key)) {
         issues.push({ kind: "missing", locale, key, message: `"${key}" is missing.` });
+        continue;
+      }
+      const expected = callerVariables(reference.graph, key);
+      const added = [...callerVariables(current.graph, key)].filter((name) => !expected.has(name)).sort();
+      if (added.length > 0) {
+        issues.push({
+          kind: "argument-mismatch",
+          locale,
+          key,
+          message: `"${key}" requires additional variable(s) not present in ${referenceLocale}: ${added.map((name) => "$" + name).join(", ")}.`
+        });
       }
     }
     if (options.reportExtra !== false) {

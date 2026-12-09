@@ -1,5 +1,6 @@
 import { effectiveMessages, parseFtlSources } from "./ftl-parse.js";
-import { buildKeyCandidates } from "./utils.js";
+import { buildKeyCandidates, withKebabKey } from "./utils.js";
+import { Visitor } from "@fluent/syntax";
 import { toFluentSource } from "./catalog.js";
 const CALL_METHODS = ["raw", "rich", "attrs", "plain", "has"];
 const FACTORIES = ["useTranslations", "getTranslations", "createTranslator"];
@@ -1060,25 +1061,54 @@ function collectCallSites(file) {
   }
   return { bindings, sites };
 }
+class UsageReferences extends Visitor {
+  keys = /* @__PURE__ */ new Set();
+  visitMessageReference(node) {
+    this.keys.add(node.id.name + (node.attribute ? "." + node.attribute.name : ""));
+    this.genericVisit(node);
+  }
+  visitTermReference(node) {
+    this.keys.add("-" + node.id.name + (node.attribute ? "." + node.attribute.name : ""));
+    this.genericVisit(node);
+  }
+}
 function indexCatalog(source) {
   const resource = parseFtlSources(toFluentSource(source), "The catalog");
   const keys = /* @__PURE__ */ new Set();
   const withAttributes = /* @__PURE__ */ new Set();
   const withValue = /* @__PURE__ */ new Set();
   const attributeOnly = /* @__PURE__ */ new Set();
+  const dependencies = /* @__PURE__ */ new Map();
+  const addDependencies = (key, pattern) => {
+    const collector = new UsageReferences();
+    collector.visit(pattern);
+    dependencies.set(key, collector.keys);
+  };
   for (const entry of effectiveMessages(resource).values()) {
     if (entry.value) {
       keys.add(entry.id.name);
       withValue.add(entry.id.name);
+      addDependencies(entry.id.name, entry.value);
     } else if (entry.attributes.length > 0) {
       attributeOnly.add(entry.id.name);
     }
     for (const attr of entry.attributes) {
       keys.add(`${entry.id.name}.${attr.id.name}`);
       withAttributes.add(entry.id.name);
+      addDependencies(entry.id.name + "." + attr.id.name, attr.value);
     }
   }
-  return { keys, withAttributes, withValue, attributeOnly };
+  const terms = /* @__PURE__ */ new Map();
+  for (const entry of resource.body) {
+    if (entry.type === "Term") terms.set(entry.id.name, entry);
+  }
+  for (const entry of terms.values()) {
+    addDependencies("-" + entry.id.name, entry.value);
+    for (const attr of entry.attributes) {
+      addDependencies("-" + entry.id.name + "." + attr.id.name, attr.value);
+    }
+  }
+  return { keys, withAttributes, withValue, attributeOnly, dependencies };
 }
 function findInAnyNamespace(index, key, accept) {
   const consider = (candidate) => {
@@ -1113,7 +1143,8 @@ function analyzeUsage(catalogs, sources, options = {}) {
     keys: /* @__PURE__ */ new Set(),
     withAttributes: /* @__PURE__ */ new Set(),
     withValue: /* @__PURE__ */ new Set(),
-    attributeOnly: /* @__PURE__ */ new Set()
+    attributeOnly: /* @__PURE__ */ new Set(),
+    dependencies: /* @__PURE__ */ new Map()
   };
   const ignore = options.ignore ?? [];
   const usedKeys = /* @__PURE__ */ new Set();
@@ -1148,9 +1179,36 @@ function analyzeUsage(catalogs, sources, options = {}) {
       }
       const readsAttributes = site.method === "attrs" || site.method === "raw" || site.method === "has";
       const accept = (candidate) => index.keys.has(candidate) || readsAttributes && index.attributeOnly.has(candidate);
-      const resolved = site.namespaceKnown ? buildKeyCandidates(site.namespace, key).find(accept) : findInAnyNamespace(index, key, accept);
+      const candidates = buildKeyCandidates(site.namespace, key);
+      const resolveCandidate = (candidate) => {
+        if (accept(candidate)) return candidate;
+        const dot = candidate.lastIndexOf(".");
+        if (dot === -1) return void 0;
+        const owner = candidate.slice(0, dot);
+        const actualOwner = index.withValue.has(owner) || index.attributeOnly.has(owner) ? owner : withKebabKey(owner);
+        const attribute = actualOwner + candidate.slice(dot);
+        return index.keys.has(attribute) ? attribute : void 0;
+      };
+      if (site.method === "attrs" && site.namespaceKnown) {
+        const owners = [...new Set(candidates.filter((candidate) => index.withAttributes.has(candidate)))];
+        if (owners.length > 0) {
+          const seen = /* @__PURE__ */ new Set();
+          for (const owner of owners) {
+            if (index.withValue.has(owner)) usedKeys.add(owner);
+            for (const candidate of index.keys) {
+              if (!candidate.startsWith(owner + ".")) continue;
+              const attr = candidate.slice(owner.length + 1);
+              if (seen.has(attr)) continue;
+              seen.add(attr);
+              usedKeys.add(candidate);
+            }
+          }
+          continue;
+        }
+      }
+      const resolved = site.namespaceKnown ? candidates.map(resolveCandidate).find((candidate) => candidate !== void 0) : findInAnyNamespace(index, key, accept);
       if (resolved) {
-        usedKeys.add(resolved);
+        if (index.keys.has(resolved)) usedKeys.add(resolved);
         if (site.method === "attrs" || site.method === "raw" && !index.withValue.has(resolved)) {
           for (const candidate of index.keys) {
             if (candidate.startsWith(`${resolved}.`)) usedKeys.add(candidate);
@@ -1196,6 +1254,16 @@ function analyzeUsage(catalogs, sources, options = {}) {
         line: site.line,
         message: `"${key}" is used in ${file.path} but is missing from ${referenceLocale || "the catalog"}.`
       });
+    }
+  }
+  const visited = new Set(usedKeys);
+  const queue = [...usedKeys];
+  for (let cursor = 0; cursor < queue.length; cursor++) {
+    for (const dependency of index.dependencies.get(queue[cursor]) ?? []) {
+      if (visited.has(dependency)) continue;
+      visited.add(dependency);
+      queue.push(dependency);
+      if (index.keys.has(dependency)) usedKeys.add(dependency);
     }
   }
   if (options.reportUnused !== false) {

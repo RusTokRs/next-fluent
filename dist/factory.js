@@ -1,17 +1,26 @@
 import { createI18nMiddleware } from "./middleware.js";
-import { createNavigation } from "./navigation.js";
+import { createNavigationWithLocale } from "./navigation.js";
+import { cache } from "react";
+import { getRequestStore } from "./request-store.js";
+import { createFormatter } from "./formatter.js";
 import {
   forLocale,
   getFormatter as getServerFormatter,
-  getLocale,
+  getInstanceLocale,
+  getInstanceMessages,
   getMessages as getServerMessages
 } from "./server.js";
 import { canonicalizeLocale, matchSupportedLocale, validateI18nConfig } from "./utils.js";
 import { snapshotRoutingConfig } from "./routing.js";
-import { isFluentSourceArray, isJsonCatalog } from "./catalog.js";
-import { snapshotRequestConfigResult } from "./request-config-snapshot.js";
 import { snapshotTranslationOptions } from "./translation-options.js";
 import { automaticCatalogFallbacks } from "./catalog-fallbacks.js";
+function systemTimeZone() {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone;
+  } catch {
+    return "UTC";
+  }
+}
 function createI18n(input) {
   const config = snapshotRoutingConfig(input);
   validateI18nConfig(config);
@@ -59,23 +68,36 @@ function createI18n(input) {
     headerName: config.headerName,
     cookieName: config.cookieName
   };
-  const navigationInstance = createNavigation({
+  const instanceStore = cache(() => ({}));
+  const resolveLocale = async () => {
+    const locale = await getInstanceLocale(serverOptions);
+    const local = instanceStore();
+    local.locale = locale;
+    local.revision = getRequestStore().localeRevision ?? 0;
+    return locale;
+  };
+  const navigationInstance = createNavigationWithLocale({
     locales: config.locales,
     defaultLocale: config.defaultLocale,
     localePrefix: config.localePrefix,
     pathnames: config.pathnames,
     domains: config.domains,
     basePath: config.basePath
+  }, () => {
+    const request = getRequestStore();
+    if (request.localeExplicit) return request.locale;
+    const local = instanceStore();
+    return local.revision === (request.localeRevision ?? 0) ? local.locale : void 0;
   });
   return {
     config,
     middleware: middlewareFn,
     navigation: navigationInstance,
-    getLocale: () => getLocale(serverOptions),
+    getLocale: resolveLocale,
     getTranslations: async (options) => {
       const snapshot = typeof options === "object" && options ? snapshotTranslationOptions(options) : options;
       const explicitLocale = typeof snapshot === "object" && snapshot ? snapshot.locale : void 0;
-      const locale = explicitLocale === void 0 ? await getLocale(serverOptions) : resolveConfiguredLocale(explicitLocale);
+      const locale = explicitLocale === void 0 ? await resolveLocale() : resolveConfiguredLocale(explicitLocale);
       return forLocale(locale, toForLocaleOptions(locale, snapshot));
     },
     forLocale: (locale, options) => {
@@ -83,22 +105,18 @@ function createI18n(input) {
       return forLocale(targetLocale, toForLocaleOptions(targetLocale, options));
     },
     getMessages: async (locale) => {
-      const targetLocale = locale === void 0 ? await getLocale(serverOptions) : resolveConfiguredLocale(locale);
-      if (loadMessages) {
-        const messages = await loadMessages(targetLocale);
-        if (typeof messages !== "string" && !isFluentSourceArray(messages) && !isJsonCatalog(messages)) {
-          throw new Error(
-            "[next-fluent] Request config must return messages as FTL text, an array of FTL sources, or a JSON catalog object."
-          );
-        }
-        return snapshotRequestConfigResult({ messages }).messages;
-      }
+      const targetLocale = locale === void 0 ? await resolveLocale() : resolveConfiguredLocale(locale);
+      if (requestConfig) return getInstanceMessages(targetLocale, requestConfig);
       return getServerMessages(targetLocale);
     },
     getFormatter: async (options) => {
       const requestedLocale = options?.locale;
       const requestedTimeZone = options?.timeZone;
-      const locale = requestedLocale === void 0 ? await getLocale(serverOptions) : resolveConfiguredLocale(requestedLocale);
+      const locale = requestedLocale === void 0 ? await resolveLocale() : resolveConfiguredLocale(requestedLocale);
+      if (requestConfig) return createFormatter({
+        locale,
+        timeZone: requestedTimeZone ?? systemTimeZone()
+      });
       return getServerFormatter({ locale, timeZone: requestedTimeZone });
     },
     getStaticParams: () => {

@@ -8,7 +8,6 @@ import { isFluentSourceArray, isJsonCatalog, jsonToFluent } from "./catalog.js";
 import { createFormatter } from "./formatter.js";
 import { resolveLocalizedPathname, switchLocaleHref } from "./nav-url.js";
 const FluentContext = createContext({
-  locale: "en",
   bundle: null,
   fallbackBundle: null,
   debug: false
@@ -33,8 +32,13 @@ function isCatalogText(source) {
 }
 function normalizeProviderSource(source) {
   if (source === void 0) return void 0;
-  if (Array.isArray(source) && !isFluentSourceArray(source)) {
-    throw new TypeError("[next-fluent] Catalog arrays must contain only FTL source strings.");
+  if (Array.isArray(source)) {
+    if (!isFluentSourceArray(source)) {
+      throw new TypeError("[next-fluent] Catalog arrays must contain only FTL source strings.");
+    }
+    const snapshot = [];
+    for (let index = 0; index < source.length; index++) snapshot.push(source[index]);
+    return Object.freeze(snapshot);
   }
   return isJsonCatalog(source) ? jsonToFluent(source) : source;
 }
@@ -158,9 +162,9 @@ function FluentProvider({
   );
   return React.createElement(FluentContext.Provider, { value }, children);
 }
-function useLocale() {
+function useLocale(defaultLocale = "en") {
   const context = useContext(FluentContext);
-  return context.locale;
+  return context.locale ?? defaultLocale;
 }
 function useTimeZone() {
   const context = useContext(FluentContext);
@@ -189,22 +193,20 @@ function useFormatter() {
 }
 function useNow(options) {
   const context = useContext(FluentContext);
-  const contextNow = context.now;
-  const [now, setNow] = useState(() => new Date(contextNow?.getTime() ?? 0));
+  const seed = context.now?.getTime();
+  const [clock, setClock] = useState(() => ({ seed, instant: seed ?? 0 }));
   const interval = options?.updateInterval;
+  const ticking = interval !== void 0 && Number.isInteger(interval) && interval > 0 && interval <= 2147483647;
   useEffect(() => {
-    if (contextNow) {
-      setNow(new Date(contextNow.getTime()));
-    } else {
-      setNow(/* @__PURE__ */ new Date());
-    }
-  }, [contextNow]);
+    setClock({ seed, instant: seed ?? Date.now() });
+  }, [seed]);
   useEffect(() => {
-    if (!interval || interval <= 0) return;
-    const timer = setInterval(() => setNow(/* @__PURE__ */ new Date()), interval);
+    if (!ticking) return;
+    const timer = setInterval(() => setClock({ seed, instant: Date.now() }), interval);
     return () => clearInterval(timer);
-  }, [interval]);
-  return new Date(now.getTime());
+  }, [seed, ticking, interval]);
+  const instant = seed !== void 0 && (!ticking || !Object.is(clock.seed, seed)) ? seed : clock.instant;
+  return new Date(instant);
 }
 function useTranslations(namespace) {
   const context = useContext(FluentContext);
@@ -258,8 +260,8 @@ function FormattedMessage({
 }
 const LocalizedLink = forwardRef(
   function LocalizedLink2({ navConfig, href, locale: propLocale, forcePrefix, ...rest }, ref) {
-    const currentLocale = useLocale();
-    const targetLocale = propLocale ?? currentLocale ?? navConfig.defaultLocale;
+    const currentLocale = useLocale(navConfig.defaultLocale);
+    const targetLocale = propLocale ?? currentLocale;
     const localizedHref = switchLocaleHref(
       resolveLocalizedPathname({ href, locale: targetLocale, forcePrefix }, navConfig),
       propLocale,

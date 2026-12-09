@@ -39,7 +39,11 @@ export declare function getRequestConfig(): RequestConfigFn | null;
 export { getRequestStore, type RequestStore } from './request-store.js';
 export declare function setRequestLocale(locale: string, locales?: readonly string[]): void;
 export declare function getLocale(options?: ServerI18nOptions): Promise<string>;
+/** @internal Resolve an instance without publishing automatic detection globally. */
+export declare function getInstanceLocale(options: ServerI18nOptions): Promise<string>;
 export declare function getMessages(localeArg?: string): Promise<MessageSource>;
+/** @internal Read the same isolated loader snapshot used by instance translations. */
+export declare function getInstanceMessages(locale: string, loader: RequestConfigFn): Promise<MessageSource>;
 /**
  * Return caller-owned copies of request config data. The public `functions`
  * map is mutable, but changing it never changes the frozen private function

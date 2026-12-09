@@ -7,7 +7,7 @@ import type { LocalizedLinkConfig, NavigationHref } from './types.js';
 export type { FormattedMessageProps };
 export { createFormatter };
 interface FluentContextValue {
-    locale: string;
+    locale?: string;
     bundle: FluentBundle | null;
     messages?: MessageSource;
     fallbackLocale?: string;
@@ -53,7 +53,7 @@ export interface FluentProviderProps {
     children: React.ReactNode;
 }
 export declare function FluentProvider({ locale, messages, fallbackLocale, fallbackMessages, fallbackCatalogs, fallbackBundles, timeZone, now, functions, defaultTranslationValues, debug, strictNamespace, formats, useIsolating, onError, getMessageFallback, children, }: FluentProviderProps): React.FunctionComponentElement<React.ProviderProps<FluentContextValue>>;
-export declare function useLocale(): string;
+export declare function useLocale(defaultLocale?: string): string;
 export declare function useTimeZone(): string;
 /** Raw catalog (FTL text) provided to the current `FluentProvider`. */
 export declare function useMessages(): MessageSource | undefined;
