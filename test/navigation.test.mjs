@@ -306,3 +306,24 @@ test('absolute host URL objects retain query parameters and fragments', () => {
     href: { host: 'example.com', pathname: '/docs', query: 'tag=a&tag=b' },
   }, config), 'https://example.com/docs?tag=a&tag=b');
 });
+
+
+test('redirects support direct and wrapped dynamic URL objects without losing query data', () => {
+  const nav = createNavigation({
+    locales: ['en', 'ru'], defaultLocale: 'en',
+    pathnames: {
+      '/items/[id]': { en: '/items/[id]', ru: '/tovary/[id]' },
+      '/docs/[[...rest]]': { en: '/docs/[[...rest]]', ru: '/dokumenty/[[...rest]]' },
+    },
+  });
+  assert.throws(() => nav.redirect({
+    href: { pathname: '/items/[id]', query: { id: 42, page: 2 }, hash: 'info' },
+    locale: 'ru',
+  }, 'push'), (error) => error.digest === 'NEXT_REDIRECT;push;/ru/tovary/42?page=2#info;307;');
+  assert.throws(() => nav.permanentRedirect({
+    pathname: '/docs/[[...rest]]', query: { page: 2 },
+  }, { locale: 'ru' }), (error) => error.digest === 'NEXT_REDIRECT;replace;/ru/dokumenty?page=2;308;');
+  assert.throws(() => nav.redirect({
+    href: '/items/42', query: { page: 2 },
+  }, { locale: 'ru' }), (error) => error.digest === 'NEXT_REDIRECT;replace;/ru/tovary/42?page=2;307;');
+});

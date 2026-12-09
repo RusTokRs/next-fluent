@@ -270,6 +270,7 @@ console.log(JSON.stringify(Object.keys(c)));`],
       path.join(consumer, 'app.mts'),
       `import createNextFluentPlugin from '@rustokrs/next-fluent/plugin';\n` +
         `import { defineRouting } from '@rustokrs/next-fluent/routing';\n` +
+        `import { createNavigation } from '@rustokrs/next-fluent/navigation';\n` +
         `import { createI18nMiddleware } from '@rustokrs/next-fluent/middleware';\n` +
         `import { getTranslations } from '@rustokrs/next-fluent/server';\n` +
         `import { readCatalogFromRoot } from '@rustokrs/next-fluent/catalog-reader';\n` +
@@ -281,6 +282,18 @@ console.log(JSON.stringify(Object.keys(c)));`],
         `const withNextFluent: ReturnType<typeof createNextFluentPlugin> = createNextFluentPlugin();\n\n` +
         `export default withNextFluent({ reactStrictMode: true });\n` +
         `export { middleware };\n` +
+        `const nav = createNavigation(defineRouting({ locales: ['en', 'ru'], defaultLocale: 'en', pathnames: { '/item/[id]': '/item/[id]', '/docs/[[...slug]]': '/docs/[[...slug]]', '/files/[...path]': '/files/[...path]' } }));\n` +
+        `nav.getPathname({ href: { pathname: '/docs/[[...slug]]' } });\n` +
+        `nav.getPathname({ href: { pathname: '/item/[id]', query: { id: 42 } } });\n` +
+        `// @ts-expect-error Single path segment is not an array.\n` +
+        `nav.getPathname({ href: { pathname: '/item/[id]', query: { id: ['x'] } } });\n` +
+        `// @ts-expect-error Required catch-all cannot be empty.\n` +
+        `nav.getPathname({ href: { pathname: '/files/[...path]', query: { path: [] } } });\n` +
+        `export function routeRedirect() {\n` +
+        `  // @ts-expect-error Wrapped redirect must reject unknown routes.\n` +
+        `  nav.redirect({ href: '/unknown' });\n` +
+        `  nav.redirect({ href: { pathname: '/item/[id]', query: { id: 42 } }, locale: 'ru' });\n` +
+        `}\n` +
         `export async function render(locale: 'en' | 'ru') {\n` +
         `  const t = await getTranslations({ locale });\n` +
         `  return t('greeting');\n` +

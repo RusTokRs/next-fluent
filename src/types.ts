@@ -203,25 +203,36 @@ export interface UrlObject {
 
 export type Href = string | UrlObject;
 
-type RouteParamName<Param extends string> = Param extends `...${infer Name}`
-  ? Name
-  : Param extends `[...${infer Name}`
-    ? Name
-    : Param;
-type RouteParams<Path extends string> = Path extends `${string}[${infer Param}]${infer Rest}`
-  ? RouteParamName<Param> | RouteParams<Rest>
-  : never;
+// Match whole route segments, just as the runtime parser does. Keep the
+// optionality and cardinality of each parameter instead of reducing the
+// template to a union of names.
+type RouteScalar = string | number | bigint | boolean;
+type RouteSegmentParams<Segment extends string> =
+  Segment extends `[[...${infer Name}]]`
+    ? { [K in Name]?: RouteScalar | readonly RouteScalar[] }
+    : Segment extends `[...${infer Name}]`
+      ? { [K in Name]: RouteScalar | readonly [RouteScalar, ...RouteScalar[]] }
+      : Segment extends `[${infer Name}]`
+        ? { [K in Name]: RouteScalar }
+        : Record<never, never>;
+type RouteParams<Path extends string> =
+  Path extends `${infer Segment}/${infer Rest}`
+    ? RouteSegmentParams<Segment> & RouteParams<Rest>
+    : RouteSegmentParams<Path>;
+type RouteQuery<Path extends string> =
+  keyof RouteParams<Path> extends never
+    ? { query?: UrlObject['query'] }
+    : {} extends RouteParams<Path>
+      ? { query?: RouteParams<Path> & Record<string, unknown> }
+      : { query: RouteParams<Path> & Record<string, unknown> };
 type RouteUrlObject<Routes extends string> = {
   [Path in Routes]: Omit<UrlObject, 'pathname' | 'query'> & {
     pathname: Path;
-    query: [RouteParams<Path>] extends [never]
-      ? UrlObject['query']
-      : Record<RouteParams<Path>, string | number | readonly (string | number)[]> & Record<string, unknown>;
-  };
+  } & RouteQuery<Path>;
 }[Routes];
 type StaticRouteKeys<Routes extends string> =
   Routes extends unknown
-    ? [RouteParams<Routes>] extends [never]
+    ? keyof RouteParams<Routes> extends never
       ? Routes
       : never
     : never;
@@ -284,11 +295,11 @@ export interface Navigation<
     refresh(): void;
   };
   redirect(
-    url: Extract<NavigationHref<Routes>, string> | ({ href: string } & NavigationRedirectOptions<Locales>),
+    url: NavigationHref<Routes> | ({ href: NavigationHref<Routes> } & NavigationRedirectOptions<Locales>),
     options?: NavigationRedirectOptions<Locales> | 'push' | 'replace'
   ): never;
   permanentRedirect(
-    url: Extract<NavigationHref<Routes>, string> | ({ href: string } & NavigationRedirectOptions<Locales>),
+    url: NavigationHref<Routes> | ({ href: NavigationHref<Routes> } & NavigationRedirectOptions<Locales>),
     options?: NavigationRedirectOptions<Locales> | 'push' | 'replace'
   ): never;
   getPathname(
@@ -299,7 +310,7 @@ export interface Navigation<
 }
 
 export interface NavigationRedirectOptions<Locales extends readonly string[] = readonly string[]> {
-  locale?: Locales[number] | string;
+  locale?: Locales[number];
   type?: 'push' | 'replace';
   forcePrefix?: boolean;
 }

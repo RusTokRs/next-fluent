@@ -185,15 +185,28 @@ export function createNavigation<Locales extends readonly string[] = readonly st
     forcePrefix?: boolean;
   };
 
+  type RedirectEnvelope = { href: Href } & RedirectOptions;
+  type RedirectInput = Href | RedirectEnvelope;
+
+  function isRedirectEnvelope(url: UrlObject | RedirectEnvelope): url is RedirectEnvelope {
+    if (url.href === undefined || url.href === null) return false;
+    if (typeof url.href === 'object') return true;
+    // A direct UrlObject may use href as a shorthand together with query,
+    // hash or authority fields. Preserve those fields instead of treating it
+    // as a wrapper around a plain string.
+    return !['pathname', 'query', 'search', 'hash', 'host', 'hostname',
+      'protocol', 'port', 'auth', 'slashes'].some((key) => Object.hasOwn(url, key));
+  }
+
   // Accepts this library's `(url, options)` shape and next-intl's
   // `({ href, locale, forcePrefix }, type)` shape, so migrating does not mean
   // rewriting every call site.
   function redirectArgs(
-    url: string | ({ href: string } & RedirectOptions),
+    url: RedirectInput,
     more?: RedirectOptions | 'push' | 'replace'
-  ): [string, RedirectOptions] {
+  ): [Href, RedirectOptions] {
     const extra = typeof more === 'string' ? { type: more } : (more ?? {});
-    if (typeof url === 'string') return [url, extra];
+    if (typeof url === 'string' || !isRedirectEnvelope(url)) return [url, extra];
     const { href, ...rest } = url;
     return [href, { ...rest, ...extra }];
   }
@@ -218,7 +231,7 @@ export function createNavigation<Locales extends readonly string[] = readonly st
   }
 
   function redirect(
-    url: string | ({ href: string } & RedirectOptions),
+    url: RedirectInput,
     options?: RedirectOptions | 'push' | 'replace'
   ): never {
     const [href, opts] = redirectArgs(url, options);
@@ -230,7 +243,7 @@ export function createNavigation<Locales extends readonly string[] = readonly st
   }
 
   function permanentRedirect(
-    url: string | ({ href: string } & RedirectOptions),
+    url: RedirectInput,
     options?: RedirectOptions | 'push' | 'replace'
   ): never {
     const [href, opts] = redirectArgs(url, options);

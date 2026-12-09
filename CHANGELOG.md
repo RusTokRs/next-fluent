@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Typed route parameters and redirects)
+
+- Preserve single, required catch-all and optional catch-all parameter cardinality in route types, allowing optional-only and static URL objects without query.
+- Preserve route and locale inference in both redirect helpers, including wrapped hrefs, and support direct and wrapped dynamic URL objects at runtime.
+- Extend installed-consumer checks to cover the corrected navigation contracts on TypeScript 5.1 and the repository compiler.
+
 ### Fixed (Concrete route matching and URL query preservation)
 
 - Treat incoming middleware, rewrite and hreflang paths as concrete URL values rather than unfilled developer templates; retain strict template validation for navigation inputs.

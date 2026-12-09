@@ -168,6 +168,12 @@ regardless of declaration order. A concrete parent wins over an optional empty
 tail. Public URLs are ranked using the locale's translated templates; internal
 fallbacks use the internal templates. Explicit parameterized internal templates
 in URL objects retain their identity before query parameters are substituted.
+Typed URL objects require scalar values for `[id]`, a scalar or non-empty tuple
+for `[...slug]`, and an optional scalar or array for `[[...slug]]`. An ordinary
+array of unknown length must be checked for non-emptiness before it is passed
+to a typed required catch-all. Static and optional-only routes can omit `query`.
+Both `redirect()` and `permanentRedirect()` accept the same typed URL objects
+as `getPathname()`, directly or inside the `{ href, locale }` wrapper.
 Middleware and internal URL rewrites instead treat incoming paths as concrete
 values, including literal brackets. Optional catch-all routes with an empty
 path tail preserve same-named query parameters in alternate links. Absolute

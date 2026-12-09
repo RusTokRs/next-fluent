@@ -272,3 +272,45 @@ void immutableRoutingConsumer;
 setRequestConfig(() => ({ messages: '', fallbackLocales: [123] }));
 // @ts-expect-error Serializable fallback catalogs must contain a message source.
 createElement(FluentProvider, { locale: 'en', messages: '', fallbackCatalogs: [{ locale: 'de' }], children: null });
+
+
+// V133: every navigation entry retains route identity and parameter cardinality.
+const typedRoutes = createNavigation(defineRouting({
+  locales: ['en', 'ru'], defaultLocale: 'en',
+  pathnames: {
+    '/about': '/about',
+    '/items/[id]': '/items/[id]',
+    '/files/[...slug]': '/files/[...slug]',
+    '/docs/[[...rest]]': '/docs/[[...rest]]',
+    '/teams/[team]/[[...tail]]': '/teams/[team]/[[...tail]]',
+  },
+}));
+typedRoutes.getPathname({ href: { pathname: '/about' } });
+typedRoutes.getPathname({ href: { pathname: '/docs/[[...rest]]' } });
+typedRoutes.getPathname({ href: { pathname: '/docs/[[...rest]]', query: { rest: [], page: 2 } } });
+typedRoutes.getPathname({ href: { pathname: '/items/[id]', query: { id: 1n } } });
+typedRoutes.getPathname({ href: { pathname: '/files/[...slug]', query: { slug: ['a', 'b'] } } });
+typedRoutes.getPathname({ href: { pathname: '/teams/[team]/[[...tail]]', query: { team: 'core' } } });
+// @ts-expect-error Single-segment parameters cannot be arrays
+typedRoutes.getPathname({ href: { pathname: '/items/[id]', query: { id: ['a'] } } });
+// @ts-expect-error Required catch-all must contain at least one segment
+typedRoutes.getPathname({ href: { pathname: '/files/[...slug]', query: { slug: [] } } });
+// @ts-expect-error Required catch-all cannot omit its query
+typedRoutes.getPathname({ href: { pathname: '/files/[...slug]' } });
+// @ts-expect-error Optional tail does not make the required team optional
+typedRoutes.getPathname({ href: { pathname: '/teams/[team]/[[...tail]]', query: { tail: [] } } });
+// @ts-expect-error Optional catch-all values must be valid route scalars
+typedRoutes.getPathname({ href: { pathname: '/docs/[[...rest]]', query: { rest: { bad: true } } } });
+
+function typedRedirectConsumer() {
+  typedRoutes.redirect({ href: { pathname: '/items/[id]', query: { id: 42 } }, locale: 'ru' });
+  typedRoutes.permanentRedirect({ pathname: '/files/[...slug]', query: { slug: 'a' } });
+  typedRoutes.redirect({ href: '/about' }, 'replace');
+  // @ts-expect-error Wrapped redirects must reject unknown routes
+  typedRoutes.redirect({ href: '/unknown' });
+  // @ts-expect-error Wrapped redirects must require dynamic parameters
+  typedRoutes.redirect({ href: { pathname: '/items/[id]', query: {} } });
+  // @ts-expect-error Redirect locale inference must match other navigation methods
+  typedRoutes.permanentRedirect('/about', { locale: 'fr' });
+}
+void typedRedirectConsumer;
