@@ -483,3 +483,25 @@ test('createI18n uses its own defaultLocale for incomplete catalogs and respects
   assert.equal(overridden('only-default'), 'only-default');
   assert.deepEqual(calls, ['ru', 'de']);
 });
+
+
+test('request-config fallbackMessages inherit the configured default locale identity', async () => {
+  const previous = server.getRequestConfig();
+  server.configureServerI18n({ locales: ['fr', 'de'], defaultLocale: 'fr' });
+  server.setRequestConfig(({ locale }) => ({
+    locale,
+    messages: '',
+    fallbackMessages: 'price = { NUMBER($amount) }',
+  }));
+  try {
+    const t = await server.forLocale('fr');
+    const actual = t('price', { amount: 1234.5 }).replace(/[\u2068\u2069]/g, '');
+    assert.equal(actual, new Intl.NumberFormat('fr').format(1234.5));
+
+    const provider = await FluentServerProvider({ locale: 'fr', children: 'client' });
+    assert.equal(provider.props.fallbackLocale, 'fr');
+  } finally {
+    server.setRequestConfig(previous ?? undefined);
+    server.configureServerI18n({ locales: ['en'], defaultLocale: 'en' });
+  }
+});

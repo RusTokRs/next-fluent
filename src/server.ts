@@ -459,7 +459,8 @@ async function loadConfig(
   // A missing translation in a request locale falls back to the application's
   // default catalog. An explicit fallbackLocale remains authoritative.
   const effectiveFallbackLocale = normalizedResult.fallbackLocale ??
-    (canonicalizeLocale(effectiveLocale)?.toLowerCase() !== canonicalizeLocale(globalDefaultLocale)?.toLowerCase()
+    (normalizedResult.fallbackMessages !== undefined ||
+      canonicalizeLocale(effectiveLocale)?.toLowerCase() !== canonicalizeLocale(globalDefaultLocale)?.toLowerCase()
       ? globalDefaultLocale
       : undefined);
   const resolvedResult = normalizedResult.fallbackLocale === undefined && effectiveFallbackLocale !== undefined
@@ -685,7 +686,12 @@ export async function forLocale(
     : await loadConfig(locale, requestConfig, namespace);
   const effectiveLocale = config?.locale ?? locale;
   fallbackLocale ??= config?.fallbackLocale;
-  if (
+  fallbackMessages ??= config?.fallbackMessages;
+  if (fallbackLocale === undefined && fallbackMessages !== undefined) {
+    // A direct fallback catalog is associated with the configured default
+    // locale unless the caller explicitly names another fallbackLocale.
+    fallbackLocale = globalDefaultLocale;
+  } else if (
     fallbackLocale === undefined &&
     (requestConfig !== undefined || globalConfigFn !== null) &&
     canonicalizeLocale(effectiveLocale)?.toLowerCase() !== canonicalizeLocale(globalDefaultLocale)?.toLowerCase()
@@ -694,7 +700,6 @@ export async function forLocale(
     // catalog whenever a request loader is available.
     fallbackLocale = globalDefaultLocale;
   }
-  fallbackMessages ??= config?.fallbackMessages;
   const requestDefaults = !requestConfig && isCurrentRequestLocale(effectiveLocale) ? store : undefined;
   defaultTranslationValues ??= config?.defaultTranslationValues ?? requestDefaults?.defaultTranslationValues;
   strictNamespace ??= config?.strictNamespace ?? requestDefaults?.strictNamespace;
