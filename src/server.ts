@@ -473,7 +473,6 @@ async function loadConfig(
   }
   // Instance-scoped loaders and configs for other locales must not leak
   // side-channel values into the active request's shared store.
-  const effectiveLocale = normalizedResult.locale ?? locale;
   if (!override && isCurrentRequestLocale(effectiveLocale)) {
     const store = getRequestStore();
     store.defaultTranslationValues ??= snapshotRichTranslationValues(normalizedResult.defaultTranslationValues);

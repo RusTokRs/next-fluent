@@ -76,7 +76,6 @@ export function createI18n(input: I18nConfig): I18nRuntime {
     : undefined;
 
   const toForLocaleOptions = (
-    locale: string,
     options?: string | (RuntimeForLocaleOptions & Pick<GetTranslationsOptions, 'locale'>)
   ): ForLocaleOptions => {
     let base: ForLocaleOptions;
@@ -130,14 +129,14 @@ export function createI18n(input: I18nConfig): I18nRuntime {
       const locale = explicitLocale === undefined
         ? await getLocale(serverOptions)
         : resolveConfiguredLocale(explicitLocale);
-      return forLocale(locale, toForLocaleOptions(locale, snapshot));
+      return forLocale(locale, toForLocaleOptions(snapshot));
     },
     forLocale: (
       locale: string,
       options?: string | RuntimeForLocaleOptions
     ) => {
       const targetLocale = resolveConfiguredLocale(locale);
-      return forLocale(targetLocale, toForLocaleOptions(targetLocale, options));
+      return forLocale(targetLocale, toForLocaleOptions(options));
     },
     getMessages: async (locale?: string) => {
       const targetLocale = locale === undefined
