@@ -1,6 +1,28 @@
 import { canonicalizeLocale } from "./utils.js";
 import { LRUCache } from "./lru.js";
 const MAX_CACHE_SIZE = 200;
+const DATE_TIME_OPTIONS = [
+  "localeMatcher",
+  "calendar",
+  "numberingSystem",
+  "hour12",
+  "hourCycle",
+  "timeZone",
+  "weekday",
+  "era",
+  "year",
+  "month",
+  "day",
+  "dayPeriod",
+  "hour",
+  "minute",
+  "second",
+  "fractionalSecondDigits",
+  "timeZoneName",
+  "formatMatcher",
+  "dateStyle",
+  "timeStyle"
+];
 const INTL_OPTION_NAMES = /* @__PURE__ */ new Set([
   "calendar",
   "compactDisplay",
@@ -147,14 +169,32 @@ function createFormatter(optionsOrLocale) {
       if (Number.isNaN(date.getTime())) {
         return String(value);
       }
-      const mergedOptions = {
-        ...dtfOptions,
-        timeZone: dtfOptions?.timeZone === void 0 ? timeZone : dtfOptions.timeZone
-      };
+      const mergedOptions = /* @__PURE__ */ Object.create(null);
+      try {
+        for (const name of DATE_TIME_OPTIONS) {
+          const option = dtfOptions?.[name];
+          if (option !== void 0) Object.defineProperty(mergedOptions, name, {
+            value: option,
+            enumerable: true,
+            configurable: true,
+            writable: true
+          });
+        }
+        if (mergedOptions.timeZone === void 0) mergedOptions.timeZone = timeZone;
+      } catch {
+        warnOnce(
+          warnedDateTimes,
+          `options::${locale}::access`,
+          `[next-fluent] Could not read dateTime options for "${locale}"; the value was rendered as an ISO string.`
+        );
+        return date.toISOString();
+      }
       const cacheKey = formatterCacheKey(locale, mergedOptions);
-      let formatter = cacheKey === void 0 ? void 0 : dtfCache.get(cacheKey);
+      const reusable = cacheKey !== void 0 && mergedOptions.timeZone !== void 0;
+      let formatter = reusable ? dtfCache.get(cacheKey) : void 0;
       if (!formatter) {
         let candidate;
+        let usedRuntimeZone = false;
         try {
           candidate = new Intl.DateTimeFormat(locale, mergedOptions);
         } catch {
@@ -204,6 +244,7 @@ function createFormatter(optionsOrLocale) {
               `[next-fluent] Unknown time zone "${requestedTimeZone}" (see \`requestConfig.timeZone\`); using the runtime zone.`
             );
             const { timeZone: _ignored, ...withoutZone } = mergedOptions;
+            usedRuntimeZone = true;
             try {
               candidate = new Intl.DateTimeFormat(locale, withoutZone);
             } catch {
@@ -212,7 +253,7 @@ function createFormatter(optionsOrLocale) {
           }
         }
         formatter = candidate;
-        if (cacheKey !== void 0) dtfCache.set(cacheKey, formatter);
+        if (reusable && !usedRuntimeZone) dtfCache.set(cacheKey, formatter);
       }
       try {
         return formatter.format(date);
@@ -272,18 +313,17 @@ function createFormatter(optionsOrLocale) {
         items = [value];
       } else if (typeof value === "object") {
         try {
-          const iterator = Reflect.get(value, Symbol.iterator);
-          if (typeof iterator !== "function") return fallback();
+          if (typeof Reflect.get(value, Symbol.iterator) !== "function") return fallback();
+          items = Array.from(value);
         } catch {
           return fallback();
         }
-        items = value;
       } else {
         return fallback();
       }
       const fallbackItems = () => {
         try {
-          return Array.from(items).join(", ");
+          return items.join(", ");
         } catch {
           return fallback();
         }

@@ -44,7 +44,7 @@ function getCachedNumberFormat(locale, options) {
   ]);
   let nf = numberFormatCache.get(cacheKey);
   if (!nf) {
-    nf = new Intl.NumberFormat(locale, options);
+    nf = new Intl.NumberFormat(locale, Object.assign(/* @__PURE__ */ Object.create(null), options));
     numberFormatCache.set(cacheKey, nf);
   }
   return nf;
@@ -57,7 +57,7 @@ function displayNumber(raw) {
   } catch {
     return Number.NaN;
   }
-  if (typeof raw === "string" && raw.length <= 256 && /^[+-]?\d+$/.test(raw) && !Number.isSafeInteger(number)) {
+  if (typeof raw === "string" && /^[+-]?\d+$/.test(raw) && !Number.isSafeInteger(number)) {
     try {
       return BigInt(raw);
     } catch {
