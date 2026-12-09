@@ -315,6 +315,8 @@ export interface RequestConfigResult {
   /** FTL text, an array of FTL sources, or a JSON catalog object. */
   messages: MessageSource;
   fallbackLocale?: string;
+  /** Additional fallback catalogs in descending priority. */
+  fallbackLocales?: readonly string[];
   fallbackMessages?: MessageSource;
   defaultTranslationValues?: RichTranslationValues;
   timeZone?: string;

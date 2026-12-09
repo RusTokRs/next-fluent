@@ -1,6 +1,6 @@
 import { isJsonCatalog } from './catalog';
 import type { Formats, RichTranslationValues } from './types';
-import { snapshotFluentFunctions, snapshotRichTranslationValues } from './translation-options';
+import { snapshotFallbackLocales, snapshotFluentFunctions, snapshotRichTranslationValues } from './translation-options';
 
 function isRecord<T>(value: T): value is T & Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -90,6 +90,7 @@ export function snapshotRequestConfigResult(value: unknown): unknown {
     ...value,
     messages: snapshotCatalogSource(value.messages),
     fallbackMessages: snapshotCatalogSource(value.fallbackMessages),
+    fallbackLocales: snapshotFallbackLocales(value.fallbackLocales),
     defaultTranslationValues: isRecord(defaults)
       ? snapshotRichTranslationValues(defaults as RichTranslationValues)
       : defaults,

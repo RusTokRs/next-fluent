@@ -1,4 +1,7 @@
 import test from 'node:test';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { useTranslations } from '../dist/client.js';
 import assert from 'node:assert/strict';
 import * as server from '../dist/server.js';
 import { FluentServerProvider } from '../dist/server-provider.js';
@@ -500,6 +503,141 @@ test('request-config fallbackMessages inherit the configured default locale iden
 
     const provider = await FluentServerProvider({ locale: 'fr', children: 'client' });
     assert.equal(provider.props.fallbackLocale, 'fr');
+  } finally {
+    server.setRequestConfig(previous ?? undefined);
+    server.configureServerI18n({ locales: ['en'], defaultLocale: 'en' });
+  }
+});
+
+
+test('regional catalogs inherit configured parents before default on server and client', async () => {
+  const previous = server.getRequestConfig();
+  const calls = [];
+  const catalogs = {
+    'fr-CA': 'checkout-title = Quebec',
+    fr: 'checkout-title = France\ncheckout-parent = Français\ncheckout-priority = Parent',
+    en: 'checkout-default = English\ncheckout-priority = Default',
+  };
+  server.configureServerI18n({ locales: ['en', 'fr', 'fr-CA'], defaultLocale: 'en' });
+  server.setRequestConfig(({ locale, namespace }) => {
+    calls.push({ locale, namespace });
+    return { locale, messages: catalogs[locale] };
+  });
+  const read = (t) => ['title', 'parent', 'default', 'priority'].map((key) => t(key)).join('|');
+  function Child() {
+    return React.createElement('output', null, read(useTranslations('checkout')));
+  }
+  try {
+    const t = await server.forLocale('fr-CA', 'checkout');
+    assert.equal(read(t), 'Quebec|Français|English|Parent');
+    assert.deepEqual(calls.map(({ locale }) => locale), ['fr-CA', 'fr', 'en']);
+    calls.length = 0;
+    const element = await FluentServerProvider({
+      locale: 'fr-CA', namespace: 'checkout', children: React.createElement(Child),
+    });
+    assert.equal(renderToStaticMarkup(element), '<output>Quebec|Français|English|Parent</output>');
+    assert.deepEqual(calls.map(({ locale }) => locale), ['fr-CA', 'fr', 'en']);
+    assert.ok(calls.every(({ namespace }) => namespace === 'checkout'));
+    calls.length = 0;
+    const override = await server.forLocale('fr-CA', { namespace: 'checkout', fallbackLocale: 'en' });
+    assert.equal(override('priority'), 'Default');
+    assert.deepEqual(calls.map(({ locale }) => locale), ['fr-CA', 'en']);
+
+    const runtime = createI18n({
+      locales: ['en', 'fr', 'fr-CA'], defaultLocale: 'en',
+      loadMessages: (locale) => catalogs[locale],
+    });
+    assert.equal(read(await runtime.forLocale('fr-CA', 'checkout')), read(t));
+  } finally {
+    server.setRequestConfig(previous ?? undefined);
+    server.configureServerI18n({ locales: ['en'], defaultLocale: 'en' });
+  }
+});
+
+test('direct fallback catalogs suppress equivalent loader entries on server and provider', async () => {
+  const previous = server.getRequestConfig();
+  const calls = [];
+  server.setRequestConfig(({ locale }) => {
+    calls.push(locale);
+    return locale === 'fr'
+      ? { locale, messages: '', fallbackLocale: 'en-US', fallbackMessages: 'hello = Direct',
+          fallbackLocales: ['en_US', 'EN-us', 'de'] }
+      : { locale, messages: 'hello = Loaded\nlater = Later' };
+  });
+  function Child() {
+    const t = useTranslations();
+    return React.createElement('output', null, t('hello') + '|' + t('later'));
+  }
+  try {
+    const t = await server.forLocale('fr');
+    assert.equal(t('hello'), 'Direct');
+    assert.equal(t('later'), 'Later');
+    assert.deepEqual(calls, ['fr', 'de']);
+    calls.length = 0;
+    const element = await FluentServerProvider({ locale: 'fr', children: React.createElement(Child) });
+    assert.equal(renderToStaticMarkup(element), '<output>Direct|Later</output>');
+    assert.deepEqual(calls, ['fr', 'de']);
+  } finally {
+    server.setRequestConfig(previous ?? undefined);
+  }
+});
+
+test('request config snapshots validate and copy fallback locale arrays', async () => {
+  const previous = server.getRequestConfig();
+  const locales = ['de'];
+  server.setRequestConfig(({ locale }) => ({ locale, messages: '', fallbackLocales: locales }));
+  try {
+    const snapshot = await server.getRequestConfigSnapshot('en');
+    snapshot.fallbackLocales[0] = 'fr';
+    assert.deepEqual(locales, ['de']);
+    assert.deepEqual((await server.getRequestConfigSnapshot('en')).fallbackLocales, ['de']);
+    server.setRequestConfig(({ locale }) => ({ locale, messages: '', fallbackLocales: ['invalid!!'] }));
+    await assert.rejects(server.getRequestConfigSnapshot('en'), /fallbackLocales/);
+  } finally {
+    server.setRequestConfig(previous ?? undefined);
+  }
+});
+
+
+test('explicit fallback lists override automatic inheritance, including empty lists', async () => {
+  const previous = server.getRequestConfig();
+  const calls = [];
+  const catalogs = {
+    'fr-CA': 'title = Québec',
+    fr: 'priority = Parent',
+    en: 'priority = Default',
+    de: 'priority = Explicit',
+  };
+  server.configureServerI18n({ locales: ['en', 'fr', 'fr-CA', 'de'], defaultLocale: 'en' });
+  server.setRequestConfig(({ locale }) => {
+    calls.push(locale);
+    return { locale, messages: catalogs[locale] };
+  });
+  try {
+    const t = await server.forLocale('fr-CA', { fallbackLocales: ['de', 'en'] });
+    assert.equal(t('priority'), 'Explicit');
+    assert.deepEqual(calls, ['fr-CA', 'de', 'en']);
+    calls.length = 0;
+    const none = await server.forLocale('fr-CA', { fallbackLocales: [] });
+    assert.equal(none.has('priority'), false);
+    assert.deepEqual(calls, ['fr-CA']);
+
+    const runtime = createI18n({
+      locales: ['en', 'fr', 'fr-CA', 'de'], defaultLocale: 'en',
+      loadMessages: (locale) => catalogs[locale],
+    });
+    assert.equal((await runtime.forLocale('fr-CA', { fallbackLocales: ['de', 'en'] }))('priority'), 'Explicit');
+    assert.equal((await runtime.forLocale('fr-CA', { fallbackLocales: [] })).has('priority'), false);
+
+    server.setRequestConfig(({ locale }) => ({
+      locale,
+      messages: catalogs[locale],
+      fallbackLocales: locale === 'fr-CA' ? ['de', 'en'] : undefined,
+    }));
+    assert.equal((await server.forLocale('fr-CA'))('priority'), 'Explicit');
+    const provider = await FluentServerProvider({ locale: 'fr-CA', children: null });
+    assert.equal(provider.props.fallbackLocale, 'de');
+    assert.deepEqual(provider.props.fallbackCatalogs.map(({ locale }) => locale), ['en']);
   } finally {
     server.setRequestConfig(previous ?? undefined);
     server.configureServerI18n({ locales: ['en'], defaultLocale: 'en' });

@@ -40,7 +40,7 @@ export function validateFallbackLocale(value: unknown): string | undefined {
 
 /** Validate own entries before copying: slice() can materialize inherited
  * entries or invoke a caller-supplied array species. */
-function snapshotFallbackLocales(value: unknown): readonly string[] | undefined {
+export function snapshotFallbackLocales(value: unknown): readonly string[] | undefined {
   if (value === undefined) return undefined;
   if (!Array.isArray(value)) {
     throw new Error('[next-fluent] "fallbackLocales" must be an array of locale strings.');

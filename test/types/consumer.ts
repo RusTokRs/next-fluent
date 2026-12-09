@@ -82,6 +82,7 @@ void useMessages();
 setRequestConfig(async ({ locale }) => ({
   locale: locale ?? 'en',
   messages: 'a = b',
+  fallbackLocales: ['de'] as const,
   useIsolating: false,
   formats: { dateTime: { short: { dateStyle: 'short' } }, number: { percent: { style: 'percent' } } },
   onError: (error) => {
@@ -105,6 +106,7 @@ export function ProviderConsumer({ children }: { children: ReactNode }) {
   return createElement(FluentProvider, {
     locale: 'en',
     messages: 'a = b',
+    fallbackCatalogs: [{ locale: 'de', messages: 'a = c' }],
     strictNamespace: true,
     useIsolating: false,
     formats: { number: { percent: { style: 'percent' } } },
@@ -265,3 +267,8 @@ function immutableRoutingConsumer() {
   void locales; void middleware; void factory;
 }
 void immutableRoutingConsumer;
+
+// @ts-expect-error Fallback locale entries must be strings.
+setRequestConfig(() => ({ messages: '', fallbackLocales: [123] }));
+// @ts-expect-error Serializable fallback catalogs must contain a message source.
+createElement(FluentProvider, { locale: 'en', messages: '', fallbackCatalogs: [{ locale: 'de' }], children: null });

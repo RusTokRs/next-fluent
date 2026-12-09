@@ -4,7 +4,7 @@ import { getRequestConfigSnapshot } from './server.js';
 import type { MessageSource } from './catalog';
 import type { NamespaceSelection } from './types';
 import { normalizeNamespaceSelection } from './namespace-selection';
-import { canonicalizeLocale } from './utils';
+import { fallbackLoadLocales } from './catalog-fallbacks';
 
 export interface FluentServerProviderProps {
   children: React.ReactNode;
@@ -41,13 +41,20 @@ export async function FluentServerProvider({ children, locale, namespace }: Flue
   // both the loader and the later catalog-pruning pass.
   const selectedNamespace = normalizeNamespaceSelection(namespace);
   const config = await getRequestConfigSnapshot(locale, selectedNamespace);
-  const fallbackConfig = config.fallbackMessages === undefined &&
-    config.fallbackLocale && canonicalizeLocale(config.fallbackLocale) !== canonicalizeLocale(config.locale)
-    ? await getRequestConfigSnapshot(config.fallbackLocale, selectedNamespace)
-    : undefined;
+  const fallbackConfigs = await Promise.all(
+    fallbackLoadLocales(
+      config.locale, config.fallbackLocale, config.fallbackMessages !== undefined, config.fallbackLocales
+    ).map((target) => getRequestConfigSnapshot(target, selectedNamespace))
+  );
+  const fallbackCatalogs = await Promise.all(fallbackConfigs.map(async (entry) => ({
+    locale: entry.locale,
+    messages: await selectNamespaceMessages(entry.messages, selectedNamespace),
+  })));
+  const direct = config.fallbackMessages !== undefined;
+  const first = direct ? undefined : fallbackCatalogs.shift();
   const [messages, fallbackMessages] = await Promise.all([
     selectNamespaceMessages(config.messages, selectedNamespace),
-    selectNamespaceMessages(config.fallbackMessages ?? fallbackConfig?.messages, selectedNamespace),
+    direct ? selectNamespaceMessages(config.fallbackMessages, selectedNamespace) : first?.messages,
   ]);
   const defaultTranslationValues = config.defaultTranslationValues
     ? Object.fromEntries(Object.entries(config.defaultTranslationValues).filter(([, value]) =>
@@ -64,7 +71,7 @@ export async function FluentServerProvider({ children, locale, namespace }: Flue
   const dropped: string[] = [];
   const quote = (names: string[]) => names.map((name) => `"${name}"`).join(', ');
 
-  const functionNames = [...new Set([...Object.keys(config.functions ?? {}), ...Object.keys(fallbackConfig?.functions ?? {})])];
+  const functionNames = [...new Set([...Object.keys(config.functions ?? {}), ...fallbackConfigs.flatMap((entry) => Object.keys(entry.functions ?? {}))])];
   if (functionNames.length > 0) {
     dropped.push(`Fluent function${functionNames.length === 1 ? '' : 's'} ${quote(functionNames)}`);
   }
@@ -93,8 +100,9 @@ export async function FluentServerProvider({ children, locale, namespace }: Flue
   return React.createElement(FluentProvider, {
     locale: config.locale,
     messages,
-    fallbackLocale: fallbackConfig?.locale ?? config.fallbackLocale,
+    fallbackLocale: first?.locale ?? config.fallbackLocale,
     fallbackMessages,
+    fallbackCatalogs: fallbackCatalogs.length > 0 ? fallbackCatalogs : undefined,
     defaultTranslationValues,
     timeZone: config.timeZone,
     now: config.now,

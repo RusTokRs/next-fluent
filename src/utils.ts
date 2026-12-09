@@ -129,6 +129,14 @@ function pushRegionalParents(
       if (inferred) push(`${language}-${inferred}-${locale.region}`);
     }
     push(parent);
+    // A regional parent has the same symmetric script aliases as the original
+    // request. Keep the existing CLDR parent spelling first (including the
+    // inferred-script preference above), then probe its equivalent spelling.
+    if (!locale.script && parentScript) {
+      push(`${language}-${parentScript}-${locale.region}`);
+    } else if (locale.script === likelyRegionalScript(language, locale.region)) {
+      push(`${language}-${locale.region}`);
+    }
     currentRegion = locale.region;
     currentScript = locale.script;
   }
@@ -519,39 +527,38 @@ export function hasLocale(
 /** Writing direction a locale is rendered in. */
 export type LocaleDirection = 'ltr' | 'rtl';
 
+// CLDR 48 common/properties/scriptMetadata.txt, field 6 (RTL = YES).
+// Unicode-3.0, see LICENSE. Use script metadata instead of the optional
+// Intl.Locale textInfo/getTextInfo API, which varies by JS engine and version.
+const RTL_SCRIPTS = new Set([
+  'Adlm', 'Arab', 'Armi', 'Avst', 'Chrs', 'Cprt', 'Elym', 'Gara', 'Hatr',
+  'Hebr', 'Hung', 'Khar', 'Lydi', 'Mand', 'Mani', 'Mend', 'Merc', 'Mero',
+  'Narb', 'Nbat', 'Nkoo', 'Orkh', 'Ougr', 'Palm', 'Phli', 'Phlp', 'Phnx',
+  'Prti', 'Rohg', 'Samr', 'Sarb', 'Sidt', 'Sogd', 'Sogo', 'Syrc', 'Thaa',
+  'Yezi',
+]);
+
 /**
- * Base direction of a locale's script: `'rtl'` for Arabic, Hebrew, Persian,
- * Urdu and the rest, `'ltr'` otherwise.
- *
- * An i18n library that cannot answer this leaves every consumer to hand-roll a
- * locale list — and the list is what breaks, silently, the first time someone
- * adds `fa`. The answer comes from `Intl.Locale`, i.e. from the same CLDR data
- * the formatters in this package already use, so it cannot drift from them.
- *
- * ```tsx
- * const locale = await getLocale();
- * <html lang={locale} dir={getLocaleDirection(locale)}>
- * ```
- *
- * Returns `'ltr'` for a tag `Intl` does not know, which is also what CLDR says
- * about an undetermined language: guessing left-to-right is the direction that
- * degrades readably rather than mirroring an entire layout by accident. A tag
- * `Intl` rejects outright cannot be asked at all, and `'ltr'` is returned
- * rather than throwing — the layout is not the place to fail over a bad tag,
- * and every entry point that validates configuration already reports it.
+ * Return the direction of the explicit script or, when absent, the likely
+ * script supplied by Intl.Locale. Unknown and invalid locale tags are LTR.
+ * This works without the optional Intl.Locale text information APIs and
+ * respects alternate scripts, e.g. ar-Latn and az-Arab.
  */
 export function getLocaleDirection(locale: string): LocaleDirection {
+  const canonical = canonicalizeLocale(locale);
+  if (!canonical) return 'ltr';
   try {
-    // `textInfo` is newer than the package's ES2022 lib target. Read the
-    // standardized property as unknown and validate it at runtime so both
-    // TypeScript 6 and 7 can compile without an ambient declaration.
-    const textInfo: unknown = Reflect.get(
-      new Intl.Locale(canonicalizeLocale(locale) ?? locale),
-      'textInfo'
-    );
-    if (typeof textInfo !== 'object' || textInfo === null) return 'ltr';
-    const direction: unknown = Reflect.get(textInfo, 'direction');
-    return direction === 'rtl' ? 'rtl' : 'ltr';
+    const tag = new Intl.Locale(canonical);
+    const explicitScript = tag.script;
+    if (explicitScript && explicitScript !== 'Zzzz') {
+      return RTL_SCRIPTS.has(explicitScript) ? 'rtl' : 'ltr';
+    }
+    // Do not infer an unrelated language from the undetermined-language tag.
+    if (!tag.language || tag.language === 'und') return 'ltr';
+    const region = tag.region === 'ZZ' ? undefined : tag.region;
+    const base = region ? `${tag.language}-${region}` : tag.language;
+    const likely = new Intl.Locale(base).maximize().script;
+    return likely && RTL_SCRIPTS.has(likely) ? 'rtl' : 'ltr';
   } catch {
     return 'ltr';
   }
