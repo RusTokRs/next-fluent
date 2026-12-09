@@ -348,3 +348,28 @@ test('fallback locale snapshots reject inherited entries and ignore caller array
     server.setRequestConfig(previous ?? undefined);
   }
 });
+
+
+test('namespace controls cannot disappear during normalization', async () => {
+  const previous = server.getRequestConfig();
+  const calls = [];
+  server.setRequestConfig(({ locale, namespace }) => {
+    calls.push(namespace);
+    return { locale, messages: CATALOG };
+  });
+  try {
+    for (const namespace of ['\tcheckout', 'checkout\n', '\r\n', '\n account ']) {
+      await assert.rejects(server.forLocale('en', namespace), /path-safe/);
+      await assert.rejects(server.forLocale('en', { namespace, messages: CATALOG }), /path-safe/);
+      await assert.rejects(server.getRequestConfigSnapshot('en', namespace), /path-safe/);
+      await assert.rejects(server.getRequestConfigSnapshot('en', [namespace]), /path-safe/);
+      assert.throws(() => pickMessages(CATALOG, namespace), /path-safe/);
+      assert.throws(() => pickMessages(CATALOG, [namespace]), /path-safe/);
+    }
+    assert.deepEqual(calls, []);
+    await server.forLocale('en', '  checkout  ');
+    assert.deepEqual(calls, ['checkout']);
+  } finally {
+    server.setRequestConfig(previous ?? undefined);
+  }
+});

@@ -5,9 +5,21 @@ import { dirname, relative, resolve, sep } from 'node:path';
  * Finds relative module edges in source and emitted code, including every
  * module form used by the CommonJS plugin build.
  */
+function moduleSpecifierPattern() {
+  return /\b(from\s+|import\s*(?:\(\s*)?|require\s*\(\s*)(['"])(\.\.?\/[^'"]+)\2/g;
+}
+
 export function relativeModuleSpecifiers(code) {
-  const pattern = /\b(?:from\s+|import\s*(?:\(\s*)?|require\s*\(\s*)(['"])(\.\.?\/[^'"]+)\1/g;
-  return [...new Set([...code.matchAll(pattern)].map(([, , specifier]) => specifier))];
+  return [...new Set([...code.matchAll(moduleSpecifierPattern())].map(([, , , specifier]) => specifier))];
+}
+
+/** Rewrite the same module edges that the build closure and validator scan. */
+export function rewriteRelativeModuleSpecifiers(code, extension) {
+  return code.replace(moduleSpecifierPattern(), (match, keyword, quote, specifier) => {
+    if (/\.(?:json|css)$/.test(specifier)) return match;
+    const stem = specifier.replace(/\.(?:mjs|cjs|js|ts)$/, '');
+    return keyword + quote + stem + extension + quote;
+  });
 }
 
 function sourceModuleName(sourceFile, sourceDirectory) {

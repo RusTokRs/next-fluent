@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { collectLocalClosure, relativeModuleSpecifiers } from '../scripts/build-graph.mjs';
+import { collectLocalClosure, relativeModuleSpecifiers, rewriteRelativeModuleSpecifiers } from '../scripts/build-graph.mjs';
 
 test('relative module scanner covers imports, re-exports, side effects, dynamic imports and require', () => {
   const source = [
@@ -49,5 +49,30 @@ test('CommonJS dependency closure includes dynamic, side-effect and nested paren
     assert.deepEqual([...closure].sort(), ['dynamic', 'helper', 'nested/side-effect', 'plugin', 'static']);
   } finally {
     await rm(directory, { recursive: true, force: true });
+  }
+});
+
+
+test('emitted module rewriting covers every scanned edge in both output formats', () => {
+  const source = [
+    "import './side-effect';",
+    "import { value } from './static.js';",
+    "export { other } from './re-export';",
+    "const lazy = import('./dynamic');",
+    "const common = require('../common.js');",
+    "import React from 'react';",
+  ].join('\n');
+
+  for (const extension of ['.js', '.cjs']) {
+    const rewritten = rewriteRelativeModuleSpecifiers(source, extension);
+    assert.deepEqual(relativeModuleSpecifiers(rewritten), [
+      './side-effect' + extension,
+      './static' + extension,
+      './re-export' + extension,
+      './dynamic' + extension,
+      '../common' + extension,
+    ]);
+    assert.ok(rewritten.includes("import React from 'react';"));
+    assert.equal(rewriteRelativeModuleSpecifiers(rewritten, extension), rewritten);
   }
 });

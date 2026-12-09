@@ -528,6 +528,8 @@ loadMessages: async (locale, namespace) => {
 }
 ```
 
+Namespace selections accept surrounding spaces, but control characters (including tabs and newlines) are rejected before normalization.
+
 A namespace-aware loader can avoid reading unrelated catalog files. Include
 any cross-namespace messages and terms referenced by the selected messages in
 the returned sources; `pickMessages` then retains those dependencies

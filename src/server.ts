@@ -180,7 +180,11 @@ export { getRequestStore, type RequestStore } from './request-store';
 export function setRequestLocale(locale: string, locales?: readonly string[]): void {
   const canonical = canonicalizeLocale(locale);
   if (!canonical) throw new Error('[next-fluent] Invalid request locale.');
-  const allowed = locales ?? (globalLocalesConfigured ? globalLocales : undefined);
+  const suppliedLocales = snapshotServerLocales(locales);
+  if (suppliedLocales !== undefined) {
+    validateI18nConfig({ locales: suppliedLocales, defaultLocale: suppliedLocales[0] });
+  }
+  const allowed = suppliedLocales ?? (globalLocalesConfigured ? globalLocales : undefined);
   const matched = allowed ? matchSupportedLocale(canonical, allowed) : canonical;
   if (!matched) throw new Error(`[next-fluent] Unsupported request locale: ${canonical}`);
 
@@ -560,7 +564,12 @@ export async function getFormatter(options?: {
 }
 
 export function getStaticParams(locales?: readonly string[]): { locale: string }[] {
-  const list = locales && locales.length > 0 ? locales : globalLocales;
+  // Preserve the established empty-array default, but reject malformed
+  // explicit lists instead of mapping caller-controlled or inherited entries.
+  const list = Array.isArray(locales) && locales.length === 0
+    ? globalLocales
+    : snapshotServerLocales(locales) ?? globalLocales;
+  validateI18nConfig({ locales: list, defaultLocale: list[0] });
   return list.map((locale) => ({ locale }));
 }
 
@@ -649,9 +658,10 @@ export async function forLocale(
   if (namespace !== undefined && typeof namespace !== 'string') {
     throw new TypeError('[next-fluent] Translator "namespace" must be a single string.');
   }
-  namespace = namespace?.trim() || undefined;
-  // Validate even when explicit messages bypass the request loader.
+  // Validate the raw string before trimming can hide control characters,
+  // even when explicit messages bypass the request loader.
   namespaceSelectionCacheKey(namespace);
+  namespace = namespace?.trim() || undefined;
   const store = getRequestStore();
   const config = explicitMessages !== undefined
     ? undefined

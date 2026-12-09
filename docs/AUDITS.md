@@ -1,11 +1,12 @@
 # Индекс аудитов
 
-Сто двадцать три прохода независимого инженерного аудита. Документы лежат в корне
+Сто двадцать четыре прохода независимого инженерного аудита. Документы лежат в корне
 репозитория; этот файл — только навигация и статус, чтобы не перечитывать
 историю целиком.
 
 | Проход | Документ | Дата | Объём | Статус |
 | --- | --- | --- | --- | --- |
+| V124-01–V124-03 | [`ENGINEERING_AUDIT_V124.md`](../ENGINEERING_AUDIT_V124.md) | 09.12.2026 | Validate raw namespace strings and server locale lists; align emitted module rewriting with build graph | Source and regression tests committed; generated-dist sync and CI verification pending |
 | V123-01–V123-04 | [`ENGINEERING_AUDIT_V123.md`](../ENGINEERING_AUDIT_V123.md) | 09.12.2026 | Validate explicit global locale arguments, fallback and global locale arrays, and namespace loader boundaries | Source and regression tests committed; generated-dist sync and CI verification pending |
 | V122-01–V122-12 | [`ENGINEERING_AUDIT_V122.md`](../ENGINEERING_AUDIT_V122.md) | 08.12.2026 | Close async request-boundary mutation gaps, isolate instance catalog snapshots, and repair the V121 integration/CI contract | Source and regression tests committed; generated-dist sync automation added; CI verification pending |
 | V121-01–V121-04 | [`ENGINEERING_AUDIT_V121.md`](../ENGINEERING_AUDIT_V121.md) | 08.12.2026 | Isolate request-config catalogs, Intl formats and custom Fluent function tables from loader/consumer mutation | Source and regression tests committed; generated dist and full CI pending |

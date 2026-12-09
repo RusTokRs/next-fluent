@@ -4,7 +4,7 @@ import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
-import { collectLocalClosure, relativeModuleSpecifiers } from './build-graph.mjs';
+import { collectLocalClosure, relativeModuleSpecifiers, rewriteRelativeModuleSpecifiers } from './build-graph.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const dist = resolve(root, 'dist');
@@ -37,11 +37,7 @@ await build({
 for (const name of entryNames) {
   const file = resolve(dist, `${name}.js`);
   const code = await readFile(file, 'utf8');
-  const rewritten = code.replace(
-    /(from\s+|import\(\s*)(['"])(\.\.?\/[^'"]+?)\2/g,
-    (match, keyword, quote, spec) =>
-      /\.(?:js|json|css|mjs|cjs)$/.test(spec) ? match : `${keyword}${quote}${spec}.js${quote}`
-  );
+  const rewritten = rewriteRelativeModuleSpecifiers(code, '.js');
   if (rewritten !== code) {
     await writeFile(file, rewritten);
   }
@@ -117,11 +113,7 @@ for (const name of cjsNames) {
     }
     code = patched;
   }
-  const rewritten = code.replace(
-    /(require\(\s*)(['"])(\.\.?\/[^'"]+?)\2/g,
-    (match, keyword, quote, spec) =>
-      /\.(?:c?js|json)$/.test(spec) ? match : `${keyword}${quote}${spec}.cjs${quote}`
-  );
+  const rewritten = rewriteRelativeModuleSpecifiers(code, '.cjs');
   await writeFile(file, rewritten);
 }
 

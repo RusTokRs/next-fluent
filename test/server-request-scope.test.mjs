@@ -133,3 +133,20 @@ test('server APIs reject invalid locales before invoking request configuration',
     else server.setRequestConfig(undefined);
   }
 });
+
+
+test('server static params and explicit request locale lists reject malformed configuration', () => {
+  const sparse = new Array(1);
+  const prototype = Object.create(Array.prototype);
+  prototype[0] = 'en';
+  Object.setPrototypeOf(sparse, prototype);
+  for (const locales of [null, 'en', new Set(['en']), sparse, ['en', 'not_a_locale!!'], ['en', 'EN']]) {
+    assert.throws(() => server.getStaticParams(locales), /locales/);
+    assert.throws(() => server.setRequestLocale('en', locales), /locales/);
+  }
+  assert.throws(() => server.setRequestLocale('en', []), /locales/);
+  assert.deepEqual(server.getStaticParams([]), server.getStaticParams());
+  const custom = ['en', 'fr'];
+  custom.map = () => { throw new Error('caller map must not run'); };
+  assert.deepEqual(server.getStaticParams(custom), [{ locale: 'en' }, { locale: 'fr' }]);
+});

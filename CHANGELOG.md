@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Server validation and build graph)
+
+- Reject control characters in namespace selections before trimming, including control-only strings, consistently across server translators, request snapshots and catalog pruning.
+- Validate and defensively copy explicit locale lists passed to `setRequestLocale()` and `getStaticParams()`; preserve the established empty-array behavior of `getStaticParams()`.
+- Rewrite side-effect imports and dynamic imports consistently with the module graph scanner in ESM and CommonJS builds, including explicit JavaScript suffixes.
+
 ### Fixed (Server API input boundaries)
 
 - Reject explicit null locale arguments in global message, translation, formatter and request-config snapshot APIs instead of silently selecting the request locale.
