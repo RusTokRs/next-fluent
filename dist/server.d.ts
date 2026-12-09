@@ -50,6 +50,19 @@ export declare function getRequestConfigSnapshot(localeArg?: string, namespace?:
     timeZone: string;
     now: Date;
 }>;
+/** @internal Read the provider's full catalog chain using one configuration. */
+export declare function getRequestConfigChain(localeArg?: string, namespace?: NamespaceSelection): Promise<{
+    config: RequestConfigResult & {
+        locale: string;
+        timeZone: string;
+        now: Date;
+    };
+    fallbackConfigs: (RequestConfigResult & {
+        locale: string;
+        timeZone: string;
+        now: Date;
+    })[];
+}>;
 export declare function getTimeZone(): string;
 export declare function getNow(): Date;
 export declare function getFormatter(options?: {
