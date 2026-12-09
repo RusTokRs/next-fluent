@@ -70,9 +70,34 @@ export function createI18n(input: I18nConfig): I18nRuntime {
       return {
         locale: target,
         messages: msgs,
+        fallbackLocale: defaultLocale,
       };
     }
     : undefined;
+
+  const toForLocaleOptions = (
+    locale: string,
+    options?: string | (RuntimeForLocaleOptions & Pick<GetTranslationsOptions, 'locale'>)
+  ): ForLocaleOptions => {
+    let base: ForLocaleOptions;
+    if (typeof options === 'string') {
+      base = { namespace: options };
+    } else {
+      const { locale: _locale, ...rest } = options ?? {};
+      void _locale;
+      base = rest;
+    }
+
+    // Instance-owned loaders and explicit catalogs use this runtime's
+    // defaultLocale. Otherwise the shared server configuration supplies it.
+    if (
+      base.fallbackLocale === undefined &&
+      (loadMessages !== undefined || base.messages !== undefined || base.fallbackMessages !== undefined)
+    ) {
+      base.fallbackLocale = defaultLocale;
+    }
+    return { ...base, requestConfig };
+  };
 
   const serverOptions = {
     locales: config.locales,
@@ -105,18 +130,14 @@ export function createI18n(input: I18nConfig): I18nRuntime {
       const locale = explicitLocale === undefined
         ? await getLocale(serverOptions)
         : resolveConfiguredLocale(explicitLocale);
-      return forLocale(locale, typeof snapshot === 'string'
-        ? { namespace: snapshot, requestConfig }
-        : { ...snapshot, requestConfig });
+      return forLocale(locale, toForLocaleOptions(locale, snapshot));
     },
     forLocale: (
       locale: string,
       options?: string | RuntimeForLocaleOptions
     ) => {
       const targetLocale = resolveConfiguredLocale(locale);
-      return forLocale(targetLocale, typeof options === 'string'
-        ? { namespace: options, requestConfig }
-        : { ...options, requestConfig });
+      return forLocale(targetLocale, toForLocaleOptions(targetLocale, options));
     },
     getMessages: async (locale?: string) => {
       const targetLocale = locale === undefined

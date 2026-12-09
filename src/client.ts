@@ -214,13 +214,15 @@ export function FluentProvider({
   }, [fallbackLocale, normalizedFallbackMessages, stableFunctions, useIsolating]);
 
   const resolvedFallbackBundles = useMemo<readonly FluentBundle[] | undefined>(() => {
+    const resolved: FluentBundle[] = [];
+    if (fallbackBundle) resolved.push(fallbackBundle);
     if (fallbackBundles) {
-      return isFluentBundleArray(fallbackBundles) ? fallbackBundles : [fallbackBundles];
+      const additional = isFluentBundleArray(fallbackBundles) ? fallbackBundles : [fallbackBundles];
+      for (const candidate of additional) {
+        if (candidate && !resolved.includes(candidate)) resolved.push(candidate);
+      }
     }
-    if (fallbackBundle) {
-      return [fallbackBundle];
-    }
-    return undefined;
+    return resolved.length > 0 ? resolved : undefined;
   }, [fallbackBundles, fallbackBundle]);
 
   const value = useMemo(

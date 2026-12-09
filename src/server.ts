@@ -455,6 +455,16 @@ async function loadConfig(
     resultLocale !== undefined && resultLocale !== result.locale
       ? { ...result, locale: resultLocale }
       : result;
+  const effectiveLocale = normalizedResult.locale ?? locale;
+  // A missing translation in a request locale falls back to the application's
+  // default catalog. An explicit fallbackLocale remains authoritative.
+  const effectiveFallbackLocale = normalizedResult.fallbackLocale ??
+    (canonicalizeLocale(effectiveLocale)?.toLowerCase() !== canonicalizeLocale(globalDefaultLocale)?.toLowerCase()
+      ? globalDefaultLocale
+      : undefined);
+  const resolvedResult = normalizedResult.fallbackLocale === undefined && effectiveFallbackLocale !== undefined
+    ? { ...normalizedResult, fallbackLocale: effectiveFallbackLocale }
+    : normalizedResult;
   if (
     normalizedResult.now !== undefined &&
     (!(normalizedResult.now instanceof Date) || !Number.isFinite(normalizedResult.now.getTime()))
@@ -477,7 +487,7 @@ async function loadConfig(
     store.getMessageFallback ??= normalizedResult.getMessageFallback;
     store.strictNamespace ??= normalizedResult.strictNamespace;
   }
-  return normalizedResult;
+  return resolvedResult;
 }
 
 export async function getMessages(localeArg?: string): Promise<MessageSource> {
@@ -676,6 +686,15 @@ export async function forLocale(
     : await loadConfig(locale, requestConfig, namespace);
   const effectiveLocale = config?.locale ?? locale;
   fallbackLocale ??= config?.fallbackLocale;
+  if (
+    fallbackLocale === undefined &&
+    (requestConfig !== undefined || globalConfigFn !== null) &&
+    canonicalizeLocale(effectiveLocale)?.toLowerCase() !== canonicalizeLocale(globalDefaultLocale)?.toLowerCase()
+  ) {
+    // Explicit messages bypass loadConfig(), but still inherit the default
+    // catalog whenever a request loader is available.
+    fallbackLocale = globalDefaultLocale;
+  }
   fallbackMessages ??= config?.fallbackMessages;
   const requestDefaults = !requestConfig && isCurrentRequestLocale(effectiveLocale) ? store : undefined;
   defaultTranslationValues ??= config?.defaultTranslationValues ?? requestDefaults?.defaultTranslationValues;

@@ -490,57 +490,66 @@ export function createTranslator(
         ? { ...defaults.args, ...built.args }
         : undefined;
     const candidates = buildKeyCandidates(namespace, key, { strictNamespace });
+    const seenAttributes = new Set<string>();
+    const result: Array<[string, string]> = [];
+    const errors: Error[] = [];
+    let errorBundle: FluentBundle | undefined;
 
+    // Resolve each attribute independently, just like t("message.attribute"):
+    // the primary locale wins when present; missing attributes continue through
+    // the ordered fallback catalogs. Keep insertion order across those catalogs.
     for (const b of allBundles) {
       for (const candidate of candidates) {
-        const msg =
-          b.getMessage(candidate) ?? b.getMessage(withKebabKey(candidate));
-        // A message without attributes is not a match: keep looking (a fallback
-        // bundle may define them) and report MISSING_MESSAGE if none does.
-        if (!msg?.attributes || Object.keys(msg.attributes).length === 0) continue;
+        const msg = b.getMessage(candidate) ?? b.getMessage(withKebabKey(candidate));
+        if (!msg?.attributes) continue;
 
-        const result: Record<string, string> = {};
-        const errors: Error[] = [];
         for (const [attrKey, pattern] of Object.entries(msg.attributes)) {
-          result[attrKey] = stripBidiIsolates(
-            b.formatPattern(pattern, mergedArgs, errors)
-          );
+          if (seenAttributes.has(attrKey)) continue;
+          seenAttributes.add(attrKey);
+
+          const attributeErrors: Error[] = [];
+          const formatted = b.formatPattern(pattern, mergedArgs, attributeErrors);
+          if (attributeErrors.length > 0) {
+            errorBundle ??= b;
+            errors.push(...attributeErrors);
+          } else {
+            result.push([attrKey, stripBidiIsolates(formatted)]);
+          }
         }
-        if (errors.length > 0) {
-          // `formatKey` reports the rejected names from the per-call *and* the
-          // default values; reading only the per-call ones reported
-          // FORMATTING_ERROR and dropped `unsupportedArguments` for exactly the
-          // same message and error that `t('id.attr')` classified as
-          // INVALID_ARGUMENT.
-          const unsupported = [
-            ...defaults.rejected,
-            ...built.rejected,
-          ];
-          report(
-            unsupported.length > 0
-              ? {
-                  code: FluentErrorCode.INVALID_ARGUMENT,
-                  key,
-                  namespace,
-                  locale: bundleLocale(b),
-                  cause: { unsupportedArguments: unsupported, errors },
-                }
-              : {
-                  code: FluentErrorCode.FORMATTING_ERROR,
-                  key,
-                  namespace,
-                  locale: bundleLocale(b),
-                  cause: errors,
-                }
-          );
-          return {};
-        }
-        return result;
       }
     }
 
-    report({ code: FluentErrorCode.MISSING_MESSAGE, key, namespace });
-    return {};
+    if (errors.length > 0) {
+      // A present attribute that fails formatting is terminal, rather than
+      // silently replaced by a lower-priority locale.
+      const unsupported = [...defaults.rejected, ...built.rejected];
+      report(
+        unsupported.length > 0
+          ? {
+              code: FluentErrorCode.INVALID_ARGUMENT,
+              key,
+              namespace,
+              locale: errorBundle ? bundleLocale(errorBundle) : undefined,
+              cause: { unsupportedArguments: unsupported, errors },
+            }
+          : {
+              code: FluentErrorCode.FORMATTING_ERROR,
+              key,
+              namespace,
+              locale: errorBundle ? bundleLocale(errorBundle) : undefined,
+              cause: errors,
+            }
+      );
+      return {};
+    }
+
+    if (result.length === 0) {
+      report({ code: FluentErrorCode.MISSING_MESSAGE, key, namespace });
+      return {};
+    }
+
+    // Object.fromEntries creates safe own properties even for "__proto__".
+    return Object.fromEntries(result);
   });
 
   /**
