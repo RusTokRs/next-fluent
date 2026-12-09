@@ -98,13 +98,15 @@ function FluentProvider({
     return normalizedFallbackMessages;
   }, [fallbackLocale, normalizedFallbackMessages, stableFunctions, useIsolating]);
   const resolvedFallbackBundles = useMemo(() => {
+    const resolved = [];
+    if (fallbackBundle) resolved.push(fallbackBundle);
     if (fallbackBundles) {
-      return isFluentBundleArray(fallbackBundles) ? fallbackBundles : [fallbackBundles];
+      const additional = isFluentBundleArray(fallbackBundles) ? fallbackBundles : [fallbackBundles];
+      for (const candidate of additional) {
+        if (candidate && !resolved.includes(candidate)) resolved.push(candidate);
+      }
     }
-    if (fallbackBundle) {
-      return [fallbackBundle];
-    }
-    return void 0;
+    return resolved.length > 0 ? resolved : void 0;
   }, [fallbackBundles, fallbackBundle]);
   const value = useMemo(
     () => ({

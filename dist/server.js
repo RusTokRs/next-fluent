@@ -262,10 +262,12 @@ async function loadConfig(locale, override, namespace) {
     throw new Error('[next-fluent] Request config "fallbackMessages" must be FTL text, an array of FTL sources, or a JSON catalog object.');
   }
   const normalizedResult = resultLocale !== void 0 && resultLocale !== result.locale ? { ...result, locale: resultLocale } : result;
+  const effectiveLocale = normalizedResult.locale ?? locale;
+  const effectiveFallbackLocale = normalizedResult.fallbackLocale ?? (normalizedResult.fallbackMessages !== void 0 || canonicalizeLocale(effectiveLocale)?.toLowerCase() !== canonicalizeLocale(globalDefaultLocale)?.toLowerCase() ? globalDefaultLocale : void 0);
+  const resolvedResult = normalizedResult.fallbackLocale === void 0 && effectiveFallbackLocale !== void 0 ? { ...normalizedResult, fallbackLocale: effectiveFallbackLocale } : normalizedResult;
   if (normalizedResult.now !== void 0 && (!(normalizedResult.now instanceof Date) || !Number.isFinite(normalizedResult.now.getTime()))) {
     throw new Error('[next-fluent] Request config "now" must be a valid Date.');
   }
-  const effectiveLocale = normalizedResult.locale ?? locale;
   if (!override && isCurrentRequestLocale(effectiveLocale)) {
     const store = getRequestStore();
     store.defaultTranslationValues ??= snapshotRichTranslationValues(normalizedResult.defaultTranslationValues);
@@ -279,7 +281,7 @@ async function loadConfig(locale, override, namespace) {
     store.getMessageFallback ??= normalizedResult.getMessageFallback;
     store.strictNamespace ??= normalizedResult.strictNamespace;
   }
-  return normalizedResult;
+  return resolvedResult;
 }
 async function getMessages(localeArg) {
   const locale = localeArg === void 0 ? await getLocale() : localeArg;
@@ -395,6 +397,11 @@ async function forLocale(locale, options) {
   const effectiveLocale = config?.locale ?? locale;
   fallbackLocale ??= config?.fallbackLocale;
   fallbackMessages ??= config?.fallbackMessages;
+  if (fallbackLocale === void 0 && fallbackMessages !== void 0) {
+    fallbackLocale = globalDefaultLocale;
+  } else if (fallbackLocale === void 0 && (requestConfig !== void 0 || globalConfigFn !== null) && canonicalizeLocale(effectiveLocale)?.toLowerCase() !== canonicalizeLocale(globalDefaultLocale)?.toLowerCase()) {
+    fallbackLocale = globalDefaultLocale;
+  }
   const requestDefaults = !requestConfig && isCurrentRequestLocale(effectiveLocale) ? store : void 0;
   defaultTranslationValues ??= config?.defaultTranslationValues ?? requestDefaults?.defaultTranslationValues;
   strictNamespace ??= config?.strictNamespace ?? requestDefaults?.strictNamespace;

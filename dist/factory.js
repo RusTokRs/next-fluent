@@ -29,9 +29,24 @@ function createI18n(input) {
     const msgs = await loadMessages(target, namespace);
     return {
       locale: target,
-      messages: msgs
+      messages: msgs,
+      fallbackLocale: defaultLocale
     };
   } : void 0;
+  const toForLocaleOptions = (options) => {
+    let base;
+    if (typeof options === "string") {
+      base = { namespace: options };
+    } else {
+      const { locale: _locale, ...rest } = options ?? {};
+      void _locale;
+      base = rest;
+    }
+    if (base.fallbackLocale === void 0 && (loadMessages !== void 0 || base.messages !== void 0 || base.fallbackMessages !== void 0)) {
+      base.fallbackLocale = defaultLocale;
+    }
+    return { ...base, requestConfig };
+  };
   const serverOptions = {
     locales: config.locales,
     defaultLocale: config.defaultLocale,
@@ -55,11 +70,11 @@ function createI18n(input) {
       const snapshot = typeof options === "object" && options ? snapshotTranslationOptions(options) : options;
       const explicitLocale = typeof snapshot === "object" && snapshot ? snapshot.locale : void 0;
       const locale = explicitLocale === void 0 ? await getLocale(serverOptions) : resolveConfiguredLocale(explicitLocale);
-      return forLocale(locale, typeof snapshot === "string" ? { namespace: snapshot, requestConfig } : { ...snapshot, requestConfig });
+      return forLocale(locale, toForLocaleOptions(snapshot));
     },
     forLocale: (locale, options) => {
       const targetLocale = resolveConfiguredLocale(locale);
-      return forLocale(targetLocale, typeof options === "string" ? { namespace: options, requestConfig } : { ...options, requestConfig });
+      return forLocale(targetLocale, toForLocaleOptions(options));
     },
     getMessages: async (locale) => {
       const targetLocale = locale === void 0 ? await getLocale(serverOptions) : resolveConfiguredLocale(locale);

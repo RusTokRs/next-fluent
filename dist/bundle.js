@@ -281,44 +281,52 @@ function createTranslator(bundle, namespaceOrFallbackOrOpts, maybeNamespace) {
     const built = buildFluentArgs(args);
     const mergedArgs = Object.keys(defaults.args).length > 0 || Object.keys(built.args).length > 0 ? { ...defaults.args, ...built.args } : void 0;
     const candidates = buildKeyCandidates(namespace, key, { strictNamespace });
+    const seenAttributes = /* @__PURE__ */ new Set();
+    const result = [];
+    const errors = [];
+    let errorBundle;
     for (const b of allBundles) {
       for (const candidate of candidates) {
         const msg = b.getMessage(candidate) ?? b.getMessage(withKebabKey(candidate));
-        if (!msg?.attributes || Object.keys(msg.attributes).length === 0) continue;
-        const result = {};
-        const errors = [];
+        if (!msg?.attributes) continue;
         for (const [attrKey, pattern] of Object.entries(msg.attributes)) {
-          result[attrKey] = stripBidiIsolates(
-            b.formatPattern(pattern, mergedArgs, errors)
-          );
+          if (seenAttributes.has(attrKey)) continue;
+          seenAttributes.add(attrKey);
+          const attributeErrors = [];
+          const formatted = b.formatPattern(pattern, mergedArgs, attributeErrors);
+          if (attributeErrors.length > 0) {
+            errorBundle ??= b;
+            errors.push(...attributeErrors);
+          } else {
+            result.push([attrKey, stripBidiIsolates(formatted)]);
+          }
         }
-        if (errors.length > 0) {
-          const unsupported = [
-            ...defaults.rejected,
-            ...built.rejected
-          ];
-          report(
-            unsupported.length > 0 ? {
-              code: FluentErrorCode.INVALID_ARGUMENT,
-              key,
-              namespace,
-              locale: bundleLocale(b),
-              cause: { unsupportedArguments: unsupported, errors }
-            } : {
-              code: FluentErrorCode.FORMATTING_ERROR,
-              key,
-              namespace,
-              locale: bundleLocale(b),
-              cause: errors
-            }
-          );
-          return {};
-        }
-        return result;
       }
     }
-    report({ code: FluentErrorCode.MISSING_MESSAGE, key, namespace });
-    return {};
+    if (errors.length > 0) {
+      const unsupported = [...defaults.rejected, ...built.rejected];
+      report(
+        unsupported.length > 0 ? {
+          code: FluentErrorCode.INVALID_ARGUMENT,
+          key,
+          namespace,
+          locale: errorBundle ? bundleLocale(errorBundle) : void 0,
+          cause: { unsupportedArguments: unsupported, errors }
+        } : {
+          code: FluentErrorCode.FORMATTING_ERROR,
+          key,
+          namespace,
+          locale: errorBundle ? bundleLocale(errorBundle) : void 0,
+          cause: errors
+        }
+      );
+      return {};
+    }
+    if (result.length === 0) {
+      report({ code: FluentErrorCode.MISSING_MESSAGE, key, namespace });
+      return {};
+    }
+    return Object.fromEntries(result);
   });
   tFn.plain = ((key, args) => {
     const built = buildFluentArgs(args);
