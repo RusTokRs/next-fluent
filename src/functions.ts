@@ -74,7 +74,7 @@ function getCachedNumberFormat(locale: string, options: Intl.NumberFormatOptions
   if (!nf) {
     // Internal options are own data; do not let unrelated prototype properties
     // affect a cached formatter whose key cannot represent them.
-    nf = new Intl.NumberFormat(locale, Object.assign(Object.create(null), options));
+    nf = new Intl.NumberFormat(locale, Object.assign(Object.create(null) as Intl.NumberFormatOptions, options));
     numberFormatCache.set(cacheKey, nf);
   }
   return nf;

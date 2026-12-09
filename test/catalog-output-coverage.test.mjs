@@ -258,3 +258,58 @@ test('failed typegen staging reports cleanup failure but preserves the original 
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test('pseudo rollback preserves an output replaced by another writer and retains its backup', () => {
+  const root = temporaryDirectory('next-fluent-pseudo-concurrent-');
+  const first = path.join(root, 'first.ftl');
+  const second = path.join(root, 'second.ftl');
+  const originalRename = fs.renameSync;
+  try {
+    fs.writeFileSync(first, 'first original\n');
+    fs.writeFileSync(second, 'second original\n');
+    fs.renameSync = (source, destination) => {
+      if (path.basename(String(source)) === 'catalog.tmp' && path.basename(String(destination)) === 'second.ftl') {
+        // Modify the already-installed first file in place, keeping its inode.
+        fs.writeFileSync(first, 'external edit\n');
+        throw new Error('injected second rename failure');
+      }
+      return originalRename(source, destination);
+    };
+    assert.throws(() => writePseudoOutputsTransactionally([], null, [
+      { dest: first, content: 'first generated\n' },
+      { dest: second, content: 'second generated\n' },
+    ]), /Rollback was incomplete:.*changed during rollback.*Recovery data was retained/);
+    assert.equal(fs.readFileSync(first, 'utf8'), 'external edit\n');
+    assert.equal(fs.readFileSync(second, 'utf8'), 'second original\n');
+    const backups = fs.readdirSync(root).filter(name => name.startsWith('.next-fluent-pseudo-'))
+      .map(name => path.join(root, name, 'catalog.backup'))
+      .filter(file => fs.existsSync(file)).map(file => fs.readFileSync(file, 'utf8'));
+    assert.ok(backups.includes('first original\n'));
+  } finally {
+    fs.renameSync = originalRename;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('typegen cleanup failure never masks the primary rename error', () => {
+  const root = temporaryDirectory('next-fluent-typegen-cleanup-');
+  const output = path.join(root, 'types.d.ts');
+  const originalRename = fs.renameSync;
+  const originalRemove = fs.rmSync;
+  const originalWarn = console.warn;
+  const warnings = [];
+  try {
+    fs.renameSync = () => { throw new Error('primary rename failure'); };
+    fs.rmSync = () => { throw new Error('secondary cleanup failure'); };
+    console.warn = (message) => warnings.push(message);
+    assert.throws(() => writeTypegenCatalogOutput([], output, 'export {};\n'), /primary rename failure/);
+    assert.match(warnings[0], /Could not clean up typegen staging directory/);
+    assert.equal(fs.existsSync(output), false);
+  } finally {
+    fs.renameSync = originalRename;
+    fs.rmSync = originalRemove;
+    console.warn = originalWarn;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -313,13 +313,15 @@ function catalogSnapshot(input: string): string | null {
     }
     const files = isDirectory ? collectCatalogFiles(input) : [input];
     const root = isDirectory ? input : path.dirname(input);
-    return files
-      .map((file) => {
+    // Structured tuples avoid ambiguous path delimiters and include the
+    // device identity (an inode number alone is not globally unique).
+    return JSON.stringify([
+      targetStats.dev, targetStats.ino,
+      files.map((file) => {
         const stats = fs.statSync(file);
-        return path.relative(root, file) + ':' + stats.mtimeMs + ':' + stats.ctimeMs + ':' + stats.size + ':' + stats.ino;
-      })
-      .sort()
-      .join('|');
+        return [path.relative(root, file), stats.dev, stats.ino, stats.mtimeMs, stats.ctimeMs, stats.size];
+      }),
+    ]);
   } catch {
     return null;
   }
@@ -394,6 +396,7 @@ export function watchCatalogs(
         handlers.onError?.(normalizeWatcherError(error));
       }
     }, 50);
+    if (handlers.unref) timer.unref?.();
   };
 
   const stop = () => {
@@ -485,6 +488,11 @@ export function watchCatalogs(
   // inotify limit is reached) are emitted asynchronously; without a listener
   // Node treats them as uncaught exceptions. Fall back to polling so a removed
   // directory can be recreated without restarting the process.
+  // Native directory events do not reliably observe writes through catalog
+  // symlinks or hard links outside the watched tree. Keep a metadata poll
+  // alongside the event watcher; both paths share the same debounce timer.
+  startPolling(initialSignature);
+
   watcher.on('error', (error) => {
     if (stopped) return;
     handlers.onError?.(error);

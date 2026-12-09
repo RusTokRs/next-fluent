@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Catalog watcher and rollback conflict handling)
+
+- Poll catalog metadata alongside native directory notifications to observe linked files outside the watched tree; include device identity and unambiguous structured signatures.
+- Preserve concurrently modified pseudo outputs during rollback and retain recovery data when ownership cannot be established; restore backups by direct rename.
+- Preserve primary typegen rename errors when staging cleanup also fails, and fix the V137 unsafe argument lint error.
+
 ### Fixed (Intl formatter correctness and measured client budgets)
 
 - Preserve inherited and non-enumerable date/time options, read their getters once, and avoid reusing implicit runtime-zone formatters after the runtime zone changes.

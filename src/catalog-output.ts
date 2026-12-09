@@ -19,6 +19,7 @@ interface PseudoOutputEntry {
   stage: StagedCatalogOutput | null;
   hadPrevious: boolean;
   previousIdentity: string | null;
+  stagedIdentity: string | null;
   installAttempted: boolean;
   installed: boolean;
 }
@@ -200,7 +201,14 @@ function writeCatalogFileAtomically(
   try {
     replaceCatalogOutputStage(stage);
   } finally {
-    cleanupCatalogOutputStage(stage);
+    // Cleanup failure is secondary: never mask the original rename error or
+    // report a successfully installed declaration as a failed write.
+    try {
+      cleanupCatalogOutputStage(stage);
+    } catch (error) {
+      console.warn('[next-fluent] Could not clean up typegen staging directory at ' +
+        stage.temporaryDirectory + ': ' + (error instanceof Error ? error.message : String(error)));
+    }
   }
 }
 
@@ -258,6 +266,7 @@ export function writePseudoOutputsTransactionally(
         stage: null,
         hadPrevious: false,
         previousIdentity: null,
+        stagedIdentity: null,
         installAttempted: false,
         installed: false,
       });
@@ -287,6 +296,7 @@ export function writePseudoOutputsTransactionally(
       entry.previousIdentity = entry.hadPrevious
         ? fileIdentity(entry.destination, 'Pseudo output')
         : null;
+      entry.stagedIdentity = fileIdentity(entry.stage.stageFile, 'Staged pseudo output');
     }
 
     validateCatalogOutputs(files, destinations, inputDirectory, 'pseudo');
@@ -341,22 +351,26 @@ export function writePseudoOutputsTransactionally(
           entry.installed ||
           (entry.installAttempted && !stageExists && destinationExists);
 
-        if (installed && destinationExists) {
-          fs.unlinkSync(entry.destination);
-        }
-
-        if (backupExists && stage) {
-          const currentDestinationExists = pseudoPathExists(entry.destination);
-          const originalStillPresent =
-            entry.hadPrevious &&
-            entry.previousIdentity !== null &&
-            currentDestinationExists &&
-            fileIdentity(entry.destination, 'Pseudo output') === entry.previousIdentity;
-
-          if (!originalStillPresent) {
-            if (currentDestinationExists) fs.unlinkSync(entry.destination);
-            fs.renameSync(stage.backupFile, entry.destination);
+        // A failed commit does not grant ownership of another writer's file.
+        // Only undo a replacement if the installed file is still ours and its
+        // bytes have not changed. Retain recovery data on a conflict.
+        if (installed) {
+          const current = fs.lstatSync(entry.destination, { throwIfNoEntry: false });
+          if (!current?.isFile() ||
+              (entry.stagedIdentity !== null &&
+                fileIdentity(entry.destination, 'Pseudo output') !== entry.stagedIdentity) ||
+              fs.readFileSync(entry.destination, 'utf8') !== entry.content) {
+            throw new Error('Pseudo output changed during rollback: ' + entry.destination);
           }
+          if (backupExists && stage) {
+            // Rename the backup directly over our installed file, avoiding a
+            // gap in which a failed restore would leave no destination at all.
+            fs.renameSync(stage.backupFile, entry.destination);
+          } else {
+            fs.unlinkSync(entry.destination);
+          }
+        } else if (backupExists && stage && !destinationExists) {
+          throw new Error('Pseudo output disappeared during rollback: ' + entry.destination);
         }
       } catch (rollbackError) {
         rollbackErrors.push(

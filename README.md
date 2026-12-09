@@ -732,7 +732,7 @@ Generate full TypeScript definitions from your `.ftl` catalogs using AST-based t
 npx next-fluent typegen --output src/types/i18n.d.ts --watch
 ```
 
-The CLI and shared typegen writer reject `.ftl`/`.json` declaration output paths and physical aliases (symlinks and hard links) of input catalogs. The shared check also protects direct API calls, Next plugin startup and every watcher regeneration. Declarations are staged in a temporary file and atomically renamed into place. Keep declaration outputs separate from source catalogs. Catalog file symlinks are followed; broken links are ignored, but unreadable targets fail with the affected link path instead of silently disappearing from catalog checks. `pseudo` also rejects output paths inside the input directory, including directory aliases, and overlapping input/output files. It always emits Fluent syntax: when `--input` is a single catalog file, `--output` must end in `.ftl`; directory inputs produce `.ftl` outputs for both `.ftl` and `.json` sources.
+The CLI and shared typegen writer reject `.ftl`/`.json` declaration output paths and physical aliases (symlinks and hard links) of input catalogs. The shared check also protects direct API calls, Next plugin startup and every watcher regeneration. Declarations are staged in a temporary file and atomically renamed into place. Pseudo output rollback preserves a concurrently edited destination when a conflict is detected and reports the retained recovery directory; it is not a cross-process locking or crash-atomic transaction. Keep declaration outputs separate from source catalogs. Catalog file symlinks are followed; broken links are ignored, but unreadable targets fail with the affected link path instead of silently disappearing from catalog checks. `pseudo` also rejects output paths inside the input directory, including directory aliases, and overlapping input/output files. It always emits Fluent syntax: when `--input` is a single catalog file, `--output` must end in `.ftl`; directory inputs produce `.ftl` outputs for both `.ftl` and `.json` sources.
 
 Or let the Next.js plugin regenerate during `next dev`:
 
@@ -751,7 +751,7 @@ The watcher supports either a catalog directory or a single .ftl/.json file.
 If the messages directory does not exist when next dev starts, it keeps watching
 and regenerates declarations as soon as the directory is created. Single-file
 inputs are monitored too, including atomic file replacements by editors. Polling
-uses a 300ms interval when needed; a custom `intervalMs` must be an integer from
+uses a 300ms interval, including alongside native directory events, so linked catalog targets outside the watched tree are observed. A custom `intervalMs` must be an integer from
 1 through 2,147,483,647.
 
 `pseudoLocalizeFtl()` preserves Fluent placeables and HTML overlay tags, including
