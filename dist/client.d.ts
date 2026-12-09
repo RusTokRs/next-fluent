@@ -1,9 +1,9 @@
 import React from 'react';
 import type { FluentBundle, FluentFunction } from '@fluent/bundle';
-import type { FormattedMessageProps, Formatter, Formats, GetMessageFallbackFn, NamespaceArgs, NamespaceKeys, OnErrorFn, RichTranslationValues, Translations } from './types';
-import { type MessageSource } from './catalog';
-import { createFormatter } from './formatter';
-import type { LocalizedLinkConfig, NavigationHref } from './types';
+import type { FormattedMessageProps, Formatter, Formats, GetMessageFallbackFn, NamespaceArgs, NamespaceAttributeArgs, NamespaceKeys, OnErrorFn, RichTranslationValues, Translations } from './types.js';
+import { type MessageSource } from './catalog.js';
+import { createFormatter } from './formatter.js';
+import type { LocalizedLinkConfig, NavigationHref } from './types.js';
 export type { FormattedMessageProps };
 export { createFormatter };
 interface FluentContextValue {
@@ -61,7 +61,7 @@ export declare function useFormatter(): Formatter;
 export declare function useNow(options?: {
     updateInterval?: number;
 }): Date;
-export declare function useTranslations<Namespace extends string>(namespace: Namespace): Translations<NamespaceKeys<Namespace>, NamespaceArgs<Namespace>>;
+export declare function useTranslations<Namespace extends string>(namespace: Namespace): Translations<NamespaceKeys<Namespace>, NamespaceArgs<Namespace>, NamespaceAttributeArgs<Namespace>>;
 export declare function useTranslations(): Translations;
 export declare function FormattedMessage({ id, args, values, fallback, className, as: Component, }: FormattedMessageProps): React.ReactNode;
 export declare const LocalizedLink: React.ForwardRefExoticComponent<Omit<Omit<Omit<React.AnchorHTMLAttributes<HTMLAnchorElement>, keyof import("next/link.js").LinkProps<any>> & import("next/link.js").LinkProps<any> & {

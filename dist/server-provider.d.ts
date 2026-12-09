@@ -1,5 +1,5 @@
 import React from 'react';
-import type { NamespaceSelection } from './types';
+import type { NamespaceSelection } from './types.js';
 export interface FluentServerProviderProps {
     children: React.ReactNode;
     locale?: string;

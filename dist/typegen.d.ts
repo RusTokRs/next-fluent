@@ -1,4 +1,4 @@
-import { type MessageSource } from './catalog';
+import { type MessageSource } from './catalog.js';
 /**
  * FTL AST Key & Variable Extractor for TypeScript declaration generation.
  */

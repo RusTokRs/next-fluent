@@ -1,2 +1,2 @@
 import 'server-only';
-export * from './factory';
+export * from './factory.js';

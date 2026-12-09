@@ -1,4 +1,4 @@
-import type { DomainConfig, Pathnames } from './types';
+import type { DomainConfig, Pathnames } from './types.js';
 type Params = Record<string, string | string[]>;
 interface Match {
     template: string;

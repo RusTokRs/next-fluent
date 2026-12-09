@@ -1,4 +1,4 @@
-import type { Formats } from './types';
+import type { Formats } from './types.js';
 /** Make a caller-owned copy of every named Intl preset and its option record. */
 export declare function cloneFormats(formats: Formats | undefined): Formats | undefined;
 /**

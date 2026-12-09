@@ -4,7 +4,7 @@ export interface CreateFluentBundleOptions {
     functions?: Record<string, FluentFunction>;
     disableCache?: boolean;
 }
-import { LRUCache } from './lru';
+import { LRUCache } from './lru.js';
 export { LRUCache };
 export declare function computeSourceHash(source: string | readonly string[]): string;
 export declare function getOrCreateResource(source: string): FluentResource;

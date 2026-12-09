@@ -1,9 +1,14 @@
-import { Visitor } from "@fluent/syntax";
-import { junkEntries, parseFtlSources, unparsableCatalogError } from "./ftl-parse.js";
+import { Resource, Visitor } from "@fluent/syntax";
+import { effectiveMessages, junkEntries, parseFtlSources, unparsableCatalogError } from "./ftl-parse.js";
 import { isFluentSourceArray, isJsonCatalog, toFluentSource } from "./catalog.js";
 import { withKebabKey } from "./utils.js";
 class VariableExtractor extends Visitor {
   variables = /* @__PURE__ */ new Set();
+  references = [];
+  visitMessageReference(node) {
+    this.references.push(node);
+    this.genericVisit(node);
+  }
   visitVariableReference(node) {
     if (node.id?.name) {
       this.variables.add(node.id.name);
@@ -11,12 +16,45 @@ class VariableExtractor extends Visitor {
     this.genericVisit(node);
   }
 }
-function extractMessagesFromFtl(ftlContent) {
+function parseTypegenCatalog(ftlContent) {
   const source = toFluentSource(ftlContent);
   const resource = parseFtlSources(source, "The catalog");
   const broken = junkEntries(resource);
   if (broken.length > 0) {
     throw unparsableCatalogError(broken, "The catalog");
+  }
+  return resource;
+}
+function extractResourceMessages(resource) {
+  const effective = effectiveMessages(resource);
+  const direct = /* @__PURE__ */ new Map();
+  const resolved = /* @__PURE__ */ new Map();
+  function variablesFor(root) {
+    const cached = resolved.get(root);
+    if (cached) return cached;
+    const variables = /* @__PURE__ */ new Set();
+    const visited = /* @__PURE__ */ new Set();
+    const queue = [root];
+    for (let index = 0; index < queue.length; index++) {
+      const pattern = queue[index];
+      if (visited.has(pattern)) continue;
+      visited.add(pattern);
+      let extractor = direct.get(pattern);
+      if (!extractor) {
+        extractor = new VariableExtractor();
+        extractor.visit(pattern);
+        direct.set(pattern, extractor);
+      }
+      for (const name of extractor.variables) variables.add(name);
+      for (const reference of extractor.references) {
+        const message = effective.get(reference.id.name);
+        const target = reference.attribute ? message?.attributes.find((attr) => attr.id.name === reference.attribute?.name)?.value : message?.value;
+        if (target && !visited.has(target)) queue.push(target);
+      }
+    }
+    const result = [...variables].sort();
+    resolved.set(root, result);
+    return result;
   }
   const messages = [];
   for (const entry of resource.body) {
@@ -24,18 +62,16 @@ function extractMessagesFromFtl(ftlContent) {
       const msg = entry;
       const id = msg.id.name;
       const dotId = id.replace(/-/g, ".");
-      const extractor = new VariableExtractor();
-      extractor.visit(msg);
-      const valueExtractor = new VariableExtractor();
-      if (msg.value) valueExtractor.visit(msg.value);
+      const valueVariables = msg.value ? variablesFor(msg.value) : [];
+      const allVariables = new Set(valueVariables);
       const attributes = [];
       const attributeVariables = {};
       if (msg.attributes) {
         for (const attr of msg.attributes) {
           attributes.push(attr.id.name);
-          const attrExtractor = new VariableExtractor();
-          attrExtractor.visit(attr.value);
-          attributeVariables[attr.id.name] = Array.from(attrExtractor.variables).sort();
+          const variables = variablesFor(attr.value);
+          attributeVariables[attr.id.name] = [...variables];
+          for (const name of variables) allVariables.add(name);
         }
       }
       messages.push({
@@ -43,13 +79,16 @@ function extractMessagesFromFtl(ftlContent) {
         dotId,
         hasValue: Boolean(msg.value),
         attributes,
-        variables: Array.from(extractor.variables).sort(),
-        valueVariables: Array.from(valueExtractor.variables).sort(),
+        variables: [...allVariables].sort(),
+        valueVariables: [...valueVariables],
         attributeVariables
       });
     }
   }
   return messages;
+}
+function extractMessagesFromFtl(ftlContent) {
+  return extractResourceMessages(parseTypegenCatalog(ftlContent));
 }
 function isMessageSourceArray(value) {
   if (!Array.isArray(value)) return false;
@@ -65,10 +104,9 @@ function isMessageSourceArray(value) {
 function generateTypeDeclarations(ftlContents) {
   const contents = isMessageSourceArray(ftlContents) ? ftlContents : [ftlContents];
   const messagesById = /* @__PURE__ */ new Map();
-  for (const content of contents) {
-    for (const msg of extractMessagesFromFtl(content)) {
-      messagesById.set(msg.id, msg);
-    }
+  const resource = new Resource(contents.flatMap((content) => parseTypegenCatalog(content).body));
+  for (const msg of extractResourceMessages(resource)) {
+    messagesById.set(msg.id, msg);
   }
   const allMessages = [...messagesById.values()];
   allMessages.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -125,6 +163,17 @@ function generateTypeDeclarations(ftlContents) {
       }
     }
   }
+  const attributeEntries = allMessages.flatMap((message) => {
+    if (message.attributes.length === 0) return [];
+    const variables = [...new Set(Object.values(message.attributeVariables).flat())].sort();
+    const spellings = message.id === message.dotId ? [message.id] : [message.id, message.dotId];
+    return spellings.map((key) => ({ key, variables }));
+  });
+  const attributeBlock = attributeEntries.length === 0 ? "" : "\nexport interface AppMessageAttributes {\n" + attributeEntries.map(({ key, variables }) => {
+    const args = variables.length === 0 ? "Record<string, never>" : "{ " + variables.map((name) => "'" + name + "': string | number | Date").join("; ") + " }";
+    return "  '" + key + "': " + args + ";";
+  }).join("\n") + "\n}\n";
+  const attributeMerge = attributeEntries.length === 0 ? "" : "\n  // eslint-disable-next-line @typescript-eslint/no-empty-object-type\n  interface FluentMessageAttributes extends AppMessageAttributes {}";
   const keyUnion = allKeyEntries.map((e) => `  | '${e.key}'`).join("\n");
   const argsEntries = allKeyEntries.map((e) => {
     if (e.variables.length === 0) {
@@ -163,10 +212,10 @@ ${allKeyEntries.map((e) => {
     return `  '${e.key}': ${varsType};`;
   }).join("\n")}
 }
-
+${attributeBlock}
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-empty-object-type
-  interface FluentMessages extends AppMessages {}
+  interface FluentMessages extends AppMessages {}${attributeMerge}
 }
 `;
 }

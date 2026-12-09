@@ -1,5 +1,5 @@
-import type { LocalePrefixConfig, LocalePrefixMode } from './types';
-import { validateLocalePrefix } from './utils';
+import type { LocalePrefixConfig, LocalePrefixMode } from './types.js';
+import { validateLocalePrefix } from './utils.js';
 export { validateLocalePrefix };
 /**
  * Per-locale prefix support: `localePrefix` may be a bare mode or

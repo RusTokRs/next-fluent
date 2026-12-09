@@ -1,5 +1,5 @@
 import React from 'react';
-import type { RichTranslationValues } from './types';
+import type { RichTranslationValues } from './types.js';
 export declare const REACT_ELEMENT_TOKEN_PREFIX = "\uE000NF_EL_";
 export declare const REACT_ELEMENT_TOKEN_SUFFIX = "_\uE001";
 export declare function createReactElementToken(key: string): string;

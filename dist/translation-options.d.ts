@@ -1,5 +1,5 @@
-import { type MessageSource } from './catalog';
-import type { FluentFunction, RichTranslationValues } from './types';
+import { type MessageSource } from './catalog.js';
+import type { FluentFunction, RichTranslationValues } from './types.js';
 interface TranslationOptions {
     messages?: MessageSource;
     fallbackMessages?: MessageSource;

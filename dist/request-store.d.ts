@@ -1,5 +1,5 @@
 import type { FluentBundle } from '@fluent/bundle';
-import type { Formats, GetMessageFallbackFn, OnErrorFn, RichTranslationValues } from './types';
+import type { Formats, GetMessageFallbackFn, OnErrorFn, RichTranslationValues } from './types.js';
 /**
  * Per-request state shared by the server runtime and the navigation helpers.
  *

@@ -1,4 +1,4 @@
-import type { LocalePrefixConfig } from './types';
+import type { LocalePrefixConfig } from './types.js';
 export declare const MAX_ACCEPT_LANGUAGE_LEN = 4096;
 export declare const MAX_ACCEPT_LANGUAGE_RANGES = 64;
 export declare function canonicalizeLocale(locale?: string | null): string | undefined;

@@ -1,4 +1,4 @@
-export { readCatalog, readCatalogFromRoot } from './catalog-reader';
+export { readCatalog, readCatalogFromRoot } from './catalog-reader.js';
 /**
  * Node-side catalog I/O shared by the CLI and the Next.js plugin.
  *

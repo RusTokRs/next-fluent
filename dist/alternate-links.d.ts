@@ -1,4 +1,4 @@
-import type { DomainConfig, LocalePrefixConfig, Pathnames } from './types';
+import type { DomainConfig, LocalePrefixConfig, Pathnames } from './types.js';
 export interface AlternateLinksOptions {
     locales: readonly string[];
     defaultLocale: string;

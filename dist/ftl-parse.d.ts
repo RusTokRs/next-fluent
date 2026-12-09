@@ -1,5 +1,5 @@
 import { Resource, type Message } from '@fluent/syntax';
-import { FluentError } from './errors';
+import { FluentError } from './errors.js';
 /**
  * Parses FTL, turning the parser's stack overflow into an actionable error.
  *

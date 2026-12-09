@@ -1,4 +1,4 @@
-import { type MessageSource } from './catalog';
+import { type MessageSource } from './catalog.js';
 /**
  * Usage analysis: the inverse of message extraction.
  *

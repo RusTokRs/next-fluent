@@ -1,5 +1,5 @@
-import type { DomainConfig, LocaleCookieConfig, LocalePrefixConfig } from './types';
-export type { DomainConfig } from './types';
+import type { DomainConfig, LocaleCookieConfig, LocalePrefixConfig } from './types.js';
+export type { DomainConfig } from './types.js';
 export type Pathnames<Locales extends readonly string[] = readonly string[]> = Record<string, string | Record<Locales[number], string>>;
 export interface RoutingConfig<Locales extends readonly string[] = readonly string[]> {
     locales: Locales;

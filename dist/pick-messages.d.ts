@@ -1,5 +1,5 @@
-import { type MessageSource } from './catalog';
-import type { NamespaceSelection } from './types';
+import { type MessageSource } from './catalog.js';
+import type { NamespaceSelection } from './types.js';
 export interface PickMessagesOptions {
     /**
      * Keep the shared terms (`-brand`) the namespace references. Defaults to

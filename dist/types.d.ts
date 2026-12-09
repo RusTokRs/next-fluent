@@ -1,11 +1,11 @@
 import type { FluentBundle, FluentFunction, FluentVariable } from '@fluent/bundle';
 import type React from 'react';
-import type { GetMessageFallbackFn, OnErrorFn } from './errors';
+import type { GetMessageFallbackFn, OnErrorFn } from './errors.js';
 export type { FluentBundle, FluentVariable, FluentFunction };
-export type { JsonCatalog, MessageSource } from './catalog';
-import type { MessageSource } from './catalog';
-export type { OnErrorFn, GetMessageFallbackFn, MessageFallbackArgs } from './errors';
-export { FluentError, FluentErrorCode } from './errors';
+export type { JsonCatalog, MessageSource } from './catalog.js';
+import type { MessageSource } from './catalog.js';
+export type { OnErrorFn, GetMessageFallbackFn, MessageFallbackArgs } from './errors.js';
+export { FluentError, FluentErrorCode } from './errors.js';
 export type NonEmptyArray<T> = readonly [T, ...T[]];
 /** One namespace or a set of namespaces requested from a message loader. */
 export type NamespaceSelection = string | readonly string[];
@@ -25,6 +25,8 @@ export type RichTranslationValues = Record<string, FluentVariable | TagRenderFn 
 declare global {
     interface FluentMessages {
     }
+    interface FluentMessageAttributes {
+    }
 }
 type AppFluentMessages = FluentMessages;
 export type { AppFluentMessages as FluentMessages };
@@ -37,17 +39,24 @@ export type NamespaceArgs<Namespace extends string> = FluentMessageKeys extends 
     [K in FluentMessageKeys as K extends `${Namespace}.${infer Rest}` ? Rest : K extends `${Namespace}-${infer Rest}` ? Rest : never]: FluentMessages[K];
 };
 export type MessageArgsFor<K extends string, ArgsMap extends object> = K extends keyof ArgsMap ? ArgsMap[K] extends Record<string, never> | undefined ? [args?: never] : [args: ArgsMap[K]] : [args?: FluentArgs];
-export interface TranslationFn<Key extends string = DefaultKey, ArgsMap extends object = AppFluentMessages> {
+type AttributeMap = keyof FluentMessageAttributes extends never ? undefined : FluentMessageAttributes;
+export type NamespaceAttributeArgs<Namespace extends string> = AttributeMap extends undefined ? undefined : {
+    [K in Extract<keyof FluentMessageAttributes, string> as K extends `${Namespace}.${infer Rest}` ? Rest : K extends `${Namespace}-${infer Rest}` ? Rest : never]: FluentMessageAttributes[K];
+};
+type RichArgsFor<K extends string, ArgsMap extends object> = K extends keyof ArgsMap ? ArgsMap[K] extends Record<string, never> | undefined ? [values?: RichTranslationValues] : [values: {
+    [P in keyof ArgsMap[K]]: ArgsMap[K][P] | React.ReactElement;
+} & RichTranslationValues] : [values?: RichTranslationValues];
+export interface TranslationFn<Key extends string = DefaultKey, ArgsMap extends object = AppFluentMessages, AttrMap extends object | undefined = AttributeMap> {
     <K extends Key>(key: K, ...args: MessageArgsFor<K, ArgsMap>): string;
     raw<K extends Key>(key: K, ...args: MessageArgsFor<K, ArgsMap>): string[] | string;
-    rich<K extends Key>(key: K, values?: RichTranslationValues): React.ReactNode;
+    rich<K extends Key>(key: K, ...values: RichArgsFor<K, ArgsMap>): React.ReactNode;
     /** Every attribute of a message, in declaration order. */
-    attrs<K extends Key>(key: K, ...args: MessageArgsFor<K, ArgsMap>): Record<string, string>;
+    attrs<K extends AttrMap extends object ? Extract<keyof AttrMap, string> : Key>(key: K, ...args: MessageArgsFor<K, AttrMap extends object ? AttrMap : ArgsMap>): Record<string, string>;
     /** Message text with rich-text markers removed. */
     plain<K extends Key>(key: K, ...args: MessageArgsFor<K, ArgsMap>): string;
     has<K extends Key>(key: K): boolean;
 }
-export type Translations<Key extends string = DefaultKey, ArgsMap extends object = AppFluentMessages> = TranslationFn<Key, ArgsMap>;
+export type Translations<Key extends string = DefaultKey, ArgsMap extends object = AppFluentMessages, AttrMap extends object | undefined = AttributeMap> = TranslationFn<Key, ArgsMap, AttrMap>;
 type FormattedMessageArgs<Key extends DefaultKey, ArgsMap extends object> = Key extends keyof ArgsMap ? ArgsMap[Key] extends Record<string, never> | undefined ? {
     args?: never;
 } : {
@@ -144,7 +153,7 @@ type RouteSegmentParams<Segment extends string> = Segment extends `[[...${infer 
 type RouteParams<Path extends string> = Path extends `${infer Segment}/${infer Rest}` ? RouteSegmentParams<Segment> & RouteParams<Rest> : RouteSegmentParams<Path>;
 type RouteQuery<Path extends string> = keyof RouteParams<Path> extends never ? {
     query?: UrlObject['query'];
-} : {} extends RouteParams<Path> ? {
+} : Record<never, never> extends RouteParams<Path> ? {
     query?: RouteParams<Path> & Record<string, unknown>;
 } : {
     query: RouteParams<Path> & Record<string, unknown>;

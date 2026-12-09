@@ -1,6 +1,6 @@
 import type { FluentFunction } from '@fluent/bundle';
-import type { DefaultKey, Formatter, Formats, FluentMessages, GetMessageFallbackFn, GetTranslationsOptions, OnErrorFn, RequestConfigFn, RequestConfigResult, RichTranslationValues, Translations, NamespaceArgs, NamespaceKeys, NamespaceSelection } from './types';
-import { type MessageSource } from './catalog';
+import type { DefaultKey, Formatter, Formats, FluentMessages, GetMessageFallbackFn, GetTranslationsOptions, OnErrorFn, RequestConfigFn, RequestConfigResult, RichTranslationValues, Translations, NamespaceArgs, NamespaceAttributeArgs, NamespaceKeys, NamespaceSelection } from './types.js';
+import { type MessageSource } from './catalog.js';
 export interface ServerI18nOptions {
     locales?: readonly string[];
     defaultLocale?: string;
@@ -36,7 +36,7 @@ export declare function configureServerI18n(config: {
 }): void;
 export declare function setRequestConfig(fn: RequestConfigFn): RequestConfigFn;
 export declare function getRequestConfig(): RequestConfigFn | null;
-export { getRequestStore, type RequestStore } from './request-store';
+export { getRequestStore, type RequestStore } from './request-store.js';
 export declare function setRequestLocale(locale: string, locales?: readonly string[]): void;
 export declare function getLocale(options?: ServerI18nOptions): Promise<string>;
 export declare function getMessages(localeArg?: string): Promise<MessageSource>;
@@ -94,9 +94,9 @@ export interface ForLocaleOptions {
     /** Instance-scoped request loader used by createI18n. */
     requestConfig?: RequestConfigFn;
 }
-export declare function forLocale<Namespace extends string>(locale: string, namespace: Namespace): Promise<Translations<NamespaceKeys<Namespace>, NamespaceArgs<Namespace>>>;
+export declare function forLocale<Namespace extends string>(locale: string, namespace: Namespace): Promise<Translations<NamespaceKeys<Namespace>, NamespaceArgs<Namespace>, NamespaceAttributeArgs<Namespace>>>;
 export declare function forLocale<Key extends string = DefaultKey, ArgsMap extends object = FluentMessages>(locale: string, options?: string | ForLocaleOptions): Promise<Translations<Key, ArgsMap>>;
-export declare function getTranslations<Namespace extends string>(namespace: Namespace): Promise<Translations<NamespaceKeys<Namespace>, NamespaceArgs<Namespace>>>;
+export declare function getTranslations<Namespace extends string>(namespace: Namespace): Promise<Translations<NamespaceKeys<Namespace>, NamespaceArgs<Namespace>, NamespaceAttributeArgs<Namespace>>>;
 export declare function getTranslations<Key extends string = DefaultKey, ArgsMap extends object = FluentMessages>(options?: string | ({
     locale?: string;
 } & GetTranslationsOptions)): Promise<Translations<Key, ArgsMap>>;

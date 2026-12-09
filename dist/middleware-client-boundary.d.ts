@@ -1,2 +1,2 @@
 import 'server-only';
-export * from './middleware';
+export * from './middleware.js';

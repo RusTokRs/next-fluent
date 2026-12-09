@@ -1,4 +1,4 @@
-import type { I18nMiddlewareOptions } from './types';
+import type { I18nMiddlewareOptions } from './types.js';
 /**
  * `example.com.` is the absolute spelling of `example.com` — the same host to
  * every resolver — and clients, health checks and proxies do send it. Comparing

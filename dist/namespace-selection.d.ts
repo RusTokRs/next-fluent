@@ -1,4 +1,4 @@
-import type { NamespaceSelection } from './types';
+import type { NamespaceSelection } from './types.js';
 /** Validate and snapshot a namespace selection before it reaches application code. */
 export declare function normalizeNamespaceSelection(value: NamespaceSelection | undefined): NamespaceSelection | undefined;
 /** Stable cache identity for a loader's namespace selection. */

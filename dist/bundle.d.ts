@@ -1,9 +1,9 @@
 import { type FluentBundle } from '@fluent/bundle';
-import type { GetMessageFallbackFn, OnErrorFn, RichTranslationValues, Translations } from './types';
-import { type MessageSource } from './catalog';
-import { getCachedFluentBundle, getBundleCacheStats, LRUCache, type CreateFluentBundleOptions } from './cache';
-import { clearFunctionsCache } from './functions';
-import { FluentErrorCode, FluentError } from './errors';
+import type { GetMessageFallbackFn, OnErrorFn, RichTranslationValues, Translations } from './types.js';
+import { type MessageSource } from './catalog.js';
+import { getCachedFluentBundle, getBundleCacheStats, LRUCache, type CreateFluentBundleOptions } from './cache.js';
+import { clearFunctionsCache } from './functions.js';
+import { FluentErrorCode, FluentError } from './errors.js';
 export declare function clearBundleCache(): void;
 export { getCachedFluentBundle, clearFunctionsCache, getBundleCacheStats, LRUCache, FluentError, FluentErrorCode, type CreateFluentBundleOptions, };
 export declare function createFluentBundle(locale: string, ftlSource: MessageSource, options?: CreateFluentBundleOptions): FluentBundle;

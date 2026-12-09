@@ -1,4 +1,4 @@
-import type { LocalizedLinkConfig, Pathnames, UrlObject } from './types';
+import type { LocalizedLinkConfig, Pathnames, UrlObject } from './types.js';
 /**
  * Rejects hrefs that can execute script or hijack navigation when they come
  * from untrusted input (`javascript:`, `data:`, `vbscript:`, `file:` and
