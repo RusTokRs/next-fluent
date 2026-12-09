@@ -376,7 +376,6 @@ async function resolveConfigFn(): Promise<RequestConfigFn | null> {
     globalConfigFn = candidate;
     return candidate;
   } catch (error) {
-    if (globalConfigFn) return globalConfigFn;
     const message =
       error instanceof Error ? error.message : typeof error === 'string' ? error : 'Unknown error';
     const hasPackagePathErrorCode =
@@ -393,7 +392,7 @@ async function resolveConfigFn(): Promise<RequestConfigFn | null> {
     }
   }
 
-  return null;
+  return globalConfigFn;
 }
 
 /**
@@ -689,7 +688,9 @@ export async function getFormats(): Promise<Formats | undefined> {
   const read = captureConfigRead();
   const locale = await getLocale();
   const config = await loadConfig(locale, read);
-  return cloneFormats(config.formats ?? store.formats);
+  const requestDefaults = read.isCurrent() && isCurrentRequestLocale(locale) &&
+    isCurrentRequestLocale(config.locale ?? locale) ? store.formats : undefined;
+  return cloneFormats(config.formats ?? requestDefaults);
 }
 
 export interface ForLocaleOptions {

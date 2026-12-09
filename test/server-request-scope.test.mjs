@@ -164,7 +164,10 @@ test('a translation or provider read keeps its loader and fallback policy during
     server.configureServerI18n({ locales: ['fr', 'en'], defaultLocale: 'en' });
     server.setRequestConfig(async ({ locale }) => {
       calls.push('old:' + locale);
-      if (locale === 'fr') await (entered(), gate);
+      if (locale === 'fr') {
+        entered();
+        await gate;
+      }
       return { locale, messages: locale === 'fr' ? 'title = Old' : 'fallback = Old fallback' };
     });
     try {
