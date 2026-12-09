@@ -1,6 +1,7 @@
 import { FluentBundle, FluentResource } from "@fluent/bundle";
 import { createDefaultFunctions } from "./functions.js";
 import { stripCatalogBom } from "./catalog.js";
+import { canonicalizeLocale } from "./utils.js";
 import { LRUCache } from "./lru.js";
 const MAX_RESOURCE_CACHE = 1e3;
 const MAX_BUNDLE_CACHE = 500;
@@ -32,7 +33,9 @@ function computeSourceHash(source) {
 }
 const resourceCache = new LRUCache(MAX_RESOURCE_CACHE);
 const bundleCache = new LRUCache(MAX_BUNDLE_CACHE);
-const functionBundleCaches = /* @__PURE__ */ new WeakMap();
+let functionBundleCaches = /* @__PURE__ */ new WeakMap();
+const functionCacheIndex = /* @__PURE__ */ new Map();
+let nextBucketIdentity = 0;
 const functionIdentities = /* @__PURE__ */ new WeakMap();
 let nextFunctionIdentity = 0;
 function getFunctionSignature(functions) {
@@ -49,14 +52,39 @@ function getFunctionSignature(functions) {
   }
   return JSON.stringify(entries);
 }
-let cacheGeneration = 0;
 function getFunctionBundleCache(functions) {
-  let cache = functionBundleCaches.get(functions);
-  if (!cache) {
-    cache = new LRUCache(MAX_BUNDLE_CACHE);
-    functionBundleCaches.set(functions, cache);
+  let bucket = functionBundleCaches.get(functions);
+  if (!bucket) {
+    bucket = { id: ++nextBucketIdentity, entries: /* @__PURE__ */ new Map() };
+    functionBundleCaches.set(functions, bucket);
   }
-  return cache;
+  return bucket;
+}
+function touchFunctionCache(bucket, key) {
+  functionCacheIndex.delete(key);
+  functionCacheIndex.set(key, new WeakRef(bucket));
+  if (functionCacheIndex.size > MAX_BUNDLE_CACHE) {
+    const oldest = functionCacheIndex.keys().next().value;
+    if (oldest !== void 0) {
+      functionCacheIndex.get(oldest)?.deref()?.entries.delete(oldest);
+      functionCacheIndex.delete(oldest);
+    }
+  }
+}
+function normalizeSource(raw) {
+  if (typeof raw === "string") return stripCatalogBom(raw);
+  if (!Array.isArray(raw)) {
+    throw new TypeError("[next-fluent] Bundle sources must be FTL text or arrays of FTL strings.");
+  }
+  const sources = [];
+  for (let index = 0; index < raw.length; index++) {
+    const descriptor = Object.getOwnPropertyDescriptor(raw, index);
+    if (!descriptor || !("value" in descriptor) || typeof descriptor.value !== "string") {
+      throw new TypeError("[next-fluent] Bundle source arrays must contain only own FTL source strings.");
+    }
+    sources.push(stripCatalogBom(descriptor.value));
+  }
+  return sources;
 }
 function sameSource(a, b) {
   if (typeof a === "string" || typeof b === "string") return a === b;
@@ -72,22 +100,24 @@ function getOrCreateResource(source) {
   return res;
 }
 function getCachedFluentBundle(locale, rawSource, options = {}) {
-  const ftlSource = typeof rawSource === "string" ? stripCatalogBom(rawSource) : rawSource.map(stripCatalogBom);
+  const canonicalLocale = canonicalizeLocale(locale);
+  if (!canonicalLocale) throw new Error("[next-fluent] Invalid Fluent bundle locale.");
+  const ftlSource = normalizeSource(rawSource);
   const useIsolating = options.useIsolating ?? true;
   const customFunctions = options.functions ? { ...options.functions } : void 0;
   const hasCustomFunctions = customFunctions && Object.keys(customFunctions).length > 0;
   const functionSignature = hasCustomFunctions ? getFunctionSignature(customFunctions) : "";
   const sourceHash = computeSourceHash(ftlSource);
-  const cacheKey = `${locale}:iso=${useIsolating}:gen=${cacheGeneration}:fn=${functionSignature ?? "uncacheable"}:${sourceHash}`;
-  const cache = options.disableCache || hasCustomFunctions && functionSignature === void 0 ? void 0 : hasCustomFunctions ? getFunctionBundleCache(options.functions) : bundleCache;
-  if (cache) {
-    const cached = cache.get(cacheKey);
-    if (cached && sameSource(cached.source, ftlSource)) {
-      return cached.bundle;
-    }
+  const cacheEnabled = !options.disableCache && functionSignature !== void 0;
+  const bucket = cacheEnabled && hasCustomFunctions && options.functions ? getFunctionBundleCache(options.functions) : void 0;
+  const cacheKey = `${bucket?.id ?? 0}:${canonicalLocale}:iso=${useIsolating}:fn=${functionSignature ?? "uncacheable"}:${sourceHash}`;
+  const cached = !cacheEnabled ? void 0 : bucket ? bucket.entries.get(cacheKey) : bundleCache.get(cacheKey);
+  if (cached && sameSource(cached.source, ftlSource)) {
+    if (bucket) touchFunctionCache(bucket, cacheKey);
+    return cached.bundle;
   }
-  const defaultFunctions = createDefaultFunctions(locale);
-  const bundle = new FluentBundle(locale, {
+  const defaultFunctions = createDefaultFunctions(canonicalLocale);
+  const bundle = new FluentBundle(canonicalLocale, {
     useIsolating,
     functions: {
       ...defaultFunctions,
@@ -100,16 +130,20 @@ function getCachedFluentBundle(locale, rawSource, options = {}) {
     const resource = options.disableCache ? new FluentResource(src) : getOrCreateResource(src);
     bundle.addResource(resource, { allowOverrides: true });
   }
-  if (cache) {
-    cache.set(cacheKey, {
-      source: typeof ftlSource === "string" ? ftlSource : [...ftlSource],
-      bundle
-    });
+  if (cacheEnabled) {
+    const entry = { source: ftlSource, bundle };
+    if (bucket) {
+      bucket.entries.set(cacheKey, entry);
+      touchFunctionCache(bucket, cacheKey);
+    } else {
+      bundleCache.set(cacheKey, entry);
+    }
   }
   return bundle;
 }
 function clearBundleCache() {
-  cacheGeneration++;
+  functionBundleCaches = /* @__PURE__ */ new WeakMap();
+  functionCacheIndex.clear();
   resourceCache.clear();
   bundleCache.clear();
 }
