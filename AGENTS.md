@@ -91,7 +91,7 @@ npm run size
 
 - Update `CHANGELOG.md` for user-visible behavior, API, compatibility, or bug-fix changes.
 - Update `README.md` when usage, public exports, supported versions, configuration, or documented behavior changes.
-- Keep engineering audit findings in a dedicated `ENGINEERING_AUDIT_VN.md` report and register the report and status in `docs/AUDITS.md` when performing a numbered audit pass.
+- Keep engineering audit findings in a dedicated `docs/audits/ENGINEERING_AUDIT_VN.md` report (never in the repository root) and register the report and status in `docs/AUDITS.md` when performing a numbered audit pass.
 - Keep examples and tests aligned with the actual public API. Do not document an export or behavior that the consumer contract does not verify.
 - Keep package scripts cross-platform: do not use POSIX-only `NAME=value command` environment assignments. Set environment variables in a small Node wrapper or use an explicitly declared cross-platform tool.
 - Keep changes focused. Avoid unrelated formatting churn, speculative API additions, or dependency upgrades bundled into a bug fix.
