@@ -906,3 +906,76 @@ test('rewrite signal token uses Web Crypto fallback when randomUUID is unavailab
   const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr || result.stdout);
 });
+
+
+test('localeCookie.name migrates legacy preferences and persists an explicit switch', async () => {
+  const middleware = createI18nMiddleware({
+    ...BASE, localeDetection: true, localePrefix: 'as-needed',
+    localeCookie: { name: 'LANG' },
+  });
+  const legacy = { NEXT_LOCALE: 'ru' };
+  const migrated = await middleware(makeRequest('/docs', {
+    cookies: legacy, headers: { 'accept-language': 'ru' },
+  }));
+  assert.equal(migrated.headers.get('location'), 'https://example.test/ru/docs');
+  assert.match(migrated.headers.get('set-cookie') ?? '', /LANG=ru/);
+
+  const changed = await middleware(makeRequest('/en/docs', {
+    cookies: legacy, headers: { 'accept-language': 'en' },
+  }));
+  assert.equal(changed.headers.get('location'), 'https://example.test/docs');
+  assert.match(changed.headers.get('set-cookie') ?? '', /LANG=en/);
+  const next = await middleware(makeRequest('/docs', {
+    cookies: { ...legacy, LANG: 'en' }, headers: { 'accept-language': 'en' },
+  }));
+  assert.equal(next.headers.get('location'), null);
+  assert.equal(next.headers.get('x-next-locale'), 'en');
+
+  const invalid = await middleware(makeRequest('/docs', {
+    cookies: { ...legacy, LANG: 'invalid!!' }, headers: { 'accept-language': 'en' },
+  }));
+  assert.equal(invalid.headers.get('location'), 'https://example.test/ru/docs');
+  assert.match(invalid.headers.get('set-cookie') ?? '', /LANG=ru/);
+});
+
+test('locale header cannot overwrite HTTP transport or internal rewrite metadata', async () => {
+  for (const headerName of [
+    'HOST', 'Cookie', 'Authorization', 'Content-Length', 'Set-Cookie',
+    'Location', 'Link', 'Vary', 'Cache-Control', 'Sec-Fetch-Dest',
+    'x-forwarded-host', 'X-Middleware-Rewrite', 'x-next-fluent-rewrite-token',
+    'Next-Router-State-Tree',
+  ]) {
+    assert.throws(() => createI18nMiddleware({ ...BASE, headerName }), /headerName.*reserved/i, headerName);
+  }
+  const middleware = createI18nMiddleware({ ...BASE, headerName: 'x-app-language' });
+  const response = await middleware(makeRequest('/ru/docs', {
+    headers: { 'x-app-language': 'en' },
+  }));
+  assert.equal(response.headers.get('x-app-language'), 'ru');
+  assert.equal(response.request.headers.get('x-app-language'), 'ru');
+});
+
+test('internal alias router responses vary on fetch destination and do not bypass document canonicalization', async () => {
+  for (const localePrefix of ['never', 'as-needed', 'always']) {
+    const middleware = createI18nMiddleware({
+      ...BASE, localePrefix,
+      pathnames: { '/about': { en: '/about-us', ru: '/o-nas' } },
+    });
+    const target = localePrefix === 'always'
+      ? 'https://example.test/en/about-us'
+      : 'https://example.test/about-us';
+    for (const destination of ['document', 'iframe', 'image', 'script', 'unknown']) {
+      const response = await middleware(makeRequest('/en/about', {
+        headers: { 'sec-fetch-dest': destination },
+      }));
+      assert.equal(response.headers.get('location'), target, localePrefix + ':' + destination);
+      assert.match(response.headers.get('vary') ?? '', /Sec-Fetch-Dest/i);
+    }
+    const router = await middleware(makeRequest('/en/about', {
+      headers: { 'sec-fetch-dest': 'empty' },
+    }));
+    assert.equal(router.status, 200);
+    assert.equal(router.headers.get('location'), null);
+    assert.match(router.headers.get('vary') ?? '', /Sec-Fetch-Dest/i);
+  }
+});

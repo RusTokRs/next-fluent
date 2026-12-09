@@ -124,6 +124,25 @@ interface ResolvedCookieConfig {
 
 const VALID_LOCALE_COOKIE_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 
+// The locale header is written to both the forwarded request and response.
+// It must not replace transport, authentication, cache or routing metadata.
+const RESERVED_LOCALE_HEADERS = new Set([
+  'host', 'cookie', 'set-cookie', 'authorization', 'proxy-authorization',
+  'www-authenticate', 'proxy-authenticate', 'accept-language', 'location',
+  'link', 'vary', 'cache-control', 'pragma', 'expires', 'age', 'etag',
+  'last-modified', 'connection', 'keep-alive', 'transfer-encoding', 'te',
+  'trailer', 'upgrade', 'forwarded', 'origin', 'referer', 'range',
+  'rsc', 'next-url', 'next-action',
+]);
+
+function validateLocaleHeaderName(name: string): void {
+  const lower = name.toLowerCase();
+  if (RESERVED_LOCALE_HEADERS.has(lower) ||
+      /^(?:content-|sec-|access-control-|x-forwarded-|x-middleware-|x-nextjs-|next-router-|x-next-fluent-)/.test(lower)) {
+    throw new Error('[next-fluent] "headerName" must not use a reserved HTTP or internal routing header.');
+  }
+}
+
 function validateLocaleCookieConfig(
   localeCookie: boolean | LocaleCookieConfig | undefined
 ): void {
@@ -189,6 +208,8 @@ export function createI18nMiddleware(input: I18nMiddlewareOptions) {
     localeDetection = true,
     alternateLinks = true,
   } = options;
+
+  validateLocaleHeaderName(headerName);
 
   // Production must never derive public redirect/alternate origins from an
   // arbitrary request Host. Explicit trustedHosts wins; configured domains are
@@ -373,12 +394,14 @@ export function createI18nMiddleware(input: I18nMiddlewareOptions) {
         ? localizePath(externalPath, locale, locale, pathnames, undefined, allLocales).pathname
         : externalPath;
 
+    // Resolve the actual cookie name (localeCookie.name overrides cookieName).
+    // Only consult the legacy name when the current preference is absent or invalid.
+    const currentCookie = cookieConfig ? request.cookies.get(cookieConfig.name)?.value : undefined;
+    const legacyCookieLocale = localeDetection && cookieConfig && cookieConfig.name !== 'NEXT_LOCALE'
+      ? matchSupportedLocale(request.cookies.get('NEXT_LOCALE')?.value, locales)
+      : undefined;
     const cookieLocale = localeDetection && cookieConfig
-      ? matchSupportedLocale(
-          request.cookies.get(cookieConfig.name)?.value ||
-            (cookieName !== 'NEXT_LOCALE' ? request.cookies.get('NEXT_LOCALE')?.value : undefined),
-          locales
-        )
+      ? matchSupportedLocale(currentCookie, locales) ?? legacyCookieLocale
       : undefined;
 
     const headerLocale = localeDetection
@@ -419,9 +442,11 @@ export function createI18nMiddleware(input: I18nMiddlewareOptions) {
       if (!cookieConfig) return null;
       const dest = request.headers.get('sec-fetch-dest');
       if (!isRedirect && dest && dest !== 'document') return null;
-      const current = request.cookies.get(cookieConfig.name)?.value;
-      if (current === effectiveLocale) return null;
-      if (current === undefined && headerLocale === effectiveLocale) return null;
+      if (currentCookie === effectiveLocale) return null;
+      // Do not skip migration or a locale switch merely because Accept-Language
+      // agrees: the legacy cookie would still take precedence on the next URL.
+      if (currentCookie === undefined && legacyCookieLocale === undefined &&
+          headerLocale === effectiveLocale) return null;
       return effectiveLocale;
     };
 
@@ -569,12 +594,23 @@ export function createI18nMiddleware(input: I18nMiddlewareOptions) {
     // browsers send `empty` for router fetches, `document` for navigations, and
     // non-browser clients send neither and keep canonicalizing.
     const secFetchDest = request.headers.get('sec-fetch-dest');
-    const isDocumentNavigation = secFetchDest === null || secFetchDest === 'document';
+    // Only the browser router's empty destination qualifies. An iframe, image,
+    // script or arbitrary destination is not proof of a router navigation.
+    const isRouterFetch = secFetchDest === 'empty';
     /** Whether `withoutPrefix` is exactly what the canonical path rewrites to. */
     const isInternalTarget = (locale: string, withoutPrefix: string, canonical: string) =>
       internalPrefixMatch?.locale === locale &&
       (canonical !== withoutPrefix || prefixForLocale(locale, prefixConfig) !== `/${locale}`) &&
       internalPath(locale, canonical) === withoutPrefix;
+
+    const markRouterVariant = <T extends { headers: { append(name: string, value: string): void } }>(
+      response: T
+    ): T => {
+      // The same URL can redirect for documents but succeed for router fetches.
+      // Shared caches must not replay the router-specific result to a document.
+      response.headers.append('Vary', 'Sec-Fetch-Dest');
+      return response;
+    };
 
     const isRewriteSignal =
       matchedPrefix !== undefined &&
@@ -591,14 +627,13 @@ export function createI18nMiddleware(input: I18nMiddlewareOptions) {
         // not the canonical slug either (`/about-us` is) — so the router, which
         // Next 16 walks through the rewrite, cycles. The internal target has to
         // be a fixed point in this strategy as well.
-        if (!isDocumentNavigation) {
-          const canonical = canonicalPath(matchedPrefix, pathnameWithoutPrefix);
-          if (isInternalTarget(matchedPrefix, pathnameWithoutPrefix, canonical)) {
-            return createSuccessResponse(matchedPrefix);
-          }
-        }
         const canonical = canonicalPath(matchedPrefix, pathnameWithoutPrefix);
-        return createRedirect(requestUrl(withBasePath(`${canonical}${search}`)), matchedPrefix);
+        const routerVariant = isInternalTarget(matchedPrefix, pathnameWithoutPrefix, canonical);
+        if (isRouterFetch && routerVariant) {
+          return markRouterVariant(createSuccessResponse(matchedPrefix));
+        }
+        const response = createRedirect(requestUrl(withBasePath(`${canonical}${search}`)), matchedPrefix);
+        return routerVariant ? markRouterVariant(response) : response;
       }
       if (!isRewriteSignal) {
         const canonical = canonicalPath(preferredLocale, pathname);
@@ -626,25 +661,29 @@ export function createI18nMiddleware(input: I18nMiddlewareOptions) {
         }
         // Strip default locale prefix, canonicalizing the localized slug too.
         const canonical = canonicalPath(defaultLocale, pathnameWithoutPrefix);
-        if (!isDocumentNavigation && isInternalTarget(defaultLocale, pathnameWithoutPrefix, canonical)) {
-          return createSuccessResponse(defaultLocale);
+        const routerVariant = isInternalTarget(defaultLocale, pathnameWithoutPrefix, canonical);
+        if (isRouterFetch && routerVariant) {
+          return markRouterVariant(createSuccessResponse(defaultLocale));
         }
         const remainingPath = `${canonical === '/' ? '/' : canonical}${search}`;
-        return createRedirect(requestUrl(withBasePath(remainingPath)), defaultLocale);
+        const response = createRedirect(requestUrl(withBasePath(remainingPath)), defaultLocale);
+        return routerVariant ? markRouterVariant(response) : response;
       }
       if (matchedPrefix) {
         // Non-default locale with prefix
         if (!isRewriteSignal) {
           const canonical = canonicalPath(matchedPrefix, pathnameWithoutPrefix);
-          if (!isDocumentNavigation && isInternalTarget(matchedPrefix, pathnameWithoutPrefix, canonical)) {
-            return createSuccessResponse(matchedPrefix);
+          const routerVariant = isInternalTarget(matchedPrefix, pathnameWithoutPrefix, canonical);
+          if (isRouterFetch && routerVariant) {
+            return markRouterVariant(createSuccessResponse(matchedPrefix));
           }
           if (canonical !== pathnameWithoutPrefix || !publicPrefixMatch) {
             const prefix = prefixForLocale(matchedPrefix, prefixConfig);
-            return createRedirect(
+            const response = createRedirect(
               requestUrl(withBasePath(`${prefix}${canonical === '/' ? '' : canonical}${search}`)),
               matchedPrefix
             );
+            return routerVariant ? markRouterVariant(response) : response;
           }
         }
         const route = internalPath(matchedPrefix, pathnameWithoutPrefix);
@@ -681,15 +720,17 @@ export function createI18nMiddleware(input: I18nMiddlewareOptions) {
     if (matchedPrefix) {
       if (!isRewriteSignal) {
         const canonical = canonicalPath(matchedPrefix, pathnameWithoutPrefix);
-        if (!isDocumentNavigation && isInternalTarget(matchedPrefix, pathnameWithoutPrefix, canonical)) {
-          return createSuccessResponse(matchedPrefix);
+        const routerVariant = isInternalTarget(matchedPrefix, pathnameWithoutPrefix, canonical);
+        if (isRouterFetch && routerVariant) {
+          return markRouterVariant(createSuccessResponse(matchedPrefix));
         }
         if (canonical !== pathnameWithoutPrefix || !publicPrefixMatch) {
           const prefix = prefixForLocale(matchedPrefix, prefixConfig);
-          return createRedirect(
+          const response = createRedirect(
             requestUrl(withBasePath(`${prefix}${canonical === '/' ? '' : canonical}${search}`)),
             matchedPrefix
           );
+          return routerVariant ? markRouterVariant(response) : response;
         }
       }
       const route = internalPath(matchedPrefix, pathnameWithoutPrefix);

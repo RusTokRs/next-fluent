@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Middleware cookie migration and header isolation)
+
+- Read and migrate legacy locale cookies using the effective `localeCookie.name`; preserve explicit locale switches even when Accept-Language agrees with the target.
+- Reject locale header names that collide with reserved HTTP or internal Next.js routing metadata.
+- Restrict router alias handling to the empty fetch destination and vary its responses on `Sec-Fetch-Dest` to isolate shared-cache variants.
+
 ### Fixed (Concurrent request configuration reads)
 
 - Capture the loader and locale configuration for a complete server translation/provider read, so concurrent registrations cannot mix primary and fallback catalogs.

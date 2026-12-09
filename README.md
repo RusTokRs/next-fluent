@@ -703,6 +703,10 @@ domain routing and when the default URL is unambiguous.
 
 The cookie is only written for `Sec-Fetch-Dest: document` requests and only when the stored value changes, so a client that already has one keeps `Cache-Control: s-maxage=…` instead of invalidating the entry on every hit. A cookie-less client still receives `Set-Cookie` on its first response — that is why detection-derived responses vary on `Cookie` too — and the cookie is `Secure` in production by default. With `localeDetection: false` nothing reads the cookie back, so the middleware does not write it either and documents stay cacheable; pass an explicit `localeCookie` config (not `false`) if you want it maintained for `getLocale()` on routes your matcher excludes.
 
+When `localeCookie.name` changes, a valid legacy `NEXT_LOCALE` preference is used if the new cookie is absent or invalid, and is migrated when the cookie-write policy permits. An explicit locale switch persists the new preference even when `Accept-Language` agrees, if a legacy cookie would otherwise undo it. Use a dedicated locale header such as `x-next-locale`; middleware rejects names that collide with reserved HTTP or Next.js routing headers.
+
+Internal localized route aliases that differ between router fetches and document navigations carry `Vary: Sec-Fetch-Dest`. Only `Sec-Fetch-Dest: empty` enables the router compatibility path; iframe and other resource requests remain canonicalized.
+
 Requests whose locale comes from the cookie or `Accept-Language` (a prefix-less URL, or `/` in `as-needed`) are answered with `Vary: Accept-Language, Cookie`, because the same URL resolves differently per visitor. On a CDN this means such responses are cached per language rather than shared; if a route must be cached globally, either spell the locale in the URL or set `localeDetection: false` for that zone.
 
 ---
