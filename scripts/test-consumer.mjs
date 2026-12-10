@@ -151,8 +151,8 @@ try {
     return targets;
   }
   const packageTargets = collectPackageTargets(pkg.exports);
-  for (const target of [pkg.main, pkg.types, ...Object.values(pkg.bin ?? {}), ...(pkg.sideEffects ?? [])]) {
-    if (typeof target === 'string') packageTargets.add(target.replace(/^\\.\\//, ''));
+  for (const target of [pkg.main, pkg.types, ...Object.values(pkg.bin ?? {}), ...(Array.isArray(pkg.sideEffects) ? pkg.sideEffects : [])]) {
+    if (typeof target === 'string') packageTargets.add(target.replace(/^\.\//, ''));
   }
   const packedFiles = new Set((packed.files ?? []).map((file) => file.path));
   const missingPackageTargets = [...packageTargets].filter((target) => !packedFiles.has(target)).sort();
@@ -179,7 +179,7 @@ try {
     if (result.status === 0 && result.stdout.includes('Usage:')) {
       ok(`installed ${command} executable`, 'help command');
     } else {
-      bad(`installed ${command} executable`, (result.stderr || result.stdout || 'no output').trim().split('\\n').slice(0, 4).join(' | '));
+      bad(`installed ${command} executable`, (result.stderr || result.stdout || 'no output').trim().split('\n').slice(0, 4).join(' | '));
     }
   }
 
