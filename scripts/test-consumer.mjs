@@ -136,10 +136,52 @@ try {
     ['pack', '--json', '--ignore-scripts', '--pack-destination', consumer],
     root
   ));
+
+  // Node's default resolver exercises only the default/import/require targets.
+  // Browser and React-server conditions can point at different files, so prove
+  // every conditional target and side-effect declaration is actually packed.
+  function collectPackageTargets(value, targets = new Set()) {
+    if (typeof value === 'string') {
+      if (value.startsWith('./')) targets.add(value.slice(2));
+    } else if (Array.isArray(value)) {
+      for (const entry of value) collectPackageTargets(entry, targets);
+    } else if (value && typeof value === 'object') {
+      for (const entry of Object.values(value)) collectPackageTargets(entry, targets);
+    }
+    return targets;
+  }
+  const packageTargets = collectPackageTargets(pkg.exports);
+  for (const target of [pkg.main, pkg.types, ...Object.values(pkg.bin ?? {}), ...(pkg.sideEffects ?? [])]) {
+    if (typeof target === 'string') packageTargets.add(target.replace(/^\\.\\//, ''));
+  }
+  const packedFiles = new Set((packed.files ?? []).map((file) => file.path));
+  const missingPackageTargets = [...packageTargets].filter((target) => !packedFiles.has(target)).sort();
+  if (missingPackageTargets.length > 0) {
+    bad('all package entry targets are present in the npm tarball', missingPackageTargets.join(', '));
+  } else {
+    ok('all package entry targets are present in the npm tarball', `${packageTargets.size} targets`);
+  }
+
   runNpm([
     'install', path.join(consumer, packed.filename), 'typescript@5.1.6', '@types/node@22.13.14',
     '--ignore-scripts', '--legacy-peer-deps', '--no-save', '--no-package-lock', '--no-audit', '--no-fund',
   ], consumer);
+
+  // Exercise the shipped executable from the packed package, not the repository's
+  // bin/ path. This catches a missing bin target or a broken relative dist import.
+  for (const [command, entry] of Object.entries(pkg.bin ?? {})) {
+    const executable = path.join(modules, pkg.name, entry);
+    const result = spawnSync(process.execPath, [executable, '--help'], {
+      cwd: consumer,
+      env: cleanNpmEnv(),
+      encoding: 'utf8',
+    });
+    if (result.status === 0 && result.stdout.includes('Usage:')) {
+      ok(`installed ${command} executable`, 'help command');
+    } else {
+      bad(`installed ${command} executable`, (result.stderr || result.stdout || 'no output').trim().split('\\n').slice(0, 4).join(' | '));
+    }
+  }
 
   // Use the matrix's exact peer versions instead of letting npm pick a
   // different Next.js major. Junctions also work on Windows without requiring

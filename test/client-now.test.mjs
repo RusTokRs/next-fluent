@@ -92,6 +92,20 @@ test('catalog source arrays are detached immutable snapshots for consumers', () 
     React.createElement(React.Fragment, null, React.createElement(MutateSource), React.createElement(ReadSource))));
   assert.equal(markup, '<output>msg = Original|Original</output>');
   assert.equal(sources[0], 'msg = Caller edit');
+
+  let getterCalls = 0;
+  const accessor = [];
+  Object.defineProperty(accessor, 0, {
+    configurable: true,
+    get() { getterCalls++; return 'msg = Hidden side effect'; },
+  });
+  assert.throws(() => renderToStaticMarkup(React.createElement(FluentProvider,
+    { locale: 'en', messages: accessor }, null)), /own FTL source strings/);
+  assert.equal(getterCalls, 0, 'catalog snapshotting must not execute accessors');
+
+  const sparse = new Array(1);
+  assert.throws(() => renderToStaticMarkup(React.createElement(FluentProvider,
+    { locale: 'en', messages: sparse }, null)), /own FTL source strings/);
 });
 
 test('locale hooks keep the public en default but navigation uses its configured default without a provider', () => {

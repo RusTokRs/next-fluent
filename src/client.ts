@@ -111,13 +111,22 @@ function normalizeProviderSource(
 ): string | readonly string[] | FluentBundle | undefined {
   if (source === undefined) return undefined;
   if (Array.isArray(source)) {
-    if (!isFluentSourceArray(source)) {
+    // Read own data descriptors instead of indexing the caller's array:
+    // getters can otherwise run twice (validation + snapshot) and return
+    // different catalogs, and inherited/sparse entries must never be copied.
+    const length: unknown = Object.getOwnPropertyDescriptor(source, 'length')?.value;
+    if (typeof length !== 'number') {
       throw new TypeError('[next-fluent] Catalog arrays must contain only FTL source strings.');
     }
-    // Never expose the caller-owned array through context: another consumer
-    // could mutate it while the memoized bundle still uses its old contents.
     const snapshot: string[] = [];
-    for (let index = 0; index < source.length; index++) snapshot.push(source[index]);
+    for (let index = 0; index < length; index++) {
+      const descriptor = Object.getOwnPropertyDescriptor(source, String(index));
+      const entry: unknown = descriptor && 'value' in descriptor ? descriptor.value : undefined;
+      if (typeof entry !== 'string') {
+        throw new TypeError('[next-fluent] Catalog arrays must contain only own FTL source strings.');
+      }
+      snapshot.push(entry);
+    }
     return Object.freeze(snapshot);
   }
   return isJsonCatalog(source) ? jsonToFluent(source) : source;

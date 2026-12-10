@@ -201,7 +201,6 @@ export function formatUrlObject(urlObj: UrlObject): {
   if (!pathname.startsWith('/')) {
     pathname = `/${pathname}`;
   }
-  // eslint-disable-next-line no-control-regex -- rejecting C0 controls in a pathname is the point
   if (!isSafeInternalPathname(pathname)) {
     throw new Error('[next-fluent] URL object pathname must be an internal path without traversal or encoded separators.');
   }

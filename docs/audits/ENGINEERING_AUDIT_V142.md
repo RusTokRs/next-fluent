@@ -1,8 +1,0 @@
-# Engineering audit V142 — 2026-12-09
-
-- V142-01: V141 CI 48312698244 failed the size-fixture export coverage regression (job 148333896404); explicitly measure createNavigationWithLocale rather than weakening the test. The V141 Next integration probe imported createI18n from server rather than factory; correct the package subpath. Six test jobs failed when inspected, two were pending. V140 was superseded before all jobs completed; one test job passed.
-- V142-02: Provider source arrays remained caller-owned and could diverge from the memoized bundle when mutated through useMessages. Detach and freeze arrays at normalization. React props remain immutable by contract; mutating an existing prop is not a supported update mechanism.
-- V142-03: Navigation used the default context en even without a provider, defeating the routing default. Let locale hook callers choose a fallback; standalone useLocale still defaults to en. Nested provider state remains independent.
-- V142-04: useNow updated changed provider dates only in an effect, and equal timestamps with new Date identities reset the clock. Derive the new seed during render, track timestamps, and start timers only for valid integer intervals. Preserve hydration-safe epoch and Date-copy behavior. Local-instance formatter system zone fallback is guarded.
-
-Added SSR regression cases for array ownership, navigation defaults and nested provider values. Live clock transitions still require browser integration verification; no agent tests/build run. Main updated directly, generated dist left to CI. V142 size and tests require CI confirmation.

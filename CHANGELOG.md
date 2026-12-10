@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Package and release contract)
+
+- Snapshot provider FTL arrays from own data descriptors, rejecting sparse/accessor entries without executing user getters or accepting inherited values.
+- Remove a stale lint suppression and fix the V142 lint error found in the complete Node/Next CI matrix.
+- Extend the installed-tarball contract to verify every conditional export, main/type/bin and side-effect target is packed, and execute the published CLI entry point.
+
 ### Fixed (Client provider snapshots and locale defaults)
 
 - Detach and freeze provider catalog arrays before exposing them through context; preserve nested provider isolation.
