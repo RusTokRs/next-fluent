@@ -33,11 +33,19 @@ function isCatalogText(source) {
 function normalizeProviderSource(source) {
   if (source === void 0) return void 0;
   if (Array.isArray(source)) {
-    if (!isFluentSourceArray(source)) {
+    const length = Object.getOwnPropertyDescriptor(source, "length")?.value;
+    if (typeof length !== "number") {
       throw new TypeError("[next-fluent] Catalog arrays must contain only FTL source strings.");
     }
     const snapshot = [];
-    for (let index = 0; index < source.length; index++) snapshot.push(source[index]);
+    for (let index = 0; index < length; index++) {
+      const descriptor = Object.getOwnPropertyDescriptor(source, String(index));
+      const entry = descriptor && "value" in descriptor ? descriptor.value : void 0;
+      if (typeof entry !== "string") {
+        throw new TypeError("[next-fluent] Catalog arrays must contain only own FTL source strings.");
+      }
+      snapshot.push(entry);
+    }
     return Object.freeze(snapshot);
   }
   return isJsonCatalog(source) ? jsonToFluent(source) : source;
