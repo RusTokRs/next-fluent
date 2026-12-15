@@ -534,8 +534,8 @@ async function translateForLocale(locale, options, capturedRead) {
       readLocaleRevision: read.localeRevision,
       storeLocale: store.locale,
       storeLocaleRevision: store.localeRevision,
-      configDefault: String(config?.defaultTranslationValues?.appName ?? "unset"),
-      requestDefault: String(requestDefaults?.defaultTranslationValues?.appName ?? "unset"),
+      configDefault: typeof config?.defaultTranslationValues?.appName === "string" ? config.defaultTranslationValues.appName : "unset",
+      requestDefault: typeof requestDefaults?.defaultTranslationValues?.appName === "string" ? requestDefaults.defaultTranslationValues.appName : "unset",
       configIsolating: String(config?.useIsolating ?? "unset"),
       requestIsolating: String(requestDefaults?.useIsolating ?? "unset")
     });
