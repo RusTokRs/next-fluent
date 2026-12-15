@@ -62,6 +62,11 @@ function unwrapFluentValueObject(value) {
     return void 0;
   }
 }
+class OutOfRangeFluentInteger extends FluentNumber {
+  toString() {
+    return String(this.valueOf());
+  }
+}
 function toFluentArgument(value) {
   if (typeof value === "string" || typeof value === "number" || value instanceof Date) {
     return value;
@@ -71,7 +76,7 @@ function toFluentArgument(value) {
     const digits = value.toString();
     const safe = Number(value);
     if (Number.isSafeInteger(safe)) return safe;
-    return Number.isFinite(Number(digits)) ? new FluentNumber(digits) : digits;
+    return Number.isFinite(safe) ? new FluentNumber(digits) : new OutOfRangeFluentInteger(digits);
   }
   return void 0;
 }

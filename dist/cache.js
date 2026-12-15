@@ -1,4 +1,4 @@
-import { FluentBundle, FluentResource } from "@fluent/bundle";
+import { FluentBundle, FluentResource, FluentNumber } from "@fluent/bundle";
 import { createDefaultFunctions } from "./functions.js";
 import { stripCatalogBom } from "./catalog.js";
 import { canonicalizeLocale } from "./utils.js";
@@ -90,12 +90,60 @@ function sameSource(a, b) {
   if (typeof a === "string" || typeof b === "string") return a === b;
   return a.length === b.length && a.every((item, index) => item === b[index]);
 }
+const SELECT_GUARD = "#next-fluent-numeric-selector";
+function safeSelectorNumber(value) {
+  if (typeof value !== "number" || !Number.isFinite(value) || Number.isInteger(value) && !Number.isSafeInteger(value)) return false;
+  const [mantissa, exponent = "0"] = String(value).split("e");
+  return Math.max(0, (mantissa.split(".")[1]?.length ?? 0) - Number(exponent)) <= 19;
+}
+const guardSelector = ([value]) => {
+  if (value instanceof FluentNumber && (!safeSelectorNumber(value.valueOf()) || (value.opts.minimumFractionDigits ?? 0) > 19 || (value.opts.maximumFractionDigits ?? 0) > 19)) {
+    throw new RangeError("[next-fluent] Unsafe numeric select argument.");
+  }
+  return value;
+};
+function validatedResource(source) {
+  const resource = new FluentResource(source);
+  const pending = [];
+  const pushPattern = (pattern) => {
+    if (Array.isArray(pattern)) {
+      for (const element of pattern) if (typeof element !== "string") pending.push(element);
+    }
+  };
+  for (const entry of resource.body) {
+    pushPattern(entry.value);
+    for (const pattern of Object.values(entry.attributes)) pushPattern(pattern);
+  }
+  while (pending.length > 0) {
+    const node = pending.pop();
+    if (node.type === "num") {
+      if (!safeSelectorNumber(node.value) || node.precision > 19) {
+        throw new RangeError("[next-fluent] Unsafe numeric FTL literal. Run next-fluent check.");
+      }
+    } else if (node.type === "select") {
+      const keys = /* @__PURE__ */ new Set();
+      for (const variant of node.variants) {
+        const key = variant.key.type + ":" + String(variant.key.value);
+        if (keys.has(key)) throw new RangeError("[next-fluent] Duplicate FTL select variant. Run next-fluent check.");
+        keys.add(key);
+        pending.push(variant.key);
+        pushPattern(variant.value);
+      }
+      const original = node.selector;
+      pending.push(original);
+      node.selector = { type: "func", name: SELECT_GUARD, args: [original] };
+    } else if (node.type === "func" || node.type === "term") {
+      for (const arg of node.args) pending.push(arg.type === "narg" ? arg.value : arg);
+    }
+  }
+  return resource;
+}
 function getOrCreateResource(source) {
   const normalized = stripCatalogBom(source);
   const hash = `${normalized.length}:${fnv1a32(normalized)}`;
   const cached = resourceCache.get(hash);
   if (cached?.source === normalized) return cached.resource;
-  const res = new FluentResource(normalized);
+  const res = validatedResource(normalized);
   resourceCache.set(hash, { source: normalized, resource: res });
   return res;
 }
@@ -134,13 +182,14 @@ function getCachedFluentBundle(locale, rawSource, options = {}) {
     useIsolating,
     functions: {
       ...defaultFunctions,
-      ...customFunctions
+      ...customFunctions,
+      [SELECT_GUARD]: guardSelector
     }
   });
   const sources = Array.isArray(ftlSource) ? ftlSource : [ftlSource];
   for (const src of sources) {
     if (!src || typeof src !== "string") continue;
-    const resource = disableCache ? new FluentResource(src) : getOrCreateResource(src);
+    const resource = disableCache ? validatedResource(src) : getOrCreateResource(src);
     bundle.addResource(resource, { allowOverrides: true });
   }
   if (cacheEnabled) {
