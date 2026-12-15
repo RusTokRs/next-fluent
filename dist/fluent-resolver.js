@@ -46,7 +46,9 @@ function match(scope, selector, key) {
   if (selector instanceof FluentNumber && typeof key === "string") {
     const category = scope.memoizeIntlObject(
       Intl.PluralRules,
-      selector.opts
+      // Keep the admitted decimal domain when no explicit rounding
+      // precision was supplied; Intl otherwise defaults to three digits.
+      { ...selector.opts, maximumFractionDigits: selector.opts.maximumFractionDigits ?? 19 }
     ).select(selector.value);
     if (key === category) {
       return true;
@@ -62,12 +64,20 @@ function getDefault(scope, variants, star) {
   scope.reportError(new RangeError("No default"));
   return new FluentNone();
 }
-function getArguments(scope, args, chargeStrings = true) {
+function getArguments(scope, args, chargeStrings = true, allowUnresolved = false) {
   const positional = [];
   const named = /* @__PURE__ */ Object.create(null);
   for (const arg of args) {
     scope.consumeStep();
+    const before = scope.errors?.length ?? 0;
     const value = resolveExpression(scope, arg.type === "narg" ? arg.value : arg);
+    if (!allowUnresolved) {
+      if ((scope.errors?.length ?? 0) !== before) return void 0;
+      if (value instanceof FluentNone) {
+        scope.reportError(new ReferenceError("Unresolved Fluent call argument"));
+        return void 0;
+      }
+    }
     if (chargeStrings && typeof value === "string") scope.chargeArgument(value);
     if (arg.type === "narg") named[arg.name] = value;
     else positional.push(value);
@@ -117,6 +127,10 @@ function resolveVariableReference(scope, { name }) {
     arg = scope.args[name];
   } else {
     scope.reportError(new ReferenceError(`Unknown variable: $${name}`));
+    return new FluentNone(`$${name}`);
+  }
+  if (arg instanceof FluentNone) {
+    scope.reportError(new ReferenceError(`Missing variable: $${name}`));
     return new FluentNone(`$${name}`);
   }
   if (arg instanceof FluentType) {
@@ -172,11 +186,8 @@ function resolveTermReference(scope, { name, attr, args }) {
     return new FluentNone(`${id}.${attr}`);
   }
   const previous = scope.params;
-  const before = scope.errors?.length ?? 0;
   const resolved = getArguments(scope, args);
-  if ((scope.errors?.length ?? 0) !== before || resolved.positional.some((value) => value instanceof FluentNone) || Object.values(resolved.named).some((value) => value instanceof FluentNone)) {
-    return new FluentNone(id);
-  }
+  if (!resolved) return new FluentNone(id);
   scope.params = resolved.named;
   try {
     return resolvePattern(scope, pattern);
@@ -197,7 +208,12 @@ function resolveFunctionReference(scope, { name, args }) {
   try {
     const interpolationGuard = name === VALUE_GUARD;
     const internalGuard = interpolationGuard || name === SELECT_GUARD;
-    const resolved = getArguments(scope, args, !interpolationGuard);
+    const before = scope.errors?.length ?? 0;
+    const resolved = getArguments(scope, args, !interpolationGuard, internalGuard);
+    if (!resolved) return new FluentNone(`${name}()`);
+    if (internalGuard && (scope.errors?.length ?? 0) !== before) {
+      return resolved.positional[0] ?? new FluentNone();
+    }
     const value = func(resolved.positional, resolved.named);
     if (!internalGuard && typeof value === "string") scope.chargeArgument(value);
     return value;
@@ -207,7 +223,9 @@ function resolveFunctionReference(scope, { name, args }) {
   }
 }
 function resolveSelectExpression(scope, { selector, variants, star }) {
+  const before = scope.errors?.length ?? 0;
   const sel = resolveExpression(scope, selector);
+  if ((scope.errors?.length ?? 0) !== before) return "";
   if (sel instanceof FluentNone) {
     return getDefault(scope, variants, star);
   }
