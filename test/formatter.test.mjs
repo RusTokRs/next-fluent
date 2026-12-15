@@ -1649,3 +1649,55 @@ bad-style = { DATETIME($date, hour: "2-digit", minute: "2-digit", timeStyle: "sh
     assert.equal(t('three', { date: '2025-01-15' }), 'fallback');
   }
 });
+
+
+test('explicit Fluent date components match portable Rust vectors', async () => {
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const source = `
+year = { DATETIME($date, year: "numeric", calendar: "gregory") }
+month = { DATETIME($date, month: "long", calendar: "gregory") }
+short-month = { DATETIME($date, month: "short", calendar: "gregory") }
+day = { DATETIME($date, day: "numeric", calendar: "gregory") }
+weekday = { DATETIME($date, weekday: "long", calendar: "gregory") }
+month-day = { DATETIME($date, month: "long", day: "numeric", calendar: "gregory") }
+year-month = { DATETIME($date, year: "numeric", month: "long", calendar: "gregory") }
+date = { DATETIME($date, year: "numeric", month: "long", day: "numeric", calendar: "gregory") }
+full-date = { DATETIME($date, year: "numeric", month: "long", day: "numeric", weekday: "long", calendar: "gregory") }
+era = { DATETIME($date, year: "numeric", era: "short", calendar: "gregory") }
+nested = { DATETIME(DATETIME($date, year: "numeric", month: "short", calendar: "gregory"), month: "long") }
+rollover = { DATETIME($instant, year: "numeric", month: "long", day: "numeric", calendar: "gregory", timeZone: "Asia/Tokyo") }
+invalid-year = { DATETIME($date, year: "invalid") }
+invalid-month = { DATETIME($date, month: "invalid") }
+invalid-day = { DATETIME($date, day: "invalid") }
+invalid-weekday = { DATETIME($date, weekday: "invalid") }
+invalid-era = { DATETIME($date, year: "numeric", era: "invalid") }
+invalid-style = { DATETIME($date, month: "long", dateStyle: "long") }
+zoned-civil = { DATETIME($date, month: "long", timeZone: "UTC") }
+`;
+  const args = { date: '2025-01-15', instant: '2025-01-15T23:30:00Z' };
+  for (const disableCache of [false, true]) {
+    const t = createTranslator(createFluentBundle('en-US', source, { disableCache }), {
+      onError: () => {},
+      getMessageFallback: () => 'fallback',
+    });
+    for (const [key, expected] of [
+      ['year', '2025'],
+      ['month', 'January'],
+      ['short-month', 'Jan'],
+      ['day', '15'],
+      ['weekday', 'Wednesday'],
+      ['month-day', 'January 15'],
+      ['year-month', 'January 2025'],
+      ['date', 'January 15, 2025'],
+      ['full-date', 'Wednesday, January 15, 2025'],
+      ['era', '2025 AD'],
+      ['nested', 'January 2025'],
+      ['rollover', 'January 16, 2025'],
+    ]) {
+      assert.equal(t(key, args).replace(/[\u2068\u2069]/g, ''), expected, key);
+    }
+    for (const key of ['invalid-year', 'invalid-month', 'invalid-day', 'invalid-weekday', 'invalid-era', 'invalid-style', 'zoned-civil']) {
+      assert.equal(t(key, args), 'fallback', key);
+    }
+  }
+});

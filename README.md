@@ -738,8 +738,17 @@ nested DATETIME calls. The portable Rust/Next time-only component subset is
 when seconds are selected. Use explicit `hourCycle` and an explicit zone for
 instant inputs. Components cannot be mixed with date/time style shortcuts.
 For example, `DATETIME($instant, hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: 3, hourCycle: "h23")`.
-Other Intl component combinations and localized time-zone names remain Next
-extensions. Locale data can differ between ICU4X and Intl; these shared options
+Portable date-only components additionally include numeric year, numeric/2-digit/short/long
+month, numeric/2-digit day, short/long weekday, and short era with a numeric year.
+The Rust ICU4X field sets support year, month, year/month, day, weekday,
+day/weekday, month/day, month/day/weekday, year/month/day, and
+year/month/day/weekday. Numeric month and day must request matching padding;
+when both month and weekday appear, long weekday requires long month and short
+weekday requires a non-long month. Short era is supported with year alone
+or numeric year/month[/day]. Civil dates need no zone; instant zone conversion
+may change the displayed date. Other Intl combinations (including mixed
+date/time components, additional field widths and localized time-zone names)
+remain Next extensions. Locale data can differ between ICU4X and Intl; these shared options
 do not guarantee identical punctuation or spacing in every locale.
 For instant inputs specify the intended zone when portable output is required.
 Civil inputs cannot be zoned in either Fluent runtime; the direct Rust
