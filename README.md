@@ -675,6 +675,9 @@ The built-in `CURRENCY` and `PERCENT` display helpers preserve exact decimal
 strings up to 256 characters through Intl, without coercing fractional values
 through binary64. Intl still applies the requested fraction precision; pass an
 explicit precision for monetary display and keep numeric selectors separate.
+Exact fractional strings beyond the 256-character limit and infinite numeric
+inputs fail through Fluent's formatting-error channel rather than being rounded
+through binary64. Exact large integer display remains supported.
 
 For parity with the Rust RusTok exact dimension formatter, pass decimal strings
 and explicit matching fraction limits (for example four digits for an amount
@@ -701,7 +704,10 @@ The library's decimal Fluent `NUMBER` supports cardinal/ordinal selection
 It normalizes the rounded value and visible fraction scale before selection
 so exact variants and plural categories see the displayed number. Minimum
 fraction digits preserve inherited scale unless capped by a maximum.
-Numeric NUMBER inputs/results must fit the safe JS selector domain; exact
+Numeric NUMBER inputs/results must fit the safe JS selector domain, including
+the input's 19-digit fractional limit before rounding. Inherited precision
+options from caller-owned FluentNumber instances are checked against the same
+bounds as authored options; noncanonical numeric-string wrappers are rejected. Exact
 large-integer display remains available via plain interpolation or CURRENCY/
 PERCENT. Use a separate safe count for grammatical selection of larger values.
 

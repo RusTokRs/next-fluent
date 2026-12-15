@@ -323,3 +323,29 @@ test('throwing valueOf getters are diagnosed through the ordinary translation er
   assert.equal(errors.at(-1).code, FluentErrorCode.INVALID_ARGUMENT);
   assert.equal(t('unused', { item }), 'Safe');
 });
+
+test('dimension helpers do not coerce oversized exact fractional strings or infinite numbers', () => {
+  const errors = [];
+  const t = createTranslator(createFluentBundle('en', [
+    'currency = { CURRENCY($n, currency: "USD", maximumFractionDigits: 19) }',
+    'percent = { PERCENT($n, maximumFractionDigits: 19) }',
+  ], { useIsolating: false }), {
+    onError: error => errors.push(error),
+    getMessageFallback: () => 'fallback',
+  });
+  const oversized = '1.' + '0'.repeat(254) + '1';
+  for (const n of [oversized, '-' + oversized, Infinity, -Infinity, '1e1000']) {
+    assert.equal(t('currency', { n }), 'fallback');
+    assert.equal(t('percent', { n }), 'fallback');
+  }
+  assert.equal(errors.length, 10);
+  const boundary = '1.' + '0'.repeat(253) + '1';
+  assert.equal(boundary.length, 256);
+  assert.equal(t('currency', { n: boundary }), new Intl.NumberFormat('en', {
+    style: 'currency', currency: 'USD', maximumFractionDigits: 19,
+  }).format(boundary));
+  const integer = 10n ** 270n + 1n;
+  assert.equal(t('percent', { n: integer }), new Intl.NumberFormat('en', {
+    style: 'percent', maximumFractionDigits: 19,
+  }).format(integer));
+});

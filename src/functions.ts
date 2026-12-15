@@ -88,7 +88,11 @@ function displayNumber(raw: unknown): number | bigint | string {
   if (typeof raw === 'bigint') return raw;
   // Intl.NumberFormat in supported Node/Next runtimes accepts exact decimal
   // strings. Keep the bounded business-decimal input out of binary64.
-  if (typeof raw === 'string' && raw.length <= 256 && /^-?\d+\.\d+$/.test(raw)) {
+  if (typeof raw === 'string' && /^-?\d+\.\d+$/.test(raw)) {
+    if (raw.length > 256) {
+      // Never silently switch an exact business decimal to binary64.
+      throw new RangeError('Decimal display input exceeds the 256-character limit');
+    }
     return raw;
   }
   let number: number;
@@ -104,6 +108,9 @@ function displayNumber(raw: unknown): number | bigint | string {
     } catch {
       return number;
     }
+  }
+  if (!Number.isFinite(number) && !Number.isNaN(number)) {
+    throw new RangeError('Non-finite decimal display input');
   }
   return number;
 }
@@ -229,14 +236,38 @@ function checkedNumber(positional: FluentValue[], named: Record<string, FluentVa
     throw new TypeError('NUMBER requires one numeric argument');
   }
   const raw = arg instanceof FluentDateTime ? arg.toNumber() : arg.valueOf();
-  // Exact integer-string carriers are used for bigint display. Only convert
-  // values that fit the safe numeric selector domain.
-  const input = typeof raw === 'string' ? Number(raw) : raw;
-  if (!Number.isFinite(input) || (Number.isInteger(input) && !Number.isSafeInteger(input))) {
+  // Only the canonical integer-string carriers used for bigint display may
+  // enter the numeric domain. A caller-supplied decimal string wrapper could
+  // otherwise round to a different value before the precision check.
+  if (typeof raw === 'string' && (raw.length > 17 || !/^-?(?:0|[1-9]\d*)$/.test(raw))) {
     throw new RangeError('NUMBER input is outside the safe numeric selector range');
+  }
+  const input = typeof raw === 'string' ? Number(raw) : raw;
+  if (typeof input !== 'number' || !Number.isFinite(input) ||
+      (Number.isInteger(input) && !Number.isSafeInteger(input))) {
+    throw new RangeError('NUMBER input is outside the safe numeric selector range');
+  }
+  const [mantissa, exponent = '0'] = String(input).split('e');
+  if (Math.max(0, (mantissa.split('.')[1]?.length ?? 0) - Number(exponent)) > MAX_NUMBER_FRACTION_DIGITS) {
+    throw new RangeError('NUMBER input is outside the supported decimal range');
   }
   const opts: NumberOptions = { ...(arg instanceof FluentNumber ? arg.opts : undefined) };
   Object.setPrototypeOf(opts, null);
+  // Inherited options from external FluentNumber instances must satisfy the
+  // same bounds as authored arguments, before any rounding or coercion.
+  if (opts.minimumIntegerDigits !== undefined) numberOptionInteger(opts.minimumIntegerDigits, 1, 21);
+  if (opts.minimumFractionDigits !== undefined) numberOptionInteger(opts.minimumFractionDigits, 0, MAX_NUMBER_FRACTION_DIGITS);
+  if (opts.maximumFractionDigits !== undefined) numberOptionInteger(opts.maximumFractionDigits, 0, MAX_NUMBER_FRACTION_DIGITS);
+  if (opts.minimumSignificantDigits !== undefined) numberOptionInteger(opts.minimumSignificantDigits, 1, MAX_NUMBER_SIGNIFICANT_DIGITS);
+  if (opts.maximumSignificantDigits !== undefined) numberOptionInteger(opts.maximumSignificantDigits, 1, MAX_NUMBER_SIGNIFICANT_DIGITS);
+  if (opts.minimumFractionDigits !== undefined && opts.maximumFractionDigits !== undefined &&
+      opts.minimumFractionDigits > opts.maximumFractionDigits) {
+    throw new RangeError('Contradictory inherited NUMBER fraction precision');
+  }
+  if (opts.minimumSignificantDigits !== undefined && opts.maximumSignificantDigits !== undefined &&
+      opts.minimumSignificantDigits > opts.maximumSignificantDigits) {
+    throw new RangeError('Contradictory inherited NUMBER significant precision');
+  }
   const inherited = opts.minimumFractionDigits ?? 0;
   if (arg instanceof NormalizedFluentNumber) delete opts.maximumFractionDigits;
   for (const [key, wrapped] of Object.entries(named)) {

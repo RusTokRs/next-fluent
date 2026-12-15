@@ -768,3 +768,34 @@ exact = { $n ->
   assert.equal(t('scaled'), 'other');
   assert.equal(t('exact', { n: 1.0001 }), 'exact');
 });
+
+test('NUMBER rejects invalid inherited precision and lossy decimal carriers before rounding', async () => {
+  const { FluentNumber } = await import('@fluent/bundle');
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const errors = [];
+  const t = createTranslator(createFluentBundle('en',
+    'value = { NUMBER($n, maximumFractionDigits: 2) }\nplain = { NUMBER($n) }',
+    { useIsolating: false }), {
+    onError: error => errors.push(error),
+    getMessageFallback: () => 'fallback',
+  });
+  const invalid = [
+    new FluentNumber(1, { minimumFractionDigits: 20 }),
+    new FluentNumber(1, { minimumFractionDigits: 1.5 }),
+    new FluentNumber(1, { maximumFractionDigits: NaN }),
+    new FluentNumber(1, { minimumFractionDigits: 4, maximumFractionDigits: 2 }),
+    new FluentNumber(1, { minimumSignificantDigits: 5, maximumSignificantDigits: 2 }),
+    new FluentNumber('1.0000000000000001'),
+    new FluentNumber(''),
+    new FluentNumber('0x10'),
+    1e-20,
+    Infinity,
+    NaN,
+  ];
+  for (const n of invalid) assert.equal(t('value', { n }), 'fallback');
+  assert.equal(errors.length, invalid.length);
+  assert.equal(t('value', { n: 1.234 }), '1.23');
+  assert.equal(t('plain', { n: new FluentNumber(1, { minimumFractionDigits: 19 }) }),
+    '1.0000000000000000000');
+  assert.equal(t('plain', { n: 1n }), '1');
+});
