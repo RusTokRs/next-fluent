@@ -83,8 +83,13 @@ function getCachedNumberFormat(locale: string, options: Intl.NumberFormatOptions
 // FluentNumber can carry exact integer strings from bigint translation
 // arguments. Do not round those back through binary64 in display helpers.
 // Preserve the existing coercion for other legacy CURRENCY/PERCENT inputs.
-function displayNumber(raw: unknown): number | bigint {
+function displayNumber(raw: unknown): number | bigint | string {
   if (typeof raw === 'bigint') return raw;
+  // Intl.NumberFormat in supported Node/Next runtimes accepts exact decimal
+  // strings. Keep the bounded business-decimal input out of binary64.
+  if (typeof raw === 'string' && raw.length <= 256 && /^-?\d+\.\d+$/.test(raw)) {
+    return raw;
+  }
   let number: number;
   try {
     number = typeof raw === 'number' ? raw : Number(raw);
@@ -100,6 +105,24 @@ function displayNumber(raw: unknown): number | bigint {
     }
   }
   return number;
+}
+
+// Intl's type declarations can lag its exact decimal-string input support.
+function formatDisplayNumber(formatter: Intl.NumberFormat, value: number | bigint | string): string {
+  return formatter.format(value as number | bigint);
+}
+
+function percentFallback(value: number | bigint | string): string {
+  if (typeof value !== 'string') {
+    return `${typeof value === 'bigint' ? value * 100n : value * 100}%`;
+  }
+  const negative = value.startsWith('-');
+  const [integer, fraction] = (negative ? value.slice(1) : value).split('.');
+  const digits = integer + fraction.padEnd(2, '0');
+  const point = integer.length + 2;
+  const whole = digits.slice(0, point).replace(/^0+(?=\d)/, '');
+  const rest = digits.slice(point);
+  return `${negative ? '-' : ''}${whole}${rest ? '.' + rest : ''}%`;
 }
 
 /**
@@ -131,13 +154,13 @@ export function createDefaultFunctions(locale: string): Record<string, FluentFun
           : undefined;
 
       try {
-        return getCachedNumberFormat(locale, {
+        return formatDisplayNumber(getCachedNumberFormat(locale, {
           style: 'currency',
           currency,
           currencyDisplay,
           minimumFractionDigits: minFraction,
           maximumFractionDigits: maxFraction,
-        }).format(num);
+        }), num);
       } catch {
         const fallback = `${num} ${currency}`;
         warnRefusedFormat('CURRENCY', locale, named, fallback);
@@ -162,13 +185,13 @@ export function createDefaultFunctions(locale: string): Record<string, FluentFun
           : undefined;
 
       try {
-        return getCachedNumberFormat(locale, {
+        return formatDisplayNumber(getCachedNumberFormat(locale, {
           style: 'percent',
           minimumFractionDigits: minFraction,
           maximumFractionDigits: maxFraction,
-        }).format(num);
+        }), num);
       } catch {
-        const fallback = `${typeof num === 'bigint' ? num * 100n : num * 100}%`;
+        const fallback = percentFallback(num);
         warnRefusedFormat('PERCENT', locale, named, fallback);
         return fallback;
       }

@@ -215,3 +215,15 @@ test('fallback messages and attributes use their own locale for plural rules', (
   assert.equal(t('item.label', { n: 21 }), 'Many items');
   assert.deepEqual(t.attrs('item', { n: 21 }), { label: 'Many items' });
 });
+
+
+test('currency and percent retain exact bounded fractional decimal strings', () => {
+  const t = createTranslator(createFluentBundle('en-US', [
+    'currency = { CURRENCY($n, currency: "USD", minimumFractionDigits: 3, maximumFractionDigits: 3) }',
+    'percent = { PERCENT($n, maximumFractionDigits: 17) }',
+  ], { useIsolating: false }));
+  assert.equal(t('currency', { n: '9007199254740993.125' }), '$9,007,199,254,740,993.125');
+  assert.equal(t('currency', { n: '-9007199254740993.125' }), '-$9,007,199,254,740,993.125');
+  assert.equal(t('percent', { n: '0.1234567890123456789' }), '12.34567890123456789%');
+  assert.equal(t('percent', { n: '-0.1234567890123456789' }), '-12.34567890123456789%');
+});

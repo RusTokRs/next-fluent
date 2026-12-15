@@ -642,6 +642,11 @@ string, so a typo in the config is visible but never breaks the page.
 
 ### Custom Fluent functions
 
+The built-in `CURRENCY` and `PERCENT` display helpers preserve exact decimal
+strings up to 256 characters through Intl, without coercing fractional values
+through binary64. Intl still applies the requested fraction precision; pass an
+explicit precision for monetary display and keep numeric selectors separate.
+
 Fluent ships `NUMBER`, `DATETIME`, `PLURAL` and friends. Add your own through the
 request config, and every message can call them. Loaded fallback catalogs inherit primary functions for shared names, with their own definitions taking precedence; explicit per-call function overrides win in every catalog:
 

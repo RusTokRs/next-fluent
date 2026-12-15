@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Exact decimal display)
+
+- Preserve bounded fractional decimal strings in CURRENCY and PERCENT, including exact percent scaling on the invalid-options fallback path.
+
 ### Fixed (Provider and request snapshot consistency)
 
 - Detach provider defaults and named formats, store an immutable clock instant, and capture function entries once per render. Use the active request's defaults in the serializable configuration snapshot with the same locale and revision checks as server translators; preserve side-query isolation.
