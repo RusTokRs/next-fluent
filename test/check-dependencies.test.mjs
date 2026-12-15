@@ -201,3 +201,17 @@ test('dense converging graph keeps checker, typegen and pruning in agreement', a
   const cycle = source.replace('leaf = { $name }', 'leaf = { node-000 }');
   assert.ok(checkCatalogs({ en: cycle }).issues.some(issue => issue.kind === 'cyclic-reference'));
 });
+
+test('public selector schemas retain all branch variables but exclude private term selectors', async () => {
+  const { extractMessagesFromFtl, generateTypeDeclarations } = await import('../dist/typegen.js');
+  const source = 'branch-label = { $choice ->\n    [named] { $name }\n   *[other] Default\n}\n'
+    + 'app-label = { branch-label }\n-brand = { $kind ->\n    [short] Short\n   *[other] Brand\n}\n'
+    + 'brand-label = { -brand }\n';
+  assert.deepEqual(checkCatalogs({ en: source }).issues, []);
+  const messages = new Map(extractMessagesFromFtl(source).map(message => [message.id, message]));
+  assert.deepEqual(messages.get('app-label').valueVariables, ['choice', 'name']);
+  assert.deepEqual(messages.get('brand-label').valueVariables, []);
+  const declarations = generateTypeDeclarations(source);
+  assert.match(declarations, /'app-label': \{ 'choice': string \| number \| Date; 'name': string \| number \| Date \};/);
+  assert.match(declarations, /'brand-label'\?: Record<string, never>;/);
+});
