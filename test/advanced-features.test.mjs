@@ -296,3 +296,23 @@ invalid-ratio = { PERCENT($value, maximumFractionDigits: "NaN") }
     console.warn = original;
   }
 });
+
+test('explicit currency and percent precision preserve exact cross-runtime display values', () => {
+  const source = `
+money = { CURRENCY($amount, currency: "USD", minimumFractionDigits: 4, maximumFractionDigits: 4) }
+ratio = { PERCENT($ratio, minimumFractionDigits: 2, maximumFractionDigits: 2) }
+rounded = { PERCENT($ratio, maximumFractionDigits: 2, minimumFractionDigits: 2) }
+`;
+  const args = { amount: '9007199254740993.2500', ratio: '12345.1250' };
+  for (const [locale, money, percent, rounded] of [
+    ['en', '$9,007,199,254,740,993.2500', '1,234,512.50%', '-10.01%'],
+    ['de', '9.007.199.254.740.993,2500\u00a0$', '1.234.512,50\u00a0%', '-10,01\u00a0%'],
+  ]) {
+    for (const disableCache of [true, false]) {
+      const t = createTranslator(createFluentBundle(locale, source, { disableCache }));
+      assert.equal(stripBidiIsolates(t('money', args)), money);
+      assert.equal(stripBidiIsolates(t('ratio', args)), percent);
+      assert.equal(stripBidiIsolates(t('rounded', { ratio: '-0.10005' })), rounded);
+    }
+  }
+});

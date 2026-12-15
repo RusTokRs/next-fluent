@@ -666,6 +666,16 @@ strings up to 256 characters through Intl, without coercing fractional values
 through binary64. Intl still applies the requested fraction precision; pass an
 explicit precision for monetary display and keep numeric selectors separate.
 
+For parity with the Rust RusTok exact dimension formatter, pass decimal strings
+and explicit matching fraction limits (for example four digits for an amount
+of `"9007199254740993.2500"`, or two digits for the ratio `"0.1250"`). The
+Next helpers use Intl's default currency/percent rounding when limits are
+omitted; Rust preserves the caller's decimal scale by default and requires
+explicit uppercase currency codes. The FTL function names and invalid-input
+policies also differ: Rust uses display-only NUMBER styles and rejects invalid
+inputs, while these Next helpers retain their legacy coercion/fallback behavior.
+Do not treat them as interchangeable money-domain validation or rounding APIs.
+
 The library's Fluent `DATETIME` validates Date objects, integral timestamps and
 strict ISO strings using the same parser as `dateTime()`. It accepts an explicit
 `timeZone` option, otherwise inherits the request/provider zone for instant
