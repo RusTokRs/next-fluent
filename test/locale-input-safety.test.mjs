@@ -22,7 +22,7 @@ test('oversized Accept-Language candidate does not block a later supported local
   );
 });
 
-test('Accept-Language streaming preserves q priority and first-seen ties', () => {
+test('Accept-Language preserves q priority and first-seen ties', () => {
   const locales = ['en', 'ru', 'de'];
 
   assert.equal(
@@ -76,6 +76,24 @@ test('q=0 language ranges exclude matching descendants, not parent fallbacks', (
     resolveAcceptLanguage('iw;q=0,*;q=1', ['he-IL', 'fr'], 'he-IL'),
     'fr'
   );
+});
+
+test('Accept-Language exclusions apply to structural fallback and named ranges', () => {
+  assert.equal(resolveAcceptLanguage('fr-FR, fr;q=0, ru;q=0.8', ['fr', 'ru']), 'ru');
+  assert.equal(resolveAcceptLanguage('fr;q=0, fr-CA', ['fr', 'fr-CA']), 'fr-CA');
+  assert.equal(resolveAcceptLanguage('zh-Hant-TW, zh-Hant;q=0, en;q=0.8', ['zh-Hant', 'zh', 'en']), 'zh');
+  assert.equal(resolveAcceptLanguage('iw;q=0, he;q=0.8', ['he']), 'he');
+  assert.equal(resolveAcceptLanguage('he;q=0.8, iw;q=0', ['he']), 'he');
+  assert.equal(resolveAcceptLanguage('fr-FR, *;q=0', ['fr', 'en']), undefined);
+  assert.equal(resolveAcceptLanguage('*;q=0, ru;q=0.8', ['en', 'ru']), 'ru');
+});
+
+test('wildcards exclude named ranges and cannot mask a viable later preference', () => {
+  assert.equal(resolveAcceptLanguage('*;q=1, ru;q=0.5', ['ru', 'en'], 'ru'), 'en');
+  assert.equal(resolveAcceptLanguage('*;q=1, ru;q=0.5, en;q=0', ['en', 'ru'], 'en'), 'ru');
+  assert.equal(resolveAcceptLanguage('*;q=1, en;q=0', ['en']), undefined);
+  assert.equal(resolveAcceptLanguage('*;q=0, *;q=0.8', ['en']), 'en');
+  assert.equal(resolveAcceptLanguage('en;q=0, fr;q=0, *', ['fr', 'en', 'ru'], 'en'), 'ru');
 });
 
 test('Accept-Language bounds are checked before matching', () => {

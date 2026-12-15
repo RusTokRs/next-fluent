@@ -324,17 +324,26 @@ export function acceptedLanguageRanges(header: string | null | undefined): strin
 }
 
 /**
- * Whether a canonical basic language range names this configured locale.
- * This is intentionally not locale lookup: lookup may broaden a specific
- * refusal (for example en-US) to its parent catalog (en), while a q=0 range
- * must exclude descendants of the range and never its parents.
+ * The most specific named range controls a configured locale. This is basic
+ * range matching, not lookup: a refusal of en-US must not exclude en.
+ * Preferences are already ordered by quality, then source order, so equal
+ * canonical ranges retain the highest quality and earliest occurrence.
  */
-function matchesRejectedLanguageRange(range: string, locale: string): boolean {
-  const canonicalLocale = canonicalizeLocale(locale);
-  if (!canonicalLocale) return false;
-  const normalizedRange = range.toLowerCase();
-  const normalizedLocale = canonicalLocale.toLowerCase();
-  return normalizedLocale === normalizedRange || normalizedLocale.startsWith(`${normalizedRange}-`);
+function namedLanguageQuality(
+  preferences: readonly AcceptLanguagePreference[],
+  canonicalLocale: string
+): number | undefined {
+  let specificity = 0;
+  let quality: number | undefined;
+  for (const preference of preferences) {
+    const range = preference.range;
+    if (range === null || range.length <= specificity) continue;
+    if (canonicalLocale === range || canonicalLocale.startsWith(`${range}-`)) {
+      specificity = range.length;
+      quality = preference.qualityThousandths;
+    }
+  }
+  return quality;
 }
 
 export function resolveAcceptLanguage(
@@ -342,67 +351,42 @@ export function resolveAcceptLanguage(
   locales: readonly string[],
   preferred?: string
 ): string | undefined {
-  // Reuse the bounded syntax parser without sorting the preferences: only
-  // the best supported match and wildcard exclusions are needed here.
-  let bestLocale: string | undefined;
-  let bestQuality = Number.NEGATIVE_INFINITY;
-  let bestIsWildcard = false;
-  /**
-   * Locales the client explicitly refused with `q=0`. Allocated only when such
-   * an entry appears, so the common header costs nothing extra.
-   */
-  let refused: Set<string> | undefined;
+  // Bounds and stable quality ordering are shared with the public parser.
+  const preferences = parseAcceptLanguage(header);
+  if (preferences.length === 0) return undefined;
 
-  for (const raw of boundedLanguageRanges(header)) {
-    const candidate = parseAcceptLanguageEntry(raw);
-
-    if (candidate && candidate.qualityThousandths === 0) {
-      if (candidate.range !== null) {
-        for (const locale of locales) {
-          if (matchesRejectedLanguageRange(candidate.range, locale)) {
-            (refused ??= new Set()).add(locale);
-          }
-        }
-      }
-    } else if (candidate && candidate.qualityThousandths > bestQuality) {
-      if (candidate.range === null) {
-        // Resolved after the scan: a `q=0` entry further right still applies to
-        // the wildcard, and the header has to be read to the end to know.
-        bestIsWildcard = true;
-        bestQuality = candidate.qualityThousandths;
-        bestLocale = undefined;
-      } else {
-        const matched = matchSupportedLocale(candidate.range, locales);
-        if (matched) {
-          bestIsWildcard = false;
-          bestLocale = matched;
-          bestQuality = candidate.qualityThousandths;
-        }
-      }
-    }
-
+  const distinct = new Map<string | null, AcceptLanguagePreference>();
+  for (const preference of preferences) {
+    if (!distinct.has(preference.range)) distinct.set(preference.range, preference);
   }
-
-  if (bestIsWildcard) return wildcardMatch(preferred, locales, refused);
-  return bestLocale;
-}
-
-/**
- * `*` selects the preferred locale, falling back to the first supported one —
- * skipping locales the header refused with `q=0`, which is what the wildcard
- * means: any language, except the ones named as unacceptable.
- */
-function wildcardMatch(
-  preferred: string | undefined,
-  locales: readonly string[],
-  refused: Set<string> | undefined
-): string | undefined {
-  const preferredMatch = preferred ? matchSupportedLocale(preferred, locales) : undefined;
-  if (preferredMatch && !refused?.has(preferredMatch)) return preferredMatch;
-  if (!refused) return preferredMatch ?? locales[0];
+  const ranked = [...distinct.values()];
+  const wildcardQuality = distinct.get(null)?.qualityThousandths;
+  const allowed: string[] = [];
+  const wildcardLocales: string[] = [];
   for (const locale of locales) {
-    if (!refused.has(locale)) return locale;
+    const canonical = canonicalizeLocale(locale);
+    if (!canonical) continue;
+    const quality = namedLanguageQuality(ranked, canonical);
+    if ((quality ?? wildcardQuality) === 0) continue;
+    allowed.push(locale);
+    // A wildcard only matches languages not covered by any named range.
+    if (quality === undefined) wildcardLocales.push(locale);
   }
+
+  for (const preference of ranked) {
+    if (preference.qualityThousandths === 0) continue;
+    if (preference.range === null) {
+      const matched = matchSupportedLocale(preferred, wildcardLocales) ?? wildcardLocales[0];
+      if (matched !== undefined) return matched;
+      // A wildcard without an eligible catalog must not mask later ranges.
+    } else {
+      // Filter before lookup, so an excluded parent cannot hide another
+      // admissible structural parent or the next ranked preference.
+      const matched = matchSupportedLocale(preference.range, allowed);
+      if (matched !== undefined) return matched;
+    }
+  }
+
   return undefined;
 }
 

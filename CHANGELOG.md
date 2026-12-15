@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Accept-Language negotiation)
+
+- Apply the most specific canonical language exclusion before structural fallback, retain the highest quality for duplicate ranges, and rank wildcards without masking later acceptable preferences. Keep parsing and negotiation in the shared library.
+
 ### Fixed (Package and release contract)
 
 - Snapshot provider FTL arrays from own data descriptors, rejecting sparse/accessor entries without executing user getters or accepting inherited values.
