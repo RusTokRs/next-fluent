@@ -882,3 +882,28 @@ ratio = { PERCENT($ratio, minimumFractionDigits: 2, maximumFractionDigits: 2) }
   }
   assert.deepEqual(errors, []);
 });
+
+test('direct CURRENCY and PERCENT share the Rust explicit display subset', async () => {
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  // Keep this source identical to the direct-function subset in
+  // rustok-ui-i18n's dimension_format_tests.rs. Explicit percent precision
+  // and two-digit USD amounts avoid the different default scale policies.
+  const source = `
+money = { CURRENCY($amount, currency: "USD") }
+ratio = { PERCENT($ratio, minimumFractionDigits: 2, maximumFractionDigits: 2) }
+`;
+  for (const locale of ['en-US', 'de-DE']) {
+    const errors = [];
+    const t = createTranslator(createFluentBundle(locale, source, { useIsolating: false }), {
+      onError: error => errors.push(error),
+      getMessageFallback: () => 'fallback',
+    });
+    const amount = '9007199254740993.25';
+    const ratio = '-0.12505';
+    const moneyExpected = locale === 'en-US' ? '$9,007,199,254,740,993.25' : '9.007.199.254.740.993,25\u00a0$';
+    const ratioExpected = locale === 'en-US' ? '-12.51%' : '-12,51\u00a0%';
+    assert.equal(t('money', { amount }), moneyExpected);
+    assert.equal(t('ratio', { ratio }), ratioExpected);
+    assert.deepEqual(errors, []);
+  }
+});
