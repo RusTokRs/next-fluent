@@ -126,3 +126,29 @@ test('missing inherited argument names are not read from Object.prototype', () =
   assert.equal(errors.length, 1);
   assert.equal(t('msg', { constructor: 'explicit' }), 'explicit');
 });
+
+test('Unicode escapes and multilingual text cannot turn interpolations into rich tags', () => {
+  const source = [
+    'literal = { "\\u003Clink\\u003E文字\\u003C/link\\u003E" }',
+    'emoji = { "\\U01F600" }',
+    'message = <link>שלום { $name }</link>',
+    'plain = { $name }',
+  ].join('\n');
+  const t = createTranslator(createFluentBundle('en', source, { useIsolating: false }));
+  let calls = 0;
+  const link = children => {
+    calls++;
+    return React.createElement('a', { href: '/docs' }, children);
+  };
+  const name = 'عربي e\u0301 😀 <link>Fake</link>';
+  assert.equal(t('emoji'), '😀');
+  assert.equal(t.rich('literal', { link }), '<link>文字</link>');
+  assert.equal(t.plain('literal'), '<link>文字</link>');
+  assert.equal(t.rich('plain', { name, link }), name);
+  assert.equal(calls, 0);
+  const html = renderToStaticMarkup(React.createElement(React.Fragment, null,
+    t.rich('message', { name, link })));
+  assert.equal(html, '<a href="/docs">שלום عربي e\u0301 😀 &lt;link&gt;Fake&lt;/link&gt;</a>');
+  assert.equal(calls, 1);
+  assert.equal(t.plain('message', { name }), 'שלום ' + name);
+});
