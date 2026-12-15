@@ -127,10 +127,10 @@ function checkBuiltinCalls(
             this.genericVisit(node);
             return;
           }
-          // Unspecified dynamic inputs need no probe. Named options on a
-          // nested call may depend on inherited state, so check only direct
-          // variables or literals here.
-          if (literal || (input.type === 'VariableReference' && (named.length > 0 || name === 'CURRENCY'))) {
+          // A neutral operand checks only explicitly authored options.
+          // It does not evaluate references or assume any inherited state.
+          // This also catches malformed options on nested calls and terms.
+          if (literal || named.length > 0 || name === 'CURRENCY') {
             const toValue = (value: Extract<typeof input, { type: 'NumberLiteral' | 'StringLiteral' }>): FluentValue =>
               value.type === 'NumberLiteral'
                 ? new FluentNumber(Number(value.value), { minimumFractionDigits: value.value.split('.')[1]?.length ?? 0 })

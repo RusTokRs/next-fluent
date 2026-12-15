@@ -1368,3 +1368,18 @@ date-number = { DATETIME(NUMBER($n)) }
   assert.equal(errors.length, 3);
   assert.equal(t('nested-date', { n: '2025-01-15' }), '15 January 2025');
 });
+
+test('PERCENT shares the safe numeric input boundary with Rust without limiting exact scaled output', async () => {
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const errors = [];
+  const t = createTranslator(createFluentBundle('en-US', 'value = { PERCENT($n) }', {
+    useIsolating: false,
+  }), { onError: error => errors.push(error), getMessageFallback: () => 'fallback' });
+  assert.equal(t('value', { n: Number.MAX_SAFE_INTEGER }), '900,719,925,474,099,100%');
+  assert.equal(t('value', { n: '9007199254740992' }), '900,719,925,474,099,200%');
+  assert.equal(t('value', { n: '-9007199254740992' }), '-900,719,925,474,099,200%');
+  for (const n of [2 ** 53, -(2 ** 53), 1e-20]) {
+    assert.equal(t('value', { n }), 'fallback');
+  }
+  assert.equal(errors.length, 3);
+});

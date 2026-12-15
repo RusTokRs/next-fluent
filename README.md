@@ -724,7 +724,8 @@ wall-time formatter is a separate API. This changes the default of Fluent
 DATETIME only; the standalone `dateTime()` helper is unchanged.
 
 Decimal NUMBER does not accept date values or irrelevant currency/unit display
-options. The checker diagnoses directly incompatible built-in compositions and
+options. The checker validates explicit options even on nested or referenced operands,
+without evaluating those operands. It also diagnoses directly incompatible built-in compositions and
 display-only function selectors; explicitly overridden functions retain their
 application semantics.
 
