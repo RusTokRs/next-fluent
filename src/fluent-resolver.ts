@@ -54,6 +54,8 @@ const MAX_PLACEABLES = 100;
 const MAX_RESOLUTION_STEPS = 4096;
 const MAX_FORMATTED_BYTES = 1024 * 1024;
 const MAX_EXPRESSION_DEPTH = 100;
+const MAX_INTL_CACHE_ENTRIES = 64;
+const MAX_INTL_CACHE_KEY_LENGTH = 1024;
 
 // Fatal limits must bypass recoverable function errors.
 class ResolverLimitError extends RangeError {}
@@ -445,6 +447,7 @@ class Scope {
   public placeables: number = 0;
   private remainingSteps = MAX_RESOLUTION_STEPS;
   private remainingArguments = MAX_FORMATTED_BYTES;
+  private remainingDiagnostics = MAX_FORMATTED_BYTES;
   private expressionDepth = 0;
 
   consumeStep(): void {
@@ -484,6 +487,9 @@ class Scope {
     if (error instanceof ResolverLimitError || !this.errors || !(error instanceof Error)) {
       throw error;
     }
+    // Retained diagnostic messages share a separate per-resolution budget.
+    // Host-owned Error stacks and arbitrary cause objects are not sized here.
+    this.remainingDiagnostics -= boundedUtf8Length(error.message, this.remainingDiagnostics);
     this.errors.push(error);
   }
 
@@ -514,17 +520,22 @@ class Scope {
       this.bundle._intls.set(ctor, cache);
     }
     const id = JSON.stringify(opts);
-    if (!cache[id]) {
-      // The three Intl constructor overload sets have no common construct
-      // signature in TypeScript 7. Dispatch to the concrete built-in instead
-      // of casting the union to an unchecked constructor.
-      cache[id] = ctor === Intl.NumberFormat
-        ? new Intl.NumberFormat(this.bundle.locales, opts)
-        : ctor === Intl.DateTimeFormat
-          ? new Intl.DateTimeFormat(this.bundle.locales, opts)
-          : new Intl.PluralRules(this.bundle.locales, opts);
+    if (Object.hasOwn(cache, id)) return cache[id];
+    // The three Intl constructor overload sets have no common construct
+    // signature in TypeScript 7. Dispatch to the concrete built-in instead
+    // of casting the union to an unchecked constructor.
+    const formatter = ctor === Intl.NumberFormat
+      ? new Intl.NumberFormat(this.bundle.locales, opts)
+      : ctor === Intl.DateTimeFormat
+        ? new Intl.DateTimeFormat(this.bundle.locales, opts)
+        : new Intl.PluralRules(this.bundle.locales, opts);
+    // Dynamic caller options can create an unlimited number of signatures.
+    // Keep existing hot entries; excess or oversized keys are uncached.
+    if (id.length <= MAX_INTL_CACHE_KEY_LENGTH &&
+        Object.keys(cache).length < MAX_INTL_CACHE_ENTRIES) {
+      cache[id] = formatter;
     }
-    return cache[id];
+    return formatter;
   }
 }
 
@@ -548,8 +559,19 @@ export class ScopedFluentBundle extends FluentBundle {
       return formatted;
     } catch (error) {
       if (errors && error instanceof Error) {
-        errors.push(error);
-        return error instanceof ResolverLimitError ? "" : new FluentNone().toString(scope);
+        if (error instanceof ResolverLimitError) {
+          errors.push(error);
+          return "";
+        }
+        // Errors thrown by a value's formatter also obey diagnostic limits.
+        try {
+          scope.reportError(error);
+        } catch (limit) {
+          if (!(limit instanceof ResolverLimitError)) throw limit;
+          errors.push(limit);
+          return "";
+        }
+        return new FluentNone().toString(scope);
       }
       throw error;
     }

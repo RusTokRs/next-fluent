@@ -1080,11 +1080,14 @@ finally, including on failure. Caller-supplied prebuilt FluentBundle instances
 retain their own resolver. Library-created bundles enforce per-pattern limits: 100 expanded runtime
 placeables, 4096 counted operations, 100 nested expression frames, 1 MiB UTF-8
 per formatted/intermediate pattern and 1 MiB cumulative string arguments and
-callback results. Fatal exhaustion aborts even diagnostic resolution; raw
+callback results. Retained diagnostic messages have a separate 1 MiB UTF-8
+budget. Each bundle caches at most 64 Intl instances per constructor, with
+keys limited to 1024 UTF-16 code units; excess signatures are formatted without
+retention. Fatal exhaustion aborts even diagnostic resolution; raw
 pattern formatting returns an empty string and one limit diagnostic, while
 ordinary translations use their error fallback. These are counted-work and
 materialization limits, not wall-clock or arbitrary callback allocation
-limits. The upstream runtime parser flattens redundant nested braces before
+limits (including host-owned Error stacks and causes). The upstream runtime parser flattens redundant nested braces before
 resolution, so those braces cannot be counted independently.
 
 #### Catalog admission limits

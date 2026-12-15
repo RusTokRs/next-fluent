@@ -13,6 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed (Resolver resource limits)
 
+- Bound retained diagnostic messages to a separate 1 MiB UTF-8 budget and cap per-bundle Intl memoization at 64 entries per constructor, bypassing retention for oversized keys.
+
 - Enforce per-pattern work, placeable, expression-depth and UTF-8 output/argument limits, with fatal exhaustion and no partial output even in diagnostic mode.
 
 ### Fixed (Term scope isolation)

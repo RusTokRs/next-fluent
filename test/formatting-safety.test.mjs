@@ -377,3 +377,48 @@ independent = { FAIL() } { TOUCH() }
   assert.equal(errors.length, 1);
   assert.equal(touches, 1);
 });
+
+test('diagnostic messages share a fatal UTF-8 budget and independent resolutions recover', () => {
+  const limit = 1024 * 1024;
+  let calls = 0;
+  const message = 'é'.repeat(limit / 6 | 0);
+  const bundle = createFluentBundle('en', 'value = { FAIL() }{ FAIL() }{ FAIL() }{ FAIL() }{ TOUCH() }\nsafe = Safe', {
+    useIsolating: false,
+    functions: {
+      FAIL: () => { throw new Error(message); },
+      TOUCH: () => { calls++; return 'called'; },
+    },
+  });
+  const errors = [];
+  assert.equal(bundle.formatPattern(bundle.getMessage('value').value, null, errors), '');
+  assert.equal(errors.length, 4);
+  assert.ok(errors.slice(0, 3).every(error => error.message === message));
+  assert.match(errors[3].message, /1048576-byte/);
+  assert.equal(calls, 0);
+  errors.length = 0;
+  assert.equal(bundle.formatPattern(bundle.getMessage('safe').value, null, errors), 'Safe');
+  assert.deepEqual(errors, []);
+});
+
+test('dynamic Intl options do not grow bundle memoizers without bound', async () => {
+  const { FluentNumber } = await import('@fluent/bundle');
+  const bundle = createFluentBundle('en', 'value = { $n }\ncategory = { $n ->\n    [one] one\n   *[other] other\n}', {
+    disableCache: true,
+  });
+  const t = createTranslator(bundle);
+  for (let integer = 1; integer <= 10; integer++) {
+    for (let fraction = 0; fraction <= 9; fraction++) {
+      const options = {
+        minimumIntegerDigits: integer,
+        minimumFractionDigits: fraction,
+        maximumFractionDigits: fraction,
+      };
+      const n = new FluentNumber(1, options);
+      assert.equal(t('value', { n }), new Intl.NumberFormat('en', options).format(1));
+      assert.equal(t('category', { n }), fraction === 0 ? 'one' : 'other');
+    }
+  }
+  assert.equal(Object.keys(bundle._intls.get(Intl.NumberFormat)).length, 64);
+  assert.equal(Object.keys(bundle._intls.get(Intl.PluralRules)).length, 64);
+  assert.equal(t('value', { n: 2 }), '2');
+});
