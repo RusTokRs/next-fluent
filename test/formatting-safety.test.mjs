@@ -289,3 +289,41 @@ safe = { COUNT("ok") }
   assert.deepEqual(errors, []);
   assert.equal(calls, 2);
 });
+
+test('invalid callback return types are terminal and never execute an outer function', async () => {
+  const { FluentNone, FluentNumber } = await import('@fluent/bundle');
+  let calls = 0;
+  let result;
+  const source = `
+direct = { VALUE() }
+nested = { TOUCH(VALUE()) }
+choice = { VALUE() ->
+    [ok] ok
+   *[other] { TOUCH("default") }
+}
+safe = Safe
+`;
+  const bundle = createFluentBundle('en', source, {
+    functions: {
+      VALUE: () => result,
+      TOUCH: () => { calls++; return 'called'; },
+    },
+  });
+  const t = createTranslator(bundle, {
+    onError: () => {}, getMessageFallback: () => 'fallback',
+  });
+  for (const invalid of [undefined, null, false, 1, {}, new FluentNone('missing')]) {
+    result = invalid;
+    for (const key of ['direct', 'nested', 'choice']) {
+      assert.equal(t(key), 'fallback', key);
+      assert.equal(calls, 0, key);
+    }
+    assert.equal(t('safe'), 'Safe');
+  }
+  result = new FluentNumber(1);
+  assert.equal(t('direct'), '1');
+  result = 'ok';
+  assert.equal(t('choice'), 'ok');
+  assert.equal(t('nested'), 'called');
+  assert.equal(calls, 1);
+});
