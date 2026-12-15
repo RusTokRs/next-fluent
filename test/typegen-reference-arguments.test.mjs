@@ -63,3 +63,31 @@ test('typegen emits independent aggregate attribute arguments and attribute-only
   const keys = declarations.slice(declarations.indexOf('export type AppMessageKey'), declarations.indexOf('export interface AppMessageArgs'));
   assert.doesNotMatch(keys, /'app-only'/);
 });
+
+test('shared caller schemas handle cycles with outgoing edges and independent attributes', () => {
+  const messages = new Map(extractMessagesFromFtl(
+    'first = { second } { $a }\nsecond = { first } { tail.label } { $b }\n'
+    + 'tail = { $unrelated }\n    .label = { $c }\n'
+    + '-local = { $private }\npublic = { first } { -local }\n'
+  ).map(message => [message.id, message]));
+  for (const key of ['first', 'second', 'public']) {
+    assert.deepEqual(messages.get(key).valueVariables, ['a', 'b', 'c']);
+  }
+  assert.deepEqual(messages.get('tail').valueVariables, ['unrelated']);
+  assert.deepEqual(messages.get('tail').attributeVariables.label, ['c']);
+});
+
+test('typegen reuses long dependency chains and bounds expanded variable sets', () => {
+  const length = 12000;
+  const chain = Array.from({ length }, (_, i) =>
+    'node-' + i + ' = ' + (i + 1 === length ? '{ $name }' : '{ node-' + (i + 1) + ' }')
+  ).join('\n');
+  const messages = extractMessagesFromFtl(chain);
+  assert.equal(messages.length, length);
+  assert.deepEqual(messages[0].valueVariables, ['name']);
+  assert.deepEqual(messages.at(-1).valueVariables, ['name']);
+  const wide = Array.from({ length: 1000 }, (_, i) =>
+    'node-' + i + ' = { $v-' + i + ' }' + (i === 0 ? '' : ' { node-' + (i - 1) + ' }')
+  ).join('\n');
+  assert.throws(() => extractMessagesFromFtl(wide), /schema expansion exceeds the 16777216-unit budget/);
+});

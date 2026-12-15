@@ -1,5 +1,5 @@
-import { effectiveMessages, parseFtlSources } from './ftl-parse';
-import { Visitor, type MessageReference, type TermReference, type VariableReference, type Pattern, type Resource, type NumberLiteral, type SelectExpression } from '@fluent/syntax';
+import { effectiveMessages, parseFtlSources, buildReferenceGraph, resolveCallerSchemas, type PatternReferences } from './ftl-parse';
+import { Visitor, type NumberLiteral, type SelectExpression } from '@fluent/syntax';
 import { toFluentSource, type MessageSource } from './catalog';
 
 /**
@@ -40,48 +40,6 @@ interface CatalogKeys {
   parseErrors: string[];
   numericIssues: Omit<CatalogIssue, 'locale'>[];
   graph: Map<string, PatternReferences>;
-}
-
-class PatternReferences extends Visitor {
-  readonly references = new Set<string>();
-  readonly variables = new Set<string>();
-
-  visitMessageReference(node: MessageReference): void {
-    this.references.add(node.id.name + (node.attribute ? '.' + node.attribute.name : ''));
-    this.genericVisit(node);
-  }
-
-  visitTermReference(node: TermReference): void {
-    this.references.add('-' + node.id.name + (node.attribute ? '.' + node.attribute.name : ''));
-    this.genericVisit(node);
-  }
-
-  visitVariableReference(node: VariableReference): void {
-    this.variables.add(node.id.name);
-    this.genericVisit(node);
-  }
-}
-
-function buildReferenceGraph(resource: Resource): Map<string, PatternReferences> {
-  const graph = new Map<string, PatternReferences>();
-  const add = (key: string, pattern: Pattern) => {
-    const refs = new PatternReferences();
-    refs.visit(pattern);
-    graph.set(key, refs);
-  };
-  const terms = new Map<string, Extract<Resource['body'][number], { type: 'Term' }>>();
-  for (const entry of resource.body) {
-    if (entry.type === 'Term') terms.set(entry.id.name, entry);
-  }
-  for (const entry of effectiveMessages(resource).values()) {
-    if (entry.value) add(entry.id.name, entry.value);
-    for (const attr of entry.attributes) add(entry.id.name + '.' + attr.id.name, attr.value);
-  }
-  for (const [id, term] of terms) {
-    add('-' + id, term.value);
-    for (const attr of term.attributes) add('-' + id + '.' + attr.id.name, attr.value);
-  }
-  return graph;
 }
 
 /** Report unresolved exact references and potential cycles, even in select branches. */
@@ -130,24 +88,6 @@ function checkReferences(graph: Map<string, PatternReferences>, locale: string):
     }
   }
   return issues;
-}
-
-/** Caller requirements follow message references but not term-local scopes. */
-function callerVariables(graph: Map<string, PatternReferences>, key: string): Set<string> {
-  const variables = new Set<string>();
-  const visited = new Set([key]);
-  const queue = [key];
-  for (let cursor = 0; cursor < queue.length; cursor++) {
-    const node = graph.get(queue[cursor]);
-    if (!node) continue;
-    for (const variable of node.variables) variables.add(variable);
-    for (const target of node.references) {
-      if (target.startsWith('-') || visited.has(target)) continue;
-      visited.add(target);
-      queue.push(target);
-    }
-  }
-  return variables;
 }
 
 // Compare authored decimal values, not their presentation. Expanding the
@@ -270,20 +210,20 @@ export function checkCatalogs(
     );
   }
 
-  const parsed = new Map<string, CatalogKeys>();
-  for (const locale of locales) {
-    const source = toFluentSource(catalogs[locale]);
-    parsed.set(
-      locale,
-      collectKeys(source)
-    );
-  }
-
-  const reference = parsed.get(referenceLocale)!;
+  const reference = collectKeys(toFluentSource(catalogs[referenceLocale]));
+  const referenceSchemas = resolveCallerSchemas(reference.graph, referenceLocale);
+  const referenceKeys = [...reference.keys].sort();
   const issues: CatalogIssue[] = [];
 
+  // Hold only the reference graph and the current locale, not every graph
+  // and expanded schema for an entire multilingual catalog at once.
   for (const locale of locales) {
-    const current = parsed.get(locale)!;
+    const current = locale === referenceLocale
+      ? reference
+      : collectKeys(toFluentSource(catalogs[locale]));
+    const currentSchemas = locale === referenceLocale
+      ? referenceSchemas
+      : resolveCallerSchemas(current.graph, locale);
 
     for (const error of current.parseErrors) {
       issues.push({
@@ -310,7 +250,7 @@ export function checkCatalogs(
 
     if (locale === referenceLocale) continue;
 
-    for (const key of [...reference.keys].sort()) {
+    for (const key of referenceKeys) {
       if (!current.keys.has(key)) {
         issues.push({ kind: 'missing', locale, key, message: `"${key}" is missing.` });
         continue;
@@ -318,8 +258,8 @@ export function checkCatalogs(
       // A translation may omit a variable (e.g. a language expresses it
       // implicitly), but adding a variable absent from the reference can
       // break callers that supply only the reference contract.
-      const expected = callerVariables(reference.graph, key);
-      const added = [...callerVariables(current.graph, key)].filter(name => !expected.has(name)).sort();
+      const expected = referenceSchemas.get(key)!;
+      const added = [...currentSchemas.get(key)!].filter(name => !expected.has(name)).sort();
       if (added.length > 0) {
         issues.push({
           kind: 'argument-mismatch', locale, key,

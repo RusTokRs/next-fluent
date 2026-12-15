@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed (Catalog admission)
 
+- Share iterative transitive caller-schema analysis across checker and typegen, reuse strongly connected components, and bound expanded variable sets. Compare locales without retaining every locale graph at once.
+
 - Return only effective last-wins message definitions from typegen extraction, including when overrides remove attributes. Internal resolver validation guards no longer double-charge string interpolation against the callback argument budget.
 
 - Bound FTL resource bytes, aggregate resource arrays and nesting before runtime or tooling parsing. Reject duplicate named arguments, positional arguments after named arguments and excessive call argument counts in runtime AST admission. Keep intentional last-wins entry overrides.

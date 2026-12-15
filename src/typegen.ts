@@ -1,5 +1,5 @@
-import { Resource, Visitor, type MessageReference, type Pattern, type VariableReference } from '@fluent/syntax';
-import { effectiveMessages, junkEntries, parseFtlSources, unparsableCatalogError } from './ftl-parse';
+import { Resource } from '@fluent/syntax';
+import { effectiveMessages, junkEntries, parseFtlSources, unparsableCatalogError, buildReferenceGraph, resolveCallerSchemas } from './ftl-parse';
 import { isFluentSourceArray, isJsonCatalog, toFluentSource, type MessageSource } from './catalog';
 import { withKebabKey } from './utils';
 
@@ -15,23 +15,6 @@ export interface ExtractedMessage {
   variables: string[];
   valueVariables: string[];
   attributeVariables: Record<string, string[]>;
-}
-
-class VariableExtractor extends Visitor {
-  public variables = new Set<string>();
-  public references: MessageReference[] = [];
-
-  visitMessageReference(node: MessageReference): void {
-    this.references.push(node);
-    this.genericVisit(node);
-  }
-
-  visitVariableReference(node: VariableReference): void {
-    if (node.id?.name) {
-      this.variables.add(node.id.name);
-    }
-    this.genericVisit(node);
-  }
 }
 
 function parseTypegenCatalog(ftlContent: MessageSource): Resource {
@@ -56,49 +39,15 @@ function parseTypegenCatalog(ftlContent: MessageSource): Resource {
  */
 function extractResourceMessages(resource: Resource): ExtractedMessage[] {
   const effective = effectiveMessages(resource);
-  const direct = new Map<Pattern, VariableExtractor>();
-  const resolved = new Map<Pattern, string[]>();
-
-  function variablesFor(root: Pattern): string[] {
-    const cached = resolved.get(root);
-    if (cached) return cached;
-    const variables = new Set<string>();
-    const visited = new Set<Pattern>();
-    const queue = [root];
-    // An iterative walk also terminates for cyclic references and does not
-    // exhaust the JS call stack on a long chain of otherwise shallow messages.
-    for (let index = 0; index < queue.length; index++) {
-      const pattern = queue[index];
-      if (visited.has(pattern)) continue;
-      visited.add(pattern);
-      let extractor = direct.get(pattern);
-      if (!extractor) {
-        extractor = new VariableExtractor();
-        extractor.visit(pattern);
-        direct.set(pattern, extractor);
-      }
-      for (const name of extractor.variables) variables.add(name);
-      for (const reference of extractor.references) {
-        const message = effective.get(reference.id.name);
-        const target = reference.attribute
-          ? message?.attributes.find((attr) => attr.id.name === reference.attribute?.name)?.value
-          : message?.value;
-        // Missing references may be supplied by another runtime catalog.
-        // Typegen cannot invent their arguments; leave diagnostics to runtime.
-        if (target && !visited.has(target)) queue.push(target);
-      }
-    }
-    const result = [...variables].sort();
-    resolved.set(root, result);
-    return result;
-  }
+  const schemas = resolveCallerSchemas(buildReferenceGraph(resource));
+  const variablesFor = (key: string): string[] => [...(schemas.get(key) ?? [])].sort();
 
   const messages: ExtractedMessage[] = [];
   for (const msg of effective.values()) {
     const id = msg.id.name;
     const dotId = id.replace(/-/g, '.');
 
-    const valueVariables = msg.value ? variablesFor(msg.value) : [];
+    const valueVariables = msg.value ? variablesFor(id) : [];
     const allVariables = new Set(valueVariables);
 
     const attributes: string[] = [];
@@ -106,7 +55,7 @@ function extractResourceMessages(resource: Resource): ExtractedMessage[] {
     if (msg.attributes) {
       for (const attr of msg.attributes) {
         attributes.push(attr.id.name);
-        const variables = variablesFor(attr.value);
+        const variables = variablesFor(id + '.' + attr.id.name);
         attributeVariables[attr.id.name] = [...variables];
         for (const name of variables) allVariables.add(name);
       }

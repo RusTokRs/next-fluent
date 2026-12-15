@@ -97,3 +97,15 @@ test('select default markers require a complete variant in catalog tooling', asy
   assert.equal(t('value', { n: 2 }), 'Other');
   assert.equal(t('default-only', { n: 1 }), 'Default');
 });
+
+test('checker reuses schemas along long chains and rejects excessive expanded variable sets', () => {
+  const length = 12000;
+  const chain = Array.from({ length }, (_, i) =>
+    'node-' + i + ' = ' + (i + 1 === length ? '{ $name }' : '{ node-' + (i + 1) + ' }')
+  ).join('\n');
+  assert.deepEqual(checkCatalogs({ en: chain, fr: chain }).issues, []);
+  const wide = Array.from({ length: 1000 }, (_, i) =>
+    'node-' + i + ' = { $v-' + i + ' }' + (i === 0 ? '' : ' { node-' + (i - 1) + ' }')
+  ).join('\n');
+  assert.throws(() => checkCatalogs({ en: wide }), /schema expansion exceeds the 16777216-unit budget/);
+});

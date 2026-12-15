@@ -1092,6 +1092,16 @@ resolution, so those braces cannot be counted independently.
 
 #### Catalog admission limits
 
+Static checking and type generation share a nonrecursive caller-schema graph.
+Each strongly connected component is evaluated once; message and attribute
+references inherit external variables, but term-local scopes do not. The
+checker still reports missing references and cycles. Each combined effective
+graph has a 16,777,216-unit schema expansion budget (64 plus the ASCII variable
+name length per attempted union insertion and per exported pattern variable).
+This is a work/retention proxy, not an exact heap cap. The checker retains only
+the reference and current locale schemas during comparison. Excessive schema
+expansion fails explicitly instead of emitting incomplete declarations.
+
 FTL runtime and build-time parsing share limits of 4 MiB UTF-8 per resource,
 32 MiB per resource array and 512 resources per array. A lexical preflight
 bounds expression delimiter nesting to 64 frames before invoking Fluent's
