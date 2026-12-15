@@ -263,3 +263,29 @@ optional = { -optional }
   assert.equal(t('select', { value: 'yes' }), 'Yes');
   assert.equal(calls, 1);
 });
+
+test('argument byte capacity resets after failure and preserves exact numeric callback results', async () => {
+  const { FluentNumber } = await import('@fluent/bundle');
+  const limit = 1024 * 1024;
+  let calls = 0;
+  const functions = {
+    COUNT: () => { calls++; return new FluentNumber(1); },
+  };
+  const bundle = createFluentBundle('en', `
+value = { COUNT($text, $text) }
+safe = { COUNT("ok") }
+`, { functions, useIsolating: false });
+  const errors = [];
+  const pattern = bundle.getMessage('value').value;
+  assert.equal(bundle.formatPattern(pattern, { text: 'é'.repeat(limit / 4 + 1) }, errors), '');
+  assert.equal(errors.length, 1);
+  assert.match(errors[0].message, /1048576-byte/);
+  assert.equal(calls, 0);
+  errors.length = 0;
+  assert.equal(bundle.formatPattern(pattern, { text: 'é'.repeat(limit / 4) }, errors), '1');
+  assert.deepEqual(errors, []);
+  assert.equal(calls, 1);
+  assert.equal(bundle.formatPattern(bundle.getMessage('safe').value, null, errors), '1');
+  assert.deepEqual(errors, []);
+  assert.equal(calls, 2);
+});
