@@ -226,8 +226,8 @@ function resolveVariableReference(
 
   // A supplied missing value is not an omitted term-local parameter.
   if (arg instanceof FluentNone) {
-    scope.reportError(new ReferenceError(`Missing variable: ${name}`));
-    return new FluentNone(`${name}`);
+    scope.reportError(new ReferenceError(`Missing variable: $${name}`));
+    return new FluentNone(`$${name}`);
   }
   // Return early if the argument already is an instance of FluentType.
   if (arg instanceof FluentType) {
