@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Resolver resource limits)
+
+- Enforce per-pattern work, placeable, expression-depth and UTF-8 output/argument limits, with fatal exhaustion and no partial output even in diagnostic mode.
+
 ### Fixed (Term scope isolation)
 
 - Restore the parent parameter frame after nested Fluent term calls, including through message references, select branches and attribute formatting. Keep the pinned upstream parser and value types; the local Apache-2.0 resolver adaptation carries its license and notice.

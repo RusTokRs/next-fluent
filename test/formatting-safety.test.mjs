@@ -158,3 +158,71 @@ good = { -inner(name: "Other") } { $name }
   assert.equal(t.raw('bad', { name: 'External' }), '{$name} Local');
   assert.equal(stripBidiIsolates(t('good', { name: 'External' })), 'Other External');
 });
+
+test('resolver limits count complete UTF-8 output, including isolates', () => {
+  const limit = 1024 * 1024;
+  const source = 'value = { $text }\ncombined = { $text }{ $text }\nisolated = x{ $text }\nsafe = Safe\n';
+  const t = createTranslator(createFluentBundle('en', source, { useIsolating: false }), {
+    onError: () => {}, getMessageFallback: () => 'fallback',
+  });
+  for (const text of ['é'.repeat(limit / 2), '😀'.repeat(limit / 4)]) {
+    assert.equal(t('value', { text }), text);
+    assert.equal(t('value', { text: text + 'x' }), 'fallback');
+  }
+  assert.equal(t('combined', { text: 'a'.repeat(limit / 2 + 1) }), 'fallback');
+  assert.equal(t('safe'), 'Safe');
+  const isolated = createTranslator(createFluentBundle('en', source), {
+    onError: () => {}, getMessageFallback: () => 'fallback',
+  });
+  assert.equal(isolated('isolated', { text: 'a'.repeat(limit - 1) }), 'fallback');
+  const plain = createFluentBundle('en', 'value = ' + 'x'.repeat(limit + 1));
+  const errors = [];
+  assert.equal(plain.formatPattern(plain.getMessage('value').value, null, errors), '');
+  assert.equal(errors.length, 1);
+  assert.match(errors[0].message, /1048576-byte/);
+});
+
+test('fatal resolver budgets stop nested callbacks even in diagnostic mode', () => {
+  const limit = 1024 * 1024;
+  let leaves = 0;
+  let outer = 0;
+  const functions = {
+    LEAF: () => { leaves++; return 'x'; },
+    SUM: () => 'sum',
+    BIG: () => 'a'.repeat(limit + 1),
+    OUTER: () => { outer++; return 'called'; },
+    IDENTITY: ([value]) => value,
+  };
+  const group = 'SUM(' + Array(64).fill('LEAF()').join(', ') + ')';
+  const variants = Array.from({ length: 4096 }, (_, i) => '    [key-' + i + '] value').join('\n');
+  const source = 'work = { SUM(' + Array(64).fill(group).join(', ') + ') }\n'
+    + 'oversized = { OUTER(BIG(), LEAF()) }\n'
+    + 'arguments = { OUTER($text, $text) }\n'
+    + 'wide = ' + '{ LEAF() }'.repeat(101) + '\n'
+    + 'exact = ' + '{ LEAF() }'.repeat(100) + '\n'
+    + 'choice = { $kind ->\n' + variants + '\n   *[other] default\n}\n'
+    + 'deep = { ' + 'IDENTITY('.repeat(101) + '"x"' + ')'.repeat(101) + ' }\n'
+    + 'safe = { OUTER("ok") }\n';
+  const bundle = createFluentBundle('en', source, { functions, useIsolating: false });
+  const resolve = (key, args, expected) => {
+    const errors = [];
+    assert.equal(bundle.formatPattern(bundle.getMessage(key).value, args, errors), '');
+    assert.equal(errors.length, 1, key);
+    assert.match(errors[0].message, expected);
+  };
+  resolve('work', null, /4096-step/);
+  assert.ok(leaves > 0 && leaves < 4096);
+  const before = leaves;
+  resolve('oversized', null, /1048576-byte/);
+  assert.equal(leaves, before);
+  resolve('arguments', { text: 'a'.repeat(limit / 2 + 1) }, /1048576-byte/);
+  assert.equal(outer, 0);
+  resolve('wide', null, /Too many placeables/);
+  assert.equal(leaves, before + 100);
+  resolve('choice', { kind: 'absent' }, /4096-step/);
+  resolve('deep', null, /expression depth/);
+  const t = createTranslator(bundle);
+  assert.equal(t('exact'), 'x'.repeat(100));
+  assert.equal(t('safe'), 'called');
+  assert.equal(outer, 1);
+});

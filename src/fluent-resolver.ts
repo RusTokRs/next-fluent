@@ -3,7 +3,8 @@
  * Upstream: https://github.com/projectfluent/fluent.js/tree/%40fluent/bundle%400.19.1/fluent-bundle/src
  * See src/FLUENT-UPSTREAM-LICENSE.txt and src/FLUENT-UPSTREAM-NOTICE.txt.
  * Local modifications: restore nested term frames in finally; share the
- * installed parser/types/memoizer; avoid entering failed term calls.
+ * installed parser/types/memoizer; avoid entering failed term calls;
+ * bound work, expression depth, placeables and UTF-8 buffers.
  */
 /**
  * The role of the Fluent resolver is to format a `Pattern` to an instance of
@@ -50,6 +51,31 @@ type NamedArgument = Extract<FunctionReference['args'][number], { type: 'narg' }
  * Blowup attacks. See https://msdn.microsoft.com/en-us/magazine/ee335713.aspx.
  */
 const MAX_PLACEABLES = 100;
+const MAX_RESOLUTION_STEPS = 4096;
+const MAX_FORMATTED_BYTES = 1024 * 1024;
+const MAX_EXPRESSION_DEPTH = 100;
+
+// Fatal limits must bypass recoverable function errors.
+class ResolverLimitError extends RangeError {}
+
+// Count UTF-8 bytes without allocating a second copy. Unpaired surrogates
+// count as three bytes, like TextEncoder's replacement character.
+function boundedUtf8Length(value: string, remaining: number): number {
+  if (value.length > remaining) throw new ResolverLimitError('Fluent output exceeds the 1048576-byte limit');
+  let bytes = 0;
+  for (let i = 0; i < value.length; i++) {
+    const c = value.charCodeAt(i);
+    if (c <= 0x7f) bytes++;
+    else if (c <= 0x7ff) bytes += 2;
+    else if (c >= 0xd800 && c <= 0xdbff &&
+             value.charCodeAt(i + 1) >= 0xdc00 && value.charCodeAt(i + 1) <= 0xdfff) {
+      bytes += 4;
+      i++;
+    } else bytes += 3;
+    if (bytes > remaining) throw new ResolverLimitError('Fluent output exceeds the 1048576-byte limit');
+  }
+  return bytes;
+}
 
 /** Unicode bidi isolation characters. */
 const FSI = "\u2068";
@@ -92,6 +118,7 @@ function getDefault(
   variants: Array<Variant>,
   star: number
 ): FluentValue {
+  scope.consumeStep();
   if (variants[star]) {
     return resolvePattern(scope, variants[star].value);
   }
@@ -114,11 +141,11 @@ function getArguments(
   const named = Object.create(null) as Record<string, FluentValue>;
 
   for (const arg of args) {
-    if (arg.type === "narg") {
-      named[arg.name] = resolveExpression(scope, arg.value);
-    } else {
-      positional.push(resolveExpression(scope, arg));
-    }
+    scope.consumeStep();
+    const value = resolveExpression(scope, arg.type === "narg" ? arg.value : arg);
+    if (typeof value === "string") scope.chargeArgument(value);
+    if (arg.type === "narg") named[arg.name] = value;
+    else positional.push(value);
   }
 
   return { positional, named };
@@ -126,6 +153,16 @@ function getArguments(
 
 /** Resolve an expression to a Fluent type. */
 function resolveExpression(scope: Scope, expr: Expression): FluentValue {
+  scope.consumeStep();
+  scope.enterExpression();
+  try {
+    return resolveExpressionInner(scope, expr);
+  } finally {
+    scope.leaveExpression();
+  }
+}
+
+function resolveExpressionInner(scope: Scope, expr: Expression): FluentValue {
   switch (expr.type) {
     case "str":
       return expr.value;
@@ -280,7 +317,9 @@ function resolveFunctionReference(
 
   try {
     const resolved = getArguments(scope, args);
-    return func(resolved.positional, resolved.named);
+    const value = func(resolved.positional, resolved.named);
+    if (typeof value === "string") scope.chargeArgument(value);
+    return value;
   } catch (err) {
     scope.reportError(err);
     return new FluentNone(`${name}()`);
@@ -299,6 +338,7 @@ function resolveSelectExpression(
 
   // Match the selector against keys of each variant, in order.
   for (const variant of variants) {
+    scope.consumeStep();
     const key = resolveExpression(scope, variant.key);
     if (match(scope, sel, key)) {
       return resolvePattern(scope, variant.value);
@@ -309,65 +349,44 @@ function resolveSelectExpression(
 }
 
 /** Resolve a pattern (a complex string with placeables). */
-function resolveComplexPattern(
-  scope: Scope,
-  ptn: ComplexPattern
-): FluentValue {
+function resolveComplexPattern(scope: Scope, ptn: ComplexPattern): FluentValue {
   if (scope.dirty.has(ptn)) {
     scope.reportError(new RangeError("Cyclic reference"));
     return new FluentNone();
   }
-
-  // Tag the pattern as dirty for the purpose of the current resolution.
   scope.dirty.add(ptn);
   const result: string[] = [];
-
-  // Wrap interpolations with Directional Isolate Formatting characters
-  // only when the pattern has more than one element.
+  let remaining = MAX_FORMATTED_BYTES;
+  const append = (value: string) => {
+    remaining -= boundedUtf8Length(value, remaining);
+    result.push(value);
+  };
   const useIsolating = scope.bundle._useIsolating && ptn.length > 1;
-
-  for (const elem of ptn) {
-    if (typeof elem === "string") {
-      result.push(scope.bundle._transform(elem));
-      continue;
+  try {
+    for (const elem of ptn) {
+      scope.consumeStep();
+      if (typeof elem === "string") {
+        append(scope.bundle._transform(elem));
+        continue;
+      }
+      scope.consumePlaceable();
+      if (useIsolating) append(FSI);
+      append(resolveExpression(scope, elem).toString(scope));
+      if (useIsolating) append(PDI);
     }
-
-    scope.placeables++;
-    if (scope.placeables > MAX_PLACEABLES) {
-      scope.dirty.delete(ptn);
-      // This is a fatal error which causes the resolver to instantly bail out
-      // on this pattern. The length check protects against excessive memory
-      // usage, and throwing protects against eating up the CPU when long
-      // placeables are deeply nested.
-      throw new RangeError(
-        `Too many placeables expanded: ${scope.placeables}, ` +
-          `max allowed is ${MAX_PLACEABLES}`
-      );
-    }
-
-    if (useIsolating) {
-      result.push(FSI);
-    }
-
-    result.push(resolveExpression(scope, elem).toString(scope));
-
-    if (useIsolating) {
-      result.push(PDI);
-    }
+    return result.join("");
+  } finally {
+    scope.dirty.delete(ptn);
   }
-
-  scope.dirty.delete(ptn);
-  return result.join("");
 }
 
-/**
- * Resolve a simple or a complex Pattern to a FluentString
- * (which is really the string primitive).
- */
 function resolvePattern(scope: Scope, value: Pattern): FluentValue {
   // Resolve a simple pattern.
   if (typeof value === "string") {
-    return scope.bundle._transform(value);
+    scope.consumeStep();
+    const transformed = scope.bundle._transform(value);
+    boundedUtf8Length(transformed, MAX_FORMATTED_BYTES);
+    return transformed;
   }
 
   return resolveComplexPattern(scope, value);
@@ -394,6 +413,32 @@ class Scope {
    * @ignore
    */
   public placeables: number = 0;
+  private remainingSteps = MAX_RESOLUTION_STEPS;
+  private remainingArguments = MAX_FORMATTED_BYTES;
+  private expressionDepth = 0;
+
+  consumeStep(): void {
+    if (this.remainingSteps === 0) throw new ResolverLimitError('Fluent resolution exceeds the 4096-step budget');
+    this.remainingSteps--;
+  }
+
+  consumePlaceable(): void {
+    if (this.placeables === MAX_PLACEABLES) throw new ResolverLimitError('Too many placeables expanded: max allowed is 100');
+    this.placeables++;
+  }
+
+  enterExpression(): void {
+    if (this.expressionDepth === MAX_EXPRESSION_DEPTH) throw new ResolverLimitError('Fluent expression depth exceeds 100');
+    this.expressionDepth++;
+  }
+
+  leaveExpression(): void {
+    this.expressionDepth--;
+  }
+
+  chargeArgument(value: string): void {
+    this.remainingArguments -= boundedUtf8Length(value, this.remainingArguments);
+  }
 
   constructor(
     bundle: FluentBundle,
@@ -406,7 +451,7 @@ class Scope {
   }
 
   reportError(error: unknown): void {
-    if (!this.errors || !(error instanceof Error)) {
+    if (error instanceof ResolverLimitError || !this.errors || !(error instanceof Error)) {
       throw error;
     }
     this.errors.push(error);
@@ -454,14 +499,15 @@ export class ScopedFluentBundle extends FluentBundle {
     args: Record<string, FluentVariable> | null = null,
     errors: Error[] | null = null
   ): string {
-    if (typeof pattern === "string") return this._transform(pattern);
     const scope = new Scope(this, errors, args);
     try {
-      return resolveComplexPattern(scope, pattern).toString(scope);
+      const formatted = resolvePattern(scope, pattern).toString(scope);
+      boundedUtf8Length(formatted, MAX_FORMATTED_BYTES);
+      return formatted;
     } catch (error) {
       if (errors && error instanceof Error) {
         errors.push(error);
-        return new FluentNone().toString(scope);
+        return error instanceof ResolverLimitError ? "" : new FluentNone().toString(scope);
       }
       throw error;
     }

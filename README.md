@@ -1062,4 +1062,12 @@ placeholders, not a successful-translation validator. Nested term scope restorat
 0.19.1 resolver and scope, preserving the installed parser, value types and Intl
 cache. Each term receives its own named parameters and restores its parent in
 finally, including on failure. Caller-supplied prebuilt FluentBundle instances
-retain their own resolver. Full evaluation budgets remain a follow-up.
+retain their own resolver. Library-created bundles enforce per-pattern limits: 100 expanded runtime
+placeables, 4096 counted operations, 100 nested expression frames, 1 MiB UTF-8
+per formatted/intermediate pattern and 1 MiB cumulative string arguments and
+callback results. Fatal exhaustion aborts even diagnostic resolution; raw
+pattern formatting returns an empty string and one limit diagnostic, while
+ordinary translations use their error fallback. These are counted-work and
+materialization limits, not wall-clock or arbitrary callback allocation
+limits. The upstream runtime parser flattens redundant nested braces before
+resolution, so those braces cannot be counted independently.
