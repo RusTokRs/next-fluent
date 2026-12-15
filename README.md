@@ -871,6 +871,16 @@ so the key carries that message's variables, and the generated file lists the
 shadowed attribute together with its `t.attrs()` path. Unparsable catalog
 entries fail the generator instead of silently disappearing from the types.
 
+The shadowing rule applies within a single effective bundle. Runtime lookup
+tries the primary bundle before its fallback bundles, so an incomplete locale
+can resolve the dotted key as an attribute even when the default locale
+resolves it as a dashed value. Current generated declarations describe the
+effective input catalog, not every possible locale fallback combination.
+Avoid such collisions when the value and attribute require different arguments:
+use the explicit dashed value key and `t.attrs('greeting').formal` for the
+attribute. Check translation completeness for every locale. Do not combine
+different locales as if they were override resources of a single locale.
+
 ### Catalog consistency in CI
 
 ```bash

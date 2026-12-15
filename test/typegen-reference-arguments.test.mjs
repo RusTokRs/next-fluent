@@ -112,3 +112,31 @@ test('nested namespace spellings and raw attribute-only owners agree with genera
     }
   }
 });
+
+test('multi-resource overrides preserve exact dependencies and collision winners after pruning', async () => {
+  const { pickMessages, listMessageKeys } = await import('../dist/pick-messages.js');
+  const { checkCatalogs } = await import('../dist/check.js');
+  const resources = [
+    'app-card = Old\n    .title = { $oldAttribute }\n    .removed = Removed\n'
+      + 'app-card-title = { $oldValue }\n-brand = Old brand\n'
+      + 'app-brand = { -brand }\napp-caption = { app-card.title }\n',
+    'app-card = Card\n    .title = { shared.label }\n'
+      + 'app-card-title = { $current }\n-brand = New brand\n'
+      + 'shared = { $unrelated }\n    .label = { $caption }\nunused = Unused\n',
+  ];
+  const pruned = pickMessages(resources, 'app');
+  assert.deepEqual(checkCatalogs({ en: pruned }).issues, []);
+  assert.ok(!listMessageKeys(pruned).includes('app-card.removed'));
+  assert.ok(!listMessageKeys(pruned).includes('unused'));
+  for (const source of [resources, pruned]) {
+    const declarations = generateTypeDeclarations(source);
+    assert.match(declarations, /'app\.card\.title': \{ 'current': string \| number \| Date \};/);
+    assert.match(declarations, /'app-caption': \{ 'caption': string \| number \| Date \};/);
+    assert.doesNotMatch(declarations, /'oldAttribute':|'oldValue':|'app-card\.removed'/);
+    const t = createTranslator(createFluentBundle('en', source, { useIsolating: false }));
+    assert.equal(t('app.card.title', { current: 'Value' }), 'Value');
+    assert.equal(t.attrs('app-card', { caption: 'Attribute' }).title, 'Attribute');
+    assert.equal(t('app-caption', { caption: 'Attribute' }), 'Attribute');
+    assert.equal(t('app-brand'), 'New brand');
+  }
+});
