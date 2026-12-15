@@ -11,29 +11,9 @@ function unwrapFluentValue(val) {
     return val;
   }
 }
-function formatFallbackValue(value) {
-  if (typeof value === "string") return value;
-  if (typeof value === "number" || typeof value === "bigint" || typeof value === "boolean") {
-    return String(value);
-  }
-  if (value instanceof Date) return value.toString();
-  return "";
-}
 const numberFormatCache = new LRUCache(200);
-const refusedNumberFormats = /* @__PURE__ */ new Set();
-const MAX_REFUSED_REPORTS = 200;
-function warnRefusedFormat(name, locale, named, fallback) {
-  const key = `${name}::${locale}::${Object.entries(named).map(([k, v]) => `${k}=${formatFallbackValue(unwrapFluentValue(v))}`).sort().join(",")}`;
-  if (refusedNumberFormats.has(key)) return;
-  if (refusedNumberFormats.size >= MAX_REFUSED_REPORTS) refusedNumberFormats.clear();
-  refusedNumberFormats.add(key);
-  console.warn(
-    `[next-fluent] Intl refused the options of ${name}() for "${locale}" (${key.split("::").slice(2).join("::")}); the value was rendered as ${JSON.stringify(fallback)}.`
-  );
-}
 function clearFunctionsCache() {
   numberFormatCache.clear();
-  refusedNumberFormats.clear();
 }
 function getCachedNumberFormat(locale, options) {
   const cacheKey = JSON.stringify([
@@ -51,53 +31,99 @@ function getCachedNumberFormat(locale, options) {
   }
   return nf;
 }
-function displayNumber(raw) {
-  if (typeof raw === "bigint") return raw;
-  if (typeof raw === "string" && /^-?\d+\.\d+$/.test(raw)) {
-    if (raw.length > 256) {
-      throw new RangeError("Decimal display input exceeds the 256-character limit");
+function displayNumber(arg) {
+  if (typeof arg !== "string" && !(arg instanceof FluentNumber)) {
+    throw new TypeError("Display formatting requires a decimal argument");
+  }
+  if (arg instanceof FluentNumber) {
+    const opts = arg.opts;
+    validateNumberMetadata(opts);
+    if (!(arg instanceof NormalizedFluentNumber) && (opts.maximumFractionDigits !== void 0 || opts.minimumSignificantDigits !== void 0 || opts.maximumSignificantDigits !== void 0)) {
+      throw new TypeError("Display operand has unapplied rounding options");
     }
-    return raw;
+    if (opts.minimumFractionDigits !== void 0) numberOptionInteger(opts.minimumFractionDigits, 0, MAX_NUMBER_FRACTION_DIGITS);
+    if (opts.minimumIntegerDigits !== void 0) numberOptionInteger(opts.minimumIntegerDigits, 1, 21);
   }
-  let number;
-  try {
-    number = typeof raw === "number" ? raw : Number(raw);
-  } catch {
-    return Number.NaN;
-  }
-  if (typeof raw === "string" && /^[+-]?\d+$/.test(raw) && !Number.isSafeInteger(number)) {
-    try {
-      return BigInt(raw);
-    } catch {
-      return number;
+  const raw = unwrapFluentValue(arg);
+  if (typeof raw === "string") {
+    if (raw.length > 256 || !/^-?\d+(?:\.\d+)?$/.test(raw) || raw.trim() !== raw) {
+      throw new RangeError("Invalid exact decimal display input");
     }
+    return { value: raw, scale: raw.split(".")[1]?.length ?? 0 };
   }
-  if (!Number.isFinite(number) && !Number.isNaN(number)) {
-    throw new RangeError("Non-finite decimal display input");
+  if (typeof raw === "bigint") {
+    if (String(raw).length > 256) throw new RangeError("Decimal display input exceeds the supported length");
+    return { value: raw, scale: 0 };
   }
-  return number;
+  if (typeof raw !== "number" || !Number.isFinite(raw) || Number.isInteger(raw) && !Number.isSafeInteger(raw)) {
+    throw new RangeError("Invalid numeric display input");
+  }
+  const [mantissa, exponent = "0"] = String(raw).split("e");
+  const scale = Math.max(0, (mantissa.split(".")[1]?.length ?? 0) - Number(exponent));
+  if (scale > MAX_NUMBER_FRACTION_DIGITS) throw new RangeError("Invalid numeric display precision");
+  const inherited = arg instanceof FluentNumber && arg.opts.minimumFractionDigits !== void 0 ? numberOptionInteger(arg.opts.minimumFractionDigits, 0, MAX_NUMBER_FRACTION_DIGITS) : 0;
+  return { value: raw, scale: Math.max(scale, inherited) };
 }
 function formatDisplayNumber(formatter, value) {
   return formatter.format(value);
 }
-function percentFallback(value) {
-  if (typeof value !== "string") {
-    return `${typeof value === "bigint" ? value * 100n : value * 100}%`;
-  }
-  const negative = value.startsWith("-");
-  const [integer, fraction] = (negative ? value.slice(1) : value).split(".");
-  const digits = integer + fraction.padEnd(2, "0");
-  const point = integer.length + 2;
-  const whole = digits.slice(0, point).replace(/^0+(?=\d)/, "");
-  const rest = digits.slice(point);
-  return `${negative ? "-" : ""}${whole}${rest ? "." + rest : ""}%`;
+function createDimensionFunction(locale, style) {
+  return (positional, named) => {
+    if (positional.length !== 1) throw new TypeError("Display formatting requires one argument");
+    const { value, scale } = displayNumber(positional[0]);
+    const options = Object.assign(/* @__PURE__ */ Object.create(null), { style });
+    for (const [key, wrapped] of Object.entries(named)) {
+      const raw = unwrapFluentValue(wrapped);
+      switch (key) {
+        case "currency":
+          if (style !== "currency" || typeof raw !== "string" || raw.length !== 3 || !/^[A-Z]{3}$/.test(raw)) {
+            throw new RangeError("Invalid explicit currency code");
+          }
+          options.currency = raw;
+          break;
+        case "currencyDisplay":
+          if (style !== "currency" || raw !== "symbol" && raw !== "narrowSymbol" && raw !== "code" && raw !== "name") {
+            throw new TypeError("Invalid currency display option");
+          }
+          options.currencyDisplay = raw;
+          break;
+        case "minimumFractionDigits":
+        case "maximumFractionDigits":
+          options[key] = numberOptionInteger(raw, 0, MAX_NUMBER_FRACTION_DIGITS);
+          break;
+        case "useGrouping":
+          if (raw !== "true" && raw !== 1 && raw !== true) throw new TypeError("Display formatting requires locale grouping");
+          break;
+        default:
+          throw new TypeError("Unsupported display formatting option");
+      }
+    }
+    if (style === "currency" && options.currency === void 0) {
+      throw new TypeError("CURRENCY requires an explicit currency code");
+    }
+    if (options.minimumFractionDigits !== void 0 && options.maximumFractionDigits !== void 0 && options.minimumFractionDigits > options.maximumFractionDigits) {
+      throw new RangeError("Contradictory display precision");
+    }
+    const sourceScale = Math.max(0, scale - (style === "percent" ? 2 : 0));
+    const maximum = options.maximumFractionDigits ?? Math.max(sourceScale, options.minimumFractionDigits ?? 0);
+    const minimum = Math.max(Math.min(sourceScale, maximum), options.minimumFractionDigits ?? 0);
+    if (maximum > 100) throw new RangeError("Exact display precision exceeds Intl capacity");
+    options.minimumFractionDigits = minimum;
+    options.maximumFractionDigits = maximum;
+    return formatDisplayNumber(getCachedNumberFormat(locale, options), value);
+  };
 }
 class ValidatedFluentDateTime extends FluentDateTime {
-  constructor(date, opts, kind) {
+  constructor(date, opts, kind, explicitOptions) {
     super(date, opts);
     this.kind = kind;
+    this.explicitOptions = explicitOptions;
   }
   kind;
+  explicitOptions;
+}
+function hasDateTimePresentation(options) {
+  return hasTimeFields(options) || options.dateStyle !== void 0 || options.weekday !== void 0 || options.era !== void 0 || options.year !== void 0 || options.month !== void 0 || options.day !== void 0;
 }
 function createDateTimeFunction(locale, timeZone) {
   return (positional, named) => {
@@ -107,7 +133,7 @@ function createDateTimeFunction(locale, timeZone) {
     if (arg instanceof FluentNumber && typeof raw === "string" && raw.length <= 17 && /^-?\d+$/.test(raw)) raw = Number(raw);
     const options = Object.assign(
       /* @__PURE__ */ Object.create(null),
-      arg instanceof FluentDateTime ? arg.opts : void 0
+      arg instanceof ValidatedFluentDateTime ? arg.explicitOptions : arg instanceof FluentDateTime ? arg.opts : void 0
     );
     for (const [key, value] of Object.entries(named)) {
       if (!DATE_TIME_OPTIONS.some((name) => name === key)) {
@@ -142,15 +168,16 @@ function createDateTimeFunction(locale, timeZone) {
     const temporal = parseTemporalInput(raw);
     if (!temporal) throw new RangeError("Invalid DATETIME input");
     const kind = arg instanceof ValidatedFluentDateTime ? arg.kind : temporal.kind;
+    const explicitOptions = Object.assign(/* @__PURE__ */ Object.create(null), options);
     if (kind !== "instant") {
-      const inheritedCivil = arg instanceof ValidatedFluentDateTime && arg.kind !== "instant";
-      if (timeZone !== void 0 || Object.hasOwn(named, "timeZone") || !inheritedCivil && options.timeZone !== void 0 || kind === "date" && hasTimeFields(options)) {
+      if (timeZone !== void 0 || options.timeZone !== void 0 || kind === "date" && hasTimeFields(options)) {
         throw new RangeError("DATETIME civil input cannot supply requested time or zone");
       }
       options.timeZone = "UTC";
     } else {
       options.timeZone ??= timeZone ?? "UTC";
     }
+    if (!hasDateTimePresentation(options)) options.dateStyle = "medium";
     validateDateTimeOptionBounds(options);
     const formatter = new Intl.DateTimeFormat(locale, options);
     if (!honorsDateTimePreferences(locale, options, formatter)) {
@@ -159,10 +186,36 @@ function createDateTimeFunction(locale, timeZone) {
     if (!isSupportedDisplayYear(temporal.date, formatter)) {
       throw new RangeError("DATETIME input is outside the supported year range");
     }
-    return new ValidatedFluentDateTime(temporal.date, options, kind);
+    return new ValidatedFluentDateTime(temporal.date, options, kind, explicitOptions);
   };
 }
 class NormalizedFluentNumber extends FluentNumber {
+}
+const supportedNumberMetadata = /* @__PURE__ */ new Set([
+  "type",
+  "style",
+  "useGrouping",
+  "minimumIntegerDigits",
+  "minimumFractionDigits",
+  "maximumFractionDigits",
+  "minimumSignificantDigits",
+  "maximumSignificantDigits"
+]);
+function validateNumberMetadata(options) {
+  for (const [key, value] of Object.entries(options)) {
+    if (value !== void 0 && !supportedNumberMetadata.has(key)) {
+      throw new TypeError("Unsupported inherited numeric option");
+    }
+  }
+  if (options.style !== void 0 && options.style !== "decimal") {
+    throw new TypeError("Numeric operand requires decimal style");
+  }
+  if (options.type !== void 0 && options.type !== "cardinal" && options.type !== "ordinal") {
+    throw new TypeError("Invalid inherited NUMBER type");
+  }
+  if (options.useGrouping !== void 0 && typeof options.useGrouping !== "boolean") {
+    throw new TypeError("Invalid inherited NUMBER grouping");
+  }
 }
 const MAX_NUMBER_FRACTION_DIGITS = 19;
 const MAX_NUMBER_SIGNIFICANT_DIGITS = 21;
@@ -174,10 +227,10 @@ function numberOptionInteger(value, min, max) {
 }
 function checkedNumber(positional, named) {
   const [arg] = positional;
-  if (positional.length !== 1 || !(arg instanceof FluentNumber || arg instanceof FluentDateTime)) {
+  if (positional.length !== 1 || !(arg instanceof FluentNumber)) {
     throw new TypeError("NUMBER requires one numeric argument");
   }
-  const raw = arg instanceof FluentDateTime ? arg.toNumber() : arg.valueOf();
+  const raw = arg.valueOf();
   if (typeof raw === "string" && (raw.length > 17 || !/^-?(?:0|[1-9]\d*)$/.test(raw))) {
     throw new RangeError("NUMBER input is outside the safe numeric selector range");
   }
@@ -189,8 +242,9 @@ function checkedNumber(positional, named) {
   if (Math.max(0, (mantissa.split(".")[1]?.length ?? 0) - Number(exponent)) > MAX_NUMBER_FRACTION_DIGITS) {
     throw new RangeError("NUMBER input is outside the supported decimal range");
   }
-  const opts = { ...arg instanceof FluentNumber ? arg.opts : void 0 };
+  const opts = { ...arg.opts };
   Object.setPrototypeOf(opts, null);
+  validateNumberMetadata(opts);
   if (opts.minimumIntegerDigits !== void 0) numberOptionInteger(opts.minimumIntegerDigits, 1, 21);
   if (opts.minimumFractionDigits !== void 0) numberOptionInteger(opts.minimumFractionDigits, 0, MAX_NUMBER_FRACTION_DIGITS);
   if (opts.maximumFractionDigits !== void 0) numberOptionInteger(opts.maximumFractionDigits, 0, MAX_NUMBER_FRACTION_DIGITS);
@@ -230,9 +284,6 @@ function checkedNumber(positional, named) {
       case "minimumSignificantDigits":
       case "maximumSignificantDigits":
         opts[key] = numberOptionInteger(value2, 1, MAX_NUMBER_SIGNIFICANT_DIGITS);
-        break;
-      case "currencyDisplay":
-      case "unitDisplay":
         break;
       default:
         throw new TypeError("Unsupported NUMBER option");
@@ -282,51 +333,8 @@ function createDefaultFunctions(locale, timeZone) {
   return {
     DATETIME: createDateTimeFunction(locale, timeZone),
     NUMBER: checkedNumber,
-    CURRENCY: (positional, named) => {
-      const rawVal = unwrapFluentValue(positional[0]);
-      const num = displayNumber(rawVal);
-      if (typeof num === "number" && Number.isNaN(num)) {
-        return formatFallbackValue(rawVal);
-      }
-      const currency = formatFallbackValue(unwrapFluentValue(named.currency)) || "USD";
-      const rawCurrencyDisplay = unwrapFluentValue(named.currencyDisplay);
-      const currencyDisplay = rawCurrencyDisplay === void 0 || rawCurrencyDisplay === null ? void 0 : formatFallbackValue(rawCurrencyDisplay);
-      const minFraction = named.minimumFractionDigits !== void 0 ? Number(unwrapFluentValue(named.minimumFractionDigits)) : void 0;
-      const maxFraction = named.maximumFractionDigits !== void 0 ? Number(unwrapFluentValue(named.maximumFractionDigits)) : void 0;
-      try {
-        return formatDisplayNumber(getCachedNumberFormat(locale, {
-          style: "currency",
-          currency,
-          currencyDisplay,
-          minimumFractionDigits: minFraction,
-          maximumFractionDigits: maxFraction
-        }), num);
-      } catch {
-        const fallback = `${num} ${currency}`;
-        warnRefusedFormat("CURRENCY", locale, named, fallback);
-        return fallback;
-      }
-    },
-    PERCENT: (positional, named) => {
-      const rawVal = unwrapFluentValue(positional[0]);
-      const num = displayNumber(rawVal);
-      if (typeof num === "number" && Number.isNaN(num)) {
-        return formatFallbackValue(rawVal);
-      }
-      const minFraction = named.minimumFractionDigits !== void 0 ? Number(unwrapFluentValue(named.minimumFractionDigits)) : void 0;
-      const maxFraction = named.maximumFractionDigits !== void 0 ? Number(unwrapFluentValue(named.maximumFractionDigits)) : void 0;
-      try {
-        return formatDisplayNumber(getCachedNumberFormat(locale, {
-          style: "percent",
-          minimumFractionDigits: minFraction,
-          maximumFractionDigits: maxFraction
-        }), num);
-      } catch {
-        const fallback = percentFallback(num);
-        warnRefusedFormat("PERCENT", locale, named, fallback);
-        return fallback;
-      }
-    }
+    CURRENCY: createDimensionFunction(locale, "currency"),
+    PERCENT: createDimensionFunction(locale, "percent")
   };
 }
 export {

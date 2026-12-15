@@ -62,17 +62,24 @@ function checkBuiltinCalls(resource, customFunctions) {
     key;
     visitFunctionReference(node) {
       const name = node.id.name;
-      if ((name === "NUMBER" || name === "DATETIME") && !customFunctions.has(name)) {
+      if (Object.hasOwn(defaults, name) && !customFunctions.has(name)) {
         const { positional, named } = node.arguments;
         if (positional.length !== 1) {
           this.report(name);
         } else {
           const input = positional[0];
           const literal = input.type === "NumberLiteral" || input.type === "StringLiteral";
-          if (literal || input.type === "VariableReference" && named.length > 0) {
+          const inner = input.type === "FunctionReference" ? input.id.name : void 0;
+          const knownInner = inner !== void 0 && Object.hasOwn(defaults, inner) && !customFunctions.has(inner);
+          if (knownInner && (inner === "CURRENCY" || inner === "PERCENT" || inner === "DATETIME" && name !== "DATETIME")) {
+            this.report(name);
+            this.genericVisit(node);
+            return;
+          }
+          if (literal || named.length > 0 || name === "CURRENCY") {
             const toValue = (value) => value.type === "NumberLiteral" ? new FluentNumber(Number(value.value), { minimumFractionDigits: value.value.split(".")[1]?.length ?? 0 }) : value.parse().value;
-            const args = [literal ? toValue(input) : new FluentNumber(name === "NUMBER" ? 1 : 0)];
-            const options = {};
+            const args = [literal ? toValue(input) : name === "CURRENCY" ? "1.00" : new FluentNumber(name === "DATETIME" ? 0 : 1)];
+            const options = /* @__PURE__ */ Object.create(null);
             for (const arg of named) options[arg.name.name] = toValue(arg.value);
             const signature = JSON.stringify([name, literal ? input.value : null, named.map((arg) => [arg.name.name, arg.value.type, arg.value.value]), literal ? input.type : null]);
             let valid = probes.get(signature);
@@ -88,6 +95,13 @@ function checkBuiltinCalls(resource, customFunctions) {
             if (!valid) this.report(name);
           }
         }
+      }
+      this.genericVisit(node);
+    }
+    visitSelectExpression(node) {
+      const selector = node.selector;
+      if (selector.type === "FunctionReference" && ["DATETIME", "CURRENCY", "PERCENT"].includes(selector.id.name) && !customFunctions.has(selector.id.name)) {
+        this.report(selector.id.name);
       }
       this.genericVisit(node);
     }
