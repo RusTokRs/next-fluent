@@ -1701,3 +1701,41 @@ zoned-civil = { DATETIME($date, month: "long", timeZone: "UTC") }
     }
   }
 });
+
+
+test('Fluent localized zone offsets preserve instants across DST and nesting', async () => {
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const source = `
+short = { DATETIME($date, hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/New_York", timeZoneName: "shortOffset") }
+long = { DATETIME($date, hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/New_York", timeZoneName: "longOffset") }
+india = { DATETIME($date, hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Asia/Kolkata", timeZoneName: "longOffset") }
+utc = { DATETIME($date, hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZoneName: "shortOffset") }
+nested = { DATETIME(DATETIME($date, hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/New_York", timeZoneName: "shortOffset"), timeZone: "Asia/Kolkata", timeZoneName: "longOffset") }
+nested-civil = { DATETIME(DATETIME($date, hour: "2-digit", minute: "2-digit"), timeZoneName: "longOffset") }
+invalid = { DATETIME($date, hour: "2-digit", minute: "2-digit", timeZoneName: "invalid") }
+`;
+  for (const disableCache of [false, true]) {
+    const t = createTranslator(createFluentBundle('en-US', source, { disableCache }), {
+      onError: () => {},
+      getMessageFallback: () => 'fallback',
+    });
+    for (const [key, date, expected] of [
+      ['short', '2025-03-09T06:59:00Z', '01:59 GMT-5'],
+      ['short', '2025-03-09T07:00:00Z', '03:00 GMT-4'],
+      ['long', '2025-11-02T01:30:00-04:00', '01:30 GMT-04:00'],
+      ['long', '2025-11-02T01:30:00-05:00', '01:30 GMT-05:00'],
+      ['india', '2025-01-15T04:00:00Z', '09:30 GMT+05:30'],
+      ['nested', '2025-01-15T04:00:00Z', '09:30 GMT+05:30'],
+      ['utc', '2025-01-15T04:00:00Z', '04:00 GMT'],
+    ]) {
+      const actual = t(key, { date }).replace(/[\u2068\u2069]/g, '')
+        .replace(/[\u00a0\u202f]/g, ' ').replace(/\u2212/g, '-');
+      assert.equal(actual, expected, key);
+    }
+    for (const date of ['2025-01-15', '2025-01-15T04:00:00']) {
+      assert.equal(t('utc', { date }), 'fallback');
+      assert.equal(t('nested-civil', { date }), 'fallback');
+    }
+    assert.equal(t('invalid', { date: '2025-01-15T04:00:00Z' }), 'fallback');
+  }
+});

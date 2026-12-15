@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed (Formatter parity)
 
+- Reject Fluent DATETIME zone-name display for offset-free civil inputs, including nested calls. A zone name must describe an instant, not a synthetic UTC interpretation of a wall time. Add shared Rust/Intl DST and localized offset scenarios.
+
 - Fluent DATETIME validates inherited option keys and presentation types before Intl can ignore or coerce them. Add shared calendar and numbering-system regression scenarios.
 
 - Fluent DATETIME defaults to a medium date without inheriting implicit presentation styles into nested calls. Decimal NUMBER rejects dates and irrelevant currency/unit display options. Catalog checking diagnoses incompatible direct built-in compositions and display-only selectors while respecting custom overrides.

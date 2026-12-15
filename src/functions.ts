@@ -231,7 +231,7 @@ function createDateTimeFunction(locale: string, timeZone?: string): FluentFuncti
     const explicitOptions = Object.assign(Object.create(null) as Intl.DateTimeFormatOptions, options);
     if (kind !== 'instant') {
       if (timeZone !== undefined || options.timeZone !== undefined ||
-          (kind === 'date' && hasTimeFields(options))) {
+          options.timeZoneName !== undefined || (kind === 'date' && hasTimeFields(options))) {
         throw new RangeError('DATETIME civil input cannot supply requested time or zone');
       }
       options.timeZone = 'UTC';

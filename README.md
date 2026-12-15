@@ -746,8 +746,12 @@ year/month/day/weekday. Numeric month and day must request matching padding;
 when both month and weekday appear, long weekday requires long month and short
 weekday requires a non-long month. Short era is supported with year alone
 or numeric year/month[/day]. Civil dates need no zone; instant zone conversion
-may change the displayed date. Other Intl combinations (including mixed
-date/time components, additional field widths and localized time-zone names)
+may change the displayed date. The portable time-only subset also supports
+`timeZoneName: "shortOffset"` and `"longOffset"` with an instant; a civil date
+or offset-free wall time cannot request a zone name, even when the zone would
+otherwise default to UTC. Nested calls retain display options and recalculate
+the offset when the zone changes. Other Intl combinations (including mixed
+date/time components, additional field widths and specific/generic zone names)
 remain Next extensions. Locale data can differ between ICU4X and Intl; these shared options
 do not guarantee identical punctuation or spacing in every locale.
 For instant inputs specify the intended zone when portable output is required.
