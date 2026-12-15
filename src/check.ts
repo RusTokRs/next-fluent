@@ -1,5 +1,5 @@
 import { effectiveMessages, parseFtlSources } from './ftl-parse';
-import { Visitor, type MessageReference, type TermReference, type VariableReference, type Pattern, type Resource } from '@fluent/syntax';
+import { Visitor, type MessageReference, type TermReference, type VariableReference, type Pattern, type Resource, type NumberLiteral, type SelectExpression } from '@fluent/syntax';
 import { toFluentSource, type MessageSource } from './catalog';
 
 /**
@@ -11,7 +11,7 @@ import { toFluentSource, type MessageSource } from './catalog';
  */
 
 export type CatalogIssueKind = 'missing' | 'extra' | 'duplicate' | 'parse-error'
-  | 'missing-reference' | 'cyclic-reference' | 'argument-mismatch';
+  | 'missing-reference' | 'cyclic-reference' | 'argument-mismatch' | 'invalid-number' | 'duplicate-variant';
 
 export interface CatalogIssue {
   kind: CatalogIssueKind;
@@ -38,6 +38,7 @@ interface CatalogKeys {
   keys: Set<string>;
   duplicates: string[];
   parseErrors: string[];
+  numericIssues: Omit<CatalogIssue, 'locale'>[];
   graph: Map<string, PatternReferences>;
 }
 
@@ -149,6 +150,60 @@ function callerVariables(graph: Map<string, PatternReferences>, key: string): Se
   return variables;
 }
 
+// Compare authored decimal values, not their presentation. Expanding the
+// shortest round-trip number spelling is bounded by the IEEE-754 exponent.
+function decimalIdentity(raw: string): string {
+  const negative = raw.startsWith('-');
+  const unsigned = negative ? raw.slice(1) : raw;
+  const [mantissa, exponent = '0'] = unsigned.toLowerCase().split('e');
+  const [whole, fraction = ''] = mantissa.split('.');
+  const digits = whole + fraction;
+  const point = whole.length + Number(exponent);
+  const integral = point <= 0 ? '0' : digits.slice(0, point).padEnd(point, '0');
+  const fractional = point <= 0 ? '0'.repeat(-point) + digits : digits.slice(point);
+  const i = integral.replace(/^0+/, '');
+  const f = fractional.replace(/0+$/, '');
+  return (negative && (i || f) ? '-' : '') + (i || '0') + '.' + f;
+}
+
+class NumericAdmission extends Visitor {
+  constructor(
+    private readonly key: string,
+    private readonly issues: Omit<CatalogIssue, 'locale'>[]
+  ) { super(); }
+
+  visitNumberLiteral(node: NumberLiteral): void {
+    const raw = node.value;
+    const number = Number(raw);
+    if (raw.length > 256 || !Number.isFinite(number) ||
+        (Number.isInteger(number) && !Number.isSafeInteger(number)) ||
+        (raw.split('.')[1]?.length ?? 0) > 19 ||
+        decimalIdentity(raw) !== decimalIdentity(String(number))) {
+      this.issues.push({
+        kind: 'invalid-number', key: this.key,
+        message: '"' + this.key + '" contains a numeric literal outside the exact Fluent numeric domain.',
+      });
+    }
+  }
+
+  visitSelectExpression(node: SelectExpression): void {
+    const keys = new Set<string>();
+    for (const variant of node.variants) {
+      const identity = variant.key.type === 'NumberLiteral'
+        ? 'number:' + String(Number(variant.key.value))
+        : 'identifier:' + variant.key.name;
+      if (keys.has(identity)) {
+        this.issues.push({
+          kind: 'duplicate-variant', key: this.key,
+          message: '"' + this.key + '" contains duplicate select variant keys.',
+        });
+      }
+      keys.add(identity);
+    }
+    this.genericVisit(node);
+  }
+}
+
 function collectKeys(source: string | readonly string[]): CatalogKeys {
   const resource = parseFtlSources(source, 'The catalog');
   const keys = new Set<string>();
@@ -156,6 +211,7 @@ function collectKeys(source: string | readonly string[]): CatalogKeys {
   const declaredIds = new Set<string>();
   const declaredKeys = new Set<string>();
   const parseErrors: string[] = [];
+  const numericIssues: Omit<CatalogIssue, 'locale'>[] = [];
 
   const add = (key: string) => {
     if (declaredKeys.has(key)) duplicates.add(key);
@@ -171,8 +227,15 @@ function collectKeys(source: string | readonly string[]): CatalogKeys {
     const id = (entry.type === 'Term' ? '-' : '') + entry.id.name;
     if (declaredIds.has(id)) duplicates.add(id);
     declaredIds.add(id);
-    if (entry.value) add(id);
-    for (const attr of entry.attributes) add(`${id}.${attr.id.name}`);
+    if (entry.value) {
+      add(id);
+      new NumericAdmission(id, numericIssues).visit(entry.value);
+    }
+    for (const attr of entry.attributes) {
+      const key = `${id}.${attr.id.name}`;
+      add(key);
+      new NumericAdmission(key, numericIssues).visit(attr.value);
+    }
   }
 
   // An override replaces the entire message, not just its value. Do not
@@ -182,7 +245,7 @@ function collectKeys(source: string | readonly string[]): CatalogKeys {
     for (const attr of entry.attributes) keys.add(`${entry.id.name}.${attr.id.name}`);
   }
 
-  return { keys, duplicates: [...duplicates], parseErrors, graph: buildReferenceGraph(resource) };
+  return { keys, duplicates: [...duplicates], parseErrors, numericIssues, graph: buildReferenceGraph(resource) };
 }
 
 /**
@@ -242,6 +305,7 @@ export function checkCatalogs(
       });
     }
 
+    for (const issue of current.numericIssues) issues.push({ ...issue, locale });
     issues.push(...checkReferences(current.graph, locale));
 
     if (locale === referenceLocale) continue;

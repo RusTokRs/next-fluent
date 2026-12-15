@@ -1,4 +1,4 @@
-import { FluentBundle, FluentResource, type FluentFunction } from '@fluent/bundle';
+import { FluentBundle, FluentResource, FluentNumber, type FluentFunction } from '@fluent/bundle';
 import { createDefaultFunctions } from './functions';
 import { stripCatalogBom } from './catalog';
 import { canonicalizeLocale } from './utils';
@@ -147,12 +147,76 @@ function sameSource(a: string | readonly string[], b: string | readonly string[]
   return a.length === b.length && a.every((item, index) => item === b[index]);
 }
 
+// @fluent/bundle 0.19.1 stores numeric literals as binary64 plus precision,
+// unlike the source-preserving CLI parser. Validate the parsed domain and
+// guard selection (including nested/term/custom function selectors) without
+// adding the full reference parser to browser bundles.
+const SELECT_GUARD = '#next-fluent-numeric-selector';
+type RuntimePattern = NonNullable<FluentResource['body'][number]['value']>;
+type RuntimeExpression = Exclude<Extract<RuntimePattern, unknown[]>[number], string>;
+
+function safeSelectorNumber(value: unknown): boolean {
+  return typeof value === 'number' && Number.isFinite(value) &&
+    (!Number.isInteger(value) || Number.isSafeInteger(value)) &&
+    (value === 0 || Math.abs(value) >= 1e-19);
+}
+
+const guardSelector: FluentFunction = ([value]) => {
+  if (value instanceof FluentNumber &&
+      (!safeSelectorNumber(value.valueOf()) ||
+       (value.opts.minimumFractionDigits ?? 0) > 19 ||
+       (value.opts.maximumFractionDigits ?? 0) > 19)) {
+    throw new RangeError('[next-fluent] Unsafe numeric select argument.');
+  }
+  return value;
+};
+
+function validatedResource(source: string): FluentResource {
+  const resource = new FluentResource(source);
+  const pending: RuntimeExpression[] = [];
+  const pushPattern = (pattern: RuntimePattern | null) => {
+    if (Array.isArray(pattern)) {
+      for (const element of pattern) if (typeof element !== 'string') pending.push(element);
+    }
+  };
+  for (const entry of resource.body) {
+    pushPattern(entry.value);
+    for (const pattern of Object.values(entry.attributes)) pushPattern(pattern);
+  }
+  while (pending.length > 0) {
+    const node = pending.pop()!;
+    if (node.type === 'num') {
+      if (!safeSelectorNumber(node.value) || node.precision > 19) {
+        throw new RangeError('[next-fluent] Unsafe numeric FTL literal. Run next-fluent check.');
+      }
+    } else if (node.type === 'select') {
+      const keys = new Set<string>();
+      for (const variant of node.variants) {
+        const key = variant.key.type + ':' + String(variant.key.value);
+        if (keys.has(key)) throw new RangeError('[next-fluent] Duplicate FTL select variant. Run next-fluent check.');
+        keys.add(key);
+        pending.push(variant.key);
+        pushPattern(variant.value);
+      }
+      const original = node.selector;
+      pending.push(original);
+      // This name cannot be authored in FTL. The resolver's regular function
+      // error channel handles rejection; nonnumeric and missing term-local
+      // selectors retain their native behavior.
+      node.selector = { type: 'func', name: SELECT_GUARD, args: [original] };
+    } else if (node.type === 'func' || node.type === 'term') {
+      for (const arg of node.args) pending.push(arg.type === 'narg' ? arg.value : arg);
+    }
+  }
+  return resource;
+}
+
 export function getOrCreateResource(source: string): FluentResource {
   const normalized = stripCatalogBom(source);
   const hash = `${normalized.length}:${fnv1a32(normalized)}`;
   const cached = resourceCache.get(hash);
   if (cached?.source === normalized) return cached.resource;
-  const res = new FluentResource(normalized);
+  const res = validatedResource(normalized);
   resourceCache.set(hash, { source: normalized, resource: res });
   return res;
 }
@@ -201,6 +265,7 @@ export function getCachedFluentBundle(
     functions: {
       ...defaultFunctions,
       ...customFunctions,
+      [SELECT_GUARD]: guardSelector,
     },
   });
 
@@ -208,7 +273,7 @@ export function getCachedFluentBundle(
   for (const src of sources) {
     if (!src || typeof src !== 'string') continue;
     const resource = disableCache
-      ? new FluentResource(src)
+      ? validatedResource(src)
       : getOrCreateResource(src);
     // `addResource` returns errors only for overrides it *refused*, and
     // `allowOverrides: true` refuses nothing: duplicate ids are resolved

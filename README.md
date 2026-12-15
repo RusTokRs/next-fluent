@@ -1038,3 +1038,14 @@ gets its own heading in `CHANGELOG.md`.
 ## License
 
 MIT License.
+
+#### Numeric catalog admission
+
+Run `next-fluent check` before deployment: it checks original FTL numeric
+literals for binary64 value changes, unsafe integers and excessive fractional
+scale, and rejects duplicate numeric or identifier variants within one select.
+Runtime bundle creation checks the parsed numeric range and duplicate variants;
+numeric selectors reject non-finite or unsafe numbers and exact bigint display
+carriers. The lightweight browser parser has already lost the original literal
+spelling, so source-level precision checking requires the CLI. Prebuilt
+caller-supplied Fluent bundles retain their own validation policy.

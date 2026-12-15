@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Exact numeric admission)
+
+- Report lossy numeric FTL literals and duplicate select variants in catalog checks, reject unsafe parsed numeric literals and duplicate runtime variants, and guard numeric selection without converting exact bigint display values to rounded numbers.
+
 ### Fixed (Plural rules)
 
 - Normalize decimal Fluent NUMBER rounding and visible scale before selection, support ordinal rules, interpret literal grouping booleans, and keep safe bigint arguments numeric for exact variants. Reject unsafe NUMBER selector values rather than silently rounding them.
