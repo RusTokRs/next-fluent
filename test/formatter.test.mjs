@@ -1023,3 +1023,39 @@ valid = { NUMBER($n, maximumFractionDigits: 2) }
   assert.equal(errors.length, 2);
   assert.equal(t('valid', { n: 1.234 }), '1.23');
 });
+
+test('nested DATETIME preserves instants and explicit preferences with Rust', async () => {
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const source = `
+zone = { DATETIME(DATETIME($instant, timeStyle: "medium", timeZone: "Asia/Tokyo", hourCycle: "h23"), timeZone: "UTC") }
+inherited = { DATETIME(DATETIME($instant, timeStyle: "short", timeZone: "Asia/Tokyo", hourCycle: "h23")) }
+style = { DATETIME(DATETIME($instant), timeStyle: "medium", hourCycle: "h23") }
+calendar = { DATETIME(DATETIME($instant, dateStyle: "long", calendar: "buddhist"), calendar: "gregory") }
+civil = { DATETIME(DATETIME($civil, dateStyle: "long"), dateStyle: "medium") }
+wall-zone = { DATETIME(DATETIME($wall, timeStyle: "medium", timeZone: "Asia/Tokyo", hourCycle: "h23"), timeZone: "UTC") }
+missing-time = { DATETIME(DATETIME($civil), timeStyle: "short") }
+`;
+  const errors = [];
+  const t = createTranslator(createFluentBundle('en-GB', source, { useIsolating: false }), {
+    onError: error => errors.push(error),
+    getMessageFallback: () => 'fallback',
+  });
+  const args = { instant: 0, civil: '2025-01-15', wall: '1970-01-01T09:00:00' };
+  for (const [key, expected] of [
+    ['zone', '00:00:00'],
+    ['inherited', '09:00'],
+    ['style', '00:00:00'],
+    ['calendar', '1 January 1970'],
+    ['civil', '15 Jan 2025'],
+  ]) {
+    assert.equal(t(key, args), expected, key);
+  }
+  assert.deepEqual(errors, []);
+  assert.equal(t('missing-time', args), 'fallback');
+  // Intentional contract difference until civil-zone policy is aligned:
+  // Rust can resolve an unambiguous wall time in an explicit IANA zone.
+  assert.equal(t('wall-zone', args), 'fallback');
+  assert.equal(errors.length, 2);
+  assert.equal(t('zone', { ...args, instant: '1970-01-01T09:00:00+09:00' }), '00:00:00');
+  assert.equal(errors.length, 2);
+});
