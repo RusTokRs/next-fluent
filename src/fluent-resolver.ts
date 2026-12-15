@@ -101,7 +101,7 @@ function match(scope: Scope, selector: FluentValue, key: FluentValue): boolean {
     const category = scope
       .memoizeIntlObject(
         Intl.PluralRules,
-        selector.opts as Intl.PluralRulesOptions
+        selector.opts
       )
       .select(selector.value);
     if (key === category) {

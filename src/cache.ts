@@ -315,7 +315,8 @@ export function getCachedFluentBundle(
   }
 
   const defaultFunctions = createDefaultFunctions(canonicalLocale, timeZone);
-  const functions: Record<string, FluentFunction> = Object.create(null);
+  const functions: Record<string, FluentFunction> = {};
+  Object.setPrototypeOf(functions, null);
   for (const [name, fn] of Object.entries({ ...defaultFunctions, ...customFunctions })) {
     functions[name] = guardFunction(fn);
   }
