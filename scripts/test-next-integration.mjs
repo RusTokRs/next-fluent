@@ -361,7 +361,12 @@ async function checkLocaleDetection(base, output) {
     'data-provider-side-isolated="true"',
   ];
   if (providerProbe.status !== 200 || providerMarkers.some((marker) => !providerHtml.includes(marker))) {
-    throw new Error(`Provider snapshot disagrees with server request defaults.\n${providerHtml.slice(0, 1000)}\n${output}`);
+    const observedAttributes = [...providerHtml.matchAll(/\bdata-[\w-]+="[^"]*"/g)]
+      .map(([attribute]) => attribute);
+    throw new Error(
+      `Provider snapshot disagrees with server request defaults.\n` +
+      `Observed data attributes: ${observedAttributes.join(', ') || '(none)'}\n${output}`
+    );
   }
 
   const changeProbe = await fetch(`${base}/probe/override`, {

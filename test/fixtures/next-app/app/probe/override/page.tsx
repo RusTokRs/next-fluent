@@ -57,12 +57,18 @@ export default async function ResolvedLocaleProbe() {
     store.useIsolating = false;
     store.strictNamespace = true;
     const snapshot = await getRequestConfigSnapshot('en-x-ctx');
+    const storeLocale = getRequestStore().locale ?? 'unset';
+    const storeDefault = getRequestStore().defaultTranslationValues?.appName ?? 'unset';
     const t = await getTranslations();
     const side = await getRequestConfigSnapshot('en-x-fmt');
     return <main data-provider-default={String(snapshot.defaultTranslationValues?.appName)}
       data-provider-format={snapshot.formats?.number?.price?.currency}
       data-provider-isolating={String(snapshot.useIsolating)}
       data-provider-strict={String(snapshot.strictNamespace)}
+      data-provider-store-locale={storeLocale}
+      data-provider-store-default={String(storeDefault)}
+      data-provider-store-timezone={String(getRequestStore().timeZone ?? 'unset')}
+      data-provider-store-now={getRequestStore().now?.toISOString() ?? 'unset'}
       data-provider-translation={t('hello')}
       data-provider-side-isolated={String(side.defaultTranslationValues === undefined && side.formats === undefined &&
         side.useIsolating === undefined && side.strictNamespace === undefined)}>provider defaults</main>;
