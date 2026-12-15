@@ -687,17 +687,17 @@ Instants without an explicit zone still use the runtime zone.
 
 The built-in `CURRENCY` and `PERCENT` display helpers preserve exact decimal
 strings up to 256 characters through Intl, without coercing fractional values
-through binary64. Intl still applies the requested fraction precision; pass an
-explicit precision for monetary display and keep numeric selectors separate.
-Exact fractional strings beyond the 256-character limit and infinite numeric
-inputs fail through Fluent's formatting-error channel rather than being rounded
-through binary64. Exact large integer display remains supported.
-
-For parity with the Rust RusTok exact dimension formatter, pass decimal strings
-and explicit matching fraction limits (for example four digits for an amount
-of `"9007199254740993.2500"`, or two digits for the ratio `"0.1250"`). The
-Next helpers use Intl's default currency/percent rounding when limits are
-omitted; Rust preserves the caller's decimal scale by default. Both require
+through binary64. Currency preserves the supplied scale by default; percent
+preserves the scale after multiplying the ratio by 100. An explicit minimum
+pads without truncating, while an explicit maximum permits rounding.
+For example `"9007199254740993.2500"` retains four monetary fraction digits
+and `"0.1250"` displays as 12.50% in English. Use exact decimal strings and
+separate numeric selectors for portable Rust/Next catalogs. Native numeric
+inputs have at most 19 fractional digits; exact strings have a 256-character
+input limit and Intl can display at most 100 fraction digits. Excess output
+precision without an explicit rounding ceiling is a formatting error, not
+silent truncation; Rust's exact formatter has a wider scale domain.
+Both require
 an explicit three-letter uppercase currency code and reject invalid decimal
 strings, arity, unknown options and invalid precision via Fluent's error
 channel. Next still supports finite safe numeric and bigint currency inputs,

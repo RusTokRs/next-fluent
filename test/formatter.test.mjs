@@ -1161,7 +1161,7 @@ nested = { DATETIME(DATETIME($date), timeStyle: "medium", hourCycle: "h23") }
   assert.deepEqual(errors, []);
 });
 
-test('dimension defaults retain native policy and explicit precision matches Rust signed zero', async () => {
+test('dimension defaults preserve exact scale and explicit precision matches Rust signed zero', async () => {
   const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
   const source = `
 plain = { PERCENT($ratio) }
@@ -1176,8 +1176,9 @@ money-exact = { CURRENCY($amount, currency: "USD", minimumFractionDigits: 4, max
     getMessageFallback: () => 'fallback',
   });
   for (const [key, ratio, expected] of [
-    ['plain', '0.1250', '13%'],
-    ['plain', '0.125678', '13%'],
+    ['plain', '0.1250', '12.50%'],
+    ['plain', '0.125678', '12.5678%'],
+    ['plain', '-0.0000', '-0.00%'],
     ['fixed', '-0.00004', '-0.00%'],
     ['fixed', '0.00004', '0.00%'],
     ['fixed', '-0.00005', '-0.01%'],
@@ -1186,8 +1187,9 @@ money-exact = { CURRENCY($amount, currency: "USD", minimumFractionDigits: 4, max
   ]) {
     assert.equal(t(key, { ratio }), expected, `${key}: ${ratio}`);
   }
-  assert.equal(t('money', { amount: '12' }), '$12.00');
-  assert.equal(t('money', { amount: '12.3456' }), '$12.35');
+  assert.equal(t('money', { amount: '12' }), '$12');
+  assert.equal(t('money', { amount: '12.3456' }), '$12.3456');
+  assert.equal(t('money', { amount: '9007199254740993.2500' }), '$9,007,199,254,740,993.2500');
   assert.equal(t('money-exact', { amount: '12.3456' }), '$12.3456');
   assert.equal(t('money-exact', { amount: '9007199254740993.2500' }), '$9,007,199,254,740,993.2500');
   assert.deepEqual(errors, []);
@@ -1287,4 +1289,49 @@ style = { PERCENT($n, style: "decimal") }
   }
   assert.equal(t('money', { n: '12.50' }), 'Prefix $12.50 suffix');
   assert.equal(t('percent', { n: '0.25' }), 'Prefix 25% suffix');
+});
+
+test('dimension precision preserves authored scale, clamps only explicit maxima and bounds Intl capacity', async () => {
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const source = `
+money = { CURRENCY($n, currency: "USD") }
+money-floor = { CURRENCY($n, currency: "USD", minimumFractionDigits: 2) }
+money-max = { CURRENCY($n, currency: "USD", maximumFractionDigits: 2) }
+percent = { PERCENT($n) }
+percent-floor = { PERCENT($n, minimumFractionDigits: 2) }
+percent-max = { PERCENT($n, maximumFractionDigits: 3) }
+percent-literal = { PERCENT(0.1250) }
+percent-nested = { PERCENT(NUMBER($n, minimumFractionDigits: 4)) }
+`;
+  for (const disableCache of [false, true]) {
+    const errors = [];
+    const t = createTranslator(createFluentBundle('en-US', source, { disableCache, useIsolating: false }), {
+      onError: error => errors.push(error),
+      getMessageFallback: () => 'fallback',
+    });
+    for (const [key, n, expected] of [
+      ['money', '12.3400', '$12.3400'],
+      ['money', '12', '$12'],
+      ['money-floor', '12.3456', '$12.3456'],
+      ['money-floor', '12', '$12.00'],
+      ['money-max', '12.3456', '$12.35'],
+      ['money-max', '12.3', '$12.3'],
+      ['percent', '0.1250', '12.50%'],
+      ['percent-floor', '0.125678', '12.5678%'],
+      ['percent-max', '0.12000', '12.000%'],
+      ['percent-max', '0.1250', '12.50%'],
+      ['percent-max', '0.125678', '12.568%'],
+      ['percent-literal', 0, '12.50%'],
+      ['percent-nested', 0.125, '12.50%'],
+      ['money', '0.' + '0'.repeat(99) + '1', '$0.' + '0'.repeat(99) + '1'],
+      ['percent', '0.' + '0'.repeat(101) + '1', '0.' + '0'.repeat(99) + '1%'],
+    ]) {
+      assert.equal(t(key, { n }), expected, key);
+    }
+    assert.deepEqual(errors, []);
+    assert.equal(t('money', { n: '0.' + '0'.repeat(100) + '1' }), 'fallback');
+    assert.equal(t('percent', { n: '0.' + '0'.repeat(102) + '1' }), 'fallback');
+    assert.equal(errors.length, 2);
+    assert.equal(t('money-max', { n: '0.' + '0'.repeat(100) + '1' }), '$0.00');
+  }
 });

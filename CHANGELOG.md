@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed (Formatter parity)
 
+- CURRENCY/PERCENT preserve authored decimal scale by default (percent after scaling by 100); explicit minimum pads, explicit maximum rounds. Values beyond Intl's 100-fraction-digit output capacity fail unless an explicit maximum allows rounding. This changes omitted-precision display defaults; applications that need fixed monetary minor-unit precision must pass it explicitly.
+
 - CURRENCY and PERCENT reject malformed decimal inputs, unknown or contradictory options, unsupported grouping and invalid arity through the terminal Fluent error channel instead of rendering partial fallback text. CURRENCY now requires an explicit uppercase three-letter code. Catalog checking diagnoses invalid direct calls; application overrides remain supported. Valid explicit Intl currency options and native default precision remain unchanged.
 
 ### Fixed (Catalog admission)

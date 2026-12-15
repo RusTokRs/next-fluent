@@ -40,7 +40,9 @@ function getCachedNumberFormat(locale: string, options: Intl.NumberFormatOptions
 
 // Exact decimal strings and bigint carriers never pass through binary64.
 // Native numeric inputs remain a compatibility extension for Next consumers.
-function displayNumber(arg: FluentValue): number | bigint | string {
+type DisplayNumber = { value: number | bigint | string; scale: number };
+
+function displayNumber(arg: FluentValue): DisplayNumber {
   if (typeof arg !== 'string' && !(arg instanceof FluentNumber)) {
     throw new TypeError('Display formatting requires a decimal argument');
   }
@@ -49,17 +51,23 @@ function displayNumber(arg: FluentValue): number | bigint | string {
     if (raw.length > 256 || !/^-?\d+(?:\.\d+)?$/.test(raw) || raw.trim() !== raw) {
       throw new RangeError('Invalid exact decimal display input');
     }
-    return raw;
+    return { value: raw, scale: raw.split('.')[1]?.length ?? 0 };
   }
   if (typeof raw === 'bigint') {
     if (String(raw).length > 256) throw new RangeError('Decimal display input exceeds the supported length');
-    return raw;
+    return { value: raw, scale: 0 };
   }
   if (typeof raw !== 'number' || !Number.isFinite(raw) ||
       (Number.isInteger(raw) && !Number.isSafeInteger(raw))) {
     throw new RangeError('Invalid numeric display input');
   }
-  return raw;
+  const [mantissa, exponent = '0'] = String(raw).split('e');
+  const scale = Math.max(0, (mantissa.split('.')[1]?.length ?? 0) - Number(exponent));
+  if (scale > MAX_NUMBER_FRACTION_DIGITS) throw new RangeError('Invalid numeric display precision');
+  const inherited = arg instanceof FluentNumber && arg.opts.minimumFractionDigits !== undefined
+    ? numberOptionInteger(arg.opts.minimumFractionDigits, 0, MAX_NUMBER_FRACTION_DIGITS)
+    : 0;
+  return { value: raw, scale: Math.max(scale, inherited) };
 }
 
 // Intl's type declarations can lag its exact decimal-string input support.
@@ -70,7 +78,7 @@ function formatDisplayNumber(formatter: Intl.NumberFormat, value: number | bigin
 function createDimensionFunction(locale: string, style: 'currency' | 'percent'): FluentFunction {
   return (positional, named) => {
     if (positional.length !== 1) throw new TypeError('Display formatting requires one argument');
-    const value = displayNumber(positional[0]);
+    const { value, scale } = displayNumber(positional[0]);
     const options: Intl.NumberFormatOptions = Object.assign(Object.create(null), { style });
     for (const [key, wrapped] of Object.entries(named)) {
       const raw = unwrapFluentValue(wrapped);
@@ -106,7 +114,17 @@ function createDimensionFunction(locale: string, style: 'currency' | 'percent'):
         options.minimumFractionDigits > options.maximumFractionDigits) {
       throw new RangeError('Contradictory display precision');
     }
-    // Never convert a rejected formatter invocation to successful text.
+    // A percent is a ratio: shifting by two decimal places consumes two
+    // authored fraction digits. Preserve the remaining scale, including
+    // trailing zeroes, unless an explicit maximum clamps it.
+    const sourceScale = Math.max(0, scale - (style === 'percent' ? 2 : 0));
+    const maximum = options.maximumFractionDigits ?? Math.max(sourceScale, options.minimumFractionDigits ?? 0);
+    const minimum = Math.max(Math.min(sourceScale, maximum), options.minimumFractionDigits ?? 0);
+    // ECMA-402 supports at most 100 fractional digits. Reject a scale that
+    // cannot be displayed exactly rather than silently rounding it.
+    if (maximum > 100) throw new RangeError('Exact display precision exceeds Intl capacity');
+    options.minimumFractionDigits = minimum;
+    options.maximumFractionDigits = maximum;
     // Fluent's resolver and translator own the terminal error/fallback path.
     return formatDisplayNumber(getCachedNumberFormat(locale, options), value);
   };

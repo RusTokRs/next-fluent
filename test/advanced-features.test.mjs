@@ -260,7 +260,7 @@ money-invalid = { CURRENCY($value, currency: "USD", currencyDisplay: "nope") }
 ratio-invalid = { PERCENT($value, maximumFractionDigits: -1) }
 `), { onError: error => errors.push(error), getMessageFallback: () => 'fallback' });
   for (const value of [9007199254740993n, -9007199254740993n]) {
-    const money = new Intl.NumberFormat('en', { style: 'currency', currency: 'USD' }).format(value);
+    const money = new Intl.NumberFormat('en', { style: 'currency', currency: 'USD', minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(value);
     const percent = new Intl.NumberFormat('en', { style: 'percent' }).format(value);
     assert.equal(stripBidiIsolates(t('money', { value })), money);
     assert.equal(stripBidiIsolates(t('ratio', { value })), percent);
@@ -280,12 +280,12 @@ invalid-money = { CURRENCY($value, currency: "USD", maximumFractionDigits: "NaN"
 ratio = { PERCENT($value) }
 invalid-ratio = { PERCENT($value, maximumFractionDigits: "NaN") }
 `), { onError: error => errors.push(error), getMessageFallback: () => 'fallback' });
-  assert.equal(stripBidiIsolates(t('money', { value: 12.5 })), '$12.50');
+  assert.equal(stripBidiIsolates(t('money', { value: 12.5 })), '$12.5');
   assert.equal(stripBidiIsolates(t('ratio', { value: 0.25 })), '25%');
   assert.equal(t('invalid-money', { value: 12.5 }), 'fallback');
   assert.equal(t('invalid-ratio', { value: 0.25 }), 'fallback');
   assert.equal(errors.length, 2);
-  assert.equal(stripBidiIsolates(t('money', { value: 12.5 })), '$12.50');
+  assert.equal(stripBidiIsolates(t('money', { value: 12.5 })), '$12.5');
   assert.equal(stripBidiIsolates(t('ratio', { value: 0.25 })), '25%');
 });
 
