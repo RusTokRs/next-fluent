@@ -422,3 +422,28 @@ test('dynamic Intl options do not grow bundle memoizers without bound', async ()
   assert.equal(Object.keys(bundle._intls.get(Intl.PluralRules)).length, 64);
   assert.equal(t('value', { n: 2 }), '2');
 });
+
+test('empty strings and zero-valued FluentNumber callback results remain valid', async () => {
+  const { FluentNumber } = await import('@fluent/bundle');
+  let result = '';
+  let calls = 0;
+  const bundle = createFluentBundle('en', 'direct = { VALUE() }\nnested = { PASS(VALUE()) }\nsafe = Safe', {
+    useIsolating: false,
+    functions: {
+      VALUE: () => result,
+      PASS: ([value]) => { calls++; return value; },
+    },
+  });
+  for (const [value, expected] of [['', ''], [new FluentNumber(0), '0']]) {
+    result = value;
+    const errors = [];
+    for (const key of ['direct', 'nested']) {
+      assert.equal(bundle.formatPattern(bundle.getMessage(key).value, null, errors), expected);
+      assert.deepEqual(errors, []);
+    }
+  }
+  assert.equal(calls, 2);
+  result = new FluentNumber(1);
+  assert.equal(bundle.formatPattern(bundle.getMessage('nested').value), '1');
+  assert.equal(calls, 3);
+});

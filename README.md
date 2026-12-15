@@ -1113,7 +1113,15 @@ term-local interpolations are diagnosed; omitted term-local selectors still
 choose their default. `raw()` remains a permissive preview API for unresolved
 placeholders, not a successful-translation validator. Even in a raw preview,
 a failed argument stops the call before later arguments or the callback can
-run, and a failed selector does not execute its default branch. Independent
+run, and a failed selector does not execute its default branch.
+
+Library-created bundles also guard custom function results: a missing
+`FluentNone` or a result outside the Fluent value types is an error. Empty
+strings and zero-valued Fluent numbers remain valid. Custom callbacks should
+only produce finite numeric values: the current result-type guard does not
+itself reject a non-finite payload inside a `FluentNumber` before an enclosing
+callback runs. Selector-specific numeric admission is separate from this
+callback-boundary gap. Independent
 placeables may still recover. Ordinary numeric selectors preserve up to 19
 fractional digits instead of applying Intl's implicit three-digit rounding;
 explicit precision settings remain effective. Nested term scope restoration uses a small local patch of the pinned Fluent.js
