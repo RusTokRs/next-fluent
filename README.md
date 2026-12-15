@@ -1071,3 +1071,15 @@ ordinary translations use their error fallback. These are counted-work and
 materialization limits, not wall-clock or arbitrary callback allocation
 limits. The upstream runtime parser flattens redundant nested braces before
 resolution, so those braces cannot be counted independently.
+
+#### Catalog admission limits
+
+FTL runtime and build-time parsing share limits of 4 MiB UTF-8 per resource,
+32 MiB per resource array and 512 resources per array. A lexical preflight
+bounds expression delimiter nesting to 64 frames before invoking Fluent's
+recursive parser. The runtime also rejects duplicate named arguments,
+arguments out of order, and calls above 64 arguments. The parser's historical
+last-wins entry overrides and dropped-entry diagnostics remain unchanged;
+run `next-fluent check` to diagnose source syntax and duplicate attributes
+that the lightweight parser cannot preserve. These limits apply to normalized
+FTL inputs, not to prebuilt caller-supplied bundles or JSON object traversal.

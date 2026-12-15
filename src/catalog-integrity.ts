@@ -1,6 +1,7 @@
 import type { FluentResource } from '@fluent/bundle';
 import { getOrCreateResource } from './cache';
 import { stripCatalogBom } from './catalog';
+import { checkSourceEnvelope } from './catalog-limits';
 
 /**
  * Names the catalog entries `@fluent/bundle` silently dropped.
@@ -48,18 +49,18 @@ function droppedEntryIds(source: string, resource: FluentResource): string[] {
       parsed.set(entry.id, (parsed.get(entry.id) ?? 0) + 1);
     }
   }
-  const dropped: string[] = [];
+  const dropped = new Set<string>();
   ENTRY_DECLARATION.lastIndex = 0;
   let match: RegExpExecArray | null;
   while ((match = ENTRY_DECLARATION.exec(source)) !== null) {
     const remaining = parsed.get(match[1]) ?? 0;
     if (remaining > 0) {
       parsed.set(match[1], remaining - 1);
-    } else if (!dropped.includes(match[1])) {
-      dropped.push(match[1]);
+    } else {
+      dropped.add(match[1]);
     }
   }
-  return dropped;
+  return [...dropped];
 }
 
 /** Distinct diagnostics already reported, so many requests cannot spam logs. */
@@ -92,6 +93,7 @@ export function warnAboutDroppedEntries(
   locale: string,
   source: string | readonly string[]
 ): void {
+  checkSourceEnvelope(source);
   const sources = typeof source === 'string' ? [source] : source;
   for (const src of sources) {
     if (typeof src !== 'string' || src.trim() === '') continue;

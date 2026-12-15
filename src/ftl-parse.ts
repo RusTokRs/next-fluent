@@ -1,6 +1,7 @@
 import { parse, Resource, type Message } from '@fluent/syntax';
 import { FluentError, FluentErrorCode } from './errors';
 import { stripCatalogBom } from './catalog';
+import { checkFtlDepth, checkSourceEnvelope } from './catalog-limits';
 
 /**
  * Parses FTL, turning the parser's stack overflow into an actionable error.
@@ -14,8 +15,11 @@ import { stripCatalogBom } from './catalog';
  * entry point.
  */
 export function parseFtl(source: string, context: string): Resource {
+  const normalized = stripCatalogBom(source);
+  checkSourceEnvelope(normalized);
   try {
-    return parse(stripCatalogBom(source), { withSpans: false });
+    checkFtlDepth(normalized);
+    return parse(normalized, { withSpans: false });
   } catch (error) {
     if (error instanceof RangeError) {
       throw new FluentError({
@@ -38,6 +42,7 @@ export function parseFtl(source: string, context: string): Resource {
  */
 export function parseFtlSources(source: string | readonly string[], context: string): Resource {
   if (typeof source === 'string') return parseFtl(source, context);
+  checkSourceEnvelope(source);
   return new Resource(source.flatMap((part) => parseFtl(part, context).body));
 }
 

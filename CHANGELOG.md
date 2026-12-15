@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Catalog admission)
+
+- Bound FTL resource bytes, aggregate resource arrays and nesting before runtime or tooling parsing. Reject duplicate named arguments, positional arguments after named arguments and excessive call argument counts in runtime AST admission. Keep intentional last-wins entry overrides.
+
 ### Fixed (Resolver resource limits)
 
 - Enforce per-pattern work, placeable, expression-depth and UTF-8 output/argument limits, with fatal exhaustion and no partial output even in diagnostic mode.

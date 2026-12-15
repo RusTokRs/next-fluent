@@ -44,3 +44,45 @@ test('ordinary nesting depth is unaffected', () => {
   assert.match(jsonToFluent(node), /n9-n8-n7-n6-n5-n4-n3-n2-n1-n0-leaf = x/);
   assert.ok(parseFtl('a = { $x }\n', 'test').body.length === 1);
 });
+
+test('runtime and reference parser reject over-deep FTL before recursive descent', async () => {
+  const { createFluentBundle } = await import('../dist/bundle.js');
+  const deepCall = 'a = { ' + 'IDENTITY('.repeat(65) + '"x"' + ')'.repeat(65) + ' }';
+  for (const source of [deepCall, 'a = ' + deepBraces]) {
+    assert.throws(() => parseFtl(source, 'test'), /nested too deeply/);
+    for (const disableCache of [true, false]) {
+      assert.throws(() => createFluentBundle('en', source, { disableCache }), /nested too deeply/);
+    }
+  }
+  const prose = '('.repeat(100) + '"'.repeat(100);
+  const harmless = '# ' + '{'.repeat(100) + '\na = { $kind ->\n    [a] ' + prose +
+    '\n   *[other] { "' + '{'.repeat(100) + '" }\n}\n';
+  assert.equal(parseFtl(harmless, 'test').body.filter(e => e.type === 'Message').length, 1);
+  assert.ok(createFluentBundle('en', harmless).hasMessage('a'));
+});
+
+test('FTL resource envelope is bounded before runtime or tooling parsing', async () => {
+  const { createFluentBundle } = await import('../dist/bundle.js');
+  const { parseFtlSources } = await import('../dist/ftl-parse.js');
+  const { warnAboutDroppedEntries } = await import('../dist/catalog-integrity.js');
+  const over = '# ' + 'é'.repeat(2 * 1024 * 1024);
+  const many = Array(513).fill('');
+  for (const source of [over, many]) {
+    for (const action of [
+      () => createFluentBundle('en', source),
+      () => createFluentBundle('en', source, { disableCache: true }),
+      () => parseFtlSources(source, 'test'),
+      () => warnAboutDroppedEntries('en', source),
+    ]) assert.throws(action, /4194304-byte|512-resource/);
+  }
+});
+
+test('runtime rejects invalid argument lists instead of silently overwriting named values', async () => {
+  const { createFluentBundle } = await import('../dist/bundle.js');
+  for (const source of [
+    'a = { NUMBER(1, minimumFractionDigits: 1, minimumFractionDigits: 2) }',
+    'a = { NUMBER(minimumFractionDigits: 1, 2) }',
+    'a = { CALL(' + Array(65).fill('1').join(', ') + ') }',
+  ]) assert.throws(() => createFluentBundle('en', source), /Duplicate FTL|Positional FTL|64-argument/);
+  assert.ok(createFluentBundle('en', 'a = { NUMBER(1, minimumFractionDigits: 2) }').hasMessage('a'));
+});
