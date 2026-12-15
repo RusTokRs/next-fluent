@@ -418,24 +418,34 @@ async function resolveConfigFn(): Promise<RequestConfigFn | null> {
  */
 function captureConfigRead(override?: RequestConfigFn) {
   const instanceScoped = override !== undefined;
-  const revision = globalConfigRevision;
+  // A missing loader is resolved lazily through the app's config alias. That
+  // module may register the initial request config (and server locale list),
+  // advancing the global generation as part of this read. Capture that initial
+  // generation after resolution; later reconfiguration must still invalidate
+  // the read before it can publish request-scoped defaults.
+  let revision = globalConfigRevision;
   const localeRevision = getConfigRequestStore().localeRevision ?? 0;
-  const locales = globalLocales;
-  const defaultLocale = globalDefaultLocale;
+  let locales = globalLocales;
+  let defaultLocale = globalDefaultLocale;
   let loader = override ?? globalConfigFn;
   let pending: Promise<RequestConfigFn | null> | undefined;
   const hadLoader = loader !== null;
   return {
     instanceScoped,
-    revision: instanceScoped ? 0 : revision,
+    get revision(): number { return instanceScoped ? 0 : revision; },
     localeRevision,
-    locales,
-    defaultLocale,
+    get locales(): readonly string[] { return locales; },
+    get defaultLocale(): string { return defaultLocale; },
     hadLoader,
     getLoader(): Promise<RequestConfigFn | null> {
       if (loader) return Promise.resolve(loader);
       return pending ??= resolveConfigFn().then((resolved) => {
         loader = resolved;
+        if (!instanceScoped && !hadLoader) {
+          revision = globalConfigRevision;
+          locales = globalLocales;
+          defaultLocale = globalDefaultLocale;
+        }
         return resolved;
       });
     },

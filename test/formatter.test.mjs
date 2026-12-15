@@ -1530,6 +1530,33 @@ test('DATETIME inherited date components suppress the implicit medium style', as
   assert.deepEqual(errors, []);
 });
 
+test('DATETIME validates wrapped object inputs before returning a nested Fluent value', async () => {
+  const { FluentDateTime } = await import('@fluent/bundle');
+  const { createDefaultFunctions } = await import('../dist/functions.js');
+  const { DATETIME } = createDefaultFunctions('en-US', 'UTC');
+  const temporalLike = { valueOf() { return this; } };
+  const nested = DATETIME([new FluentDateTime(temporalLike)], {});
+  assert.ok(nested instanceof FluentDateTime);
+  assert.throws(
+    () => DATETIME([temporalLike], {}),
+    /Invalid DATETIME argument/
+  );
+  assert.throws(
+    () => DATETIME([new FluentDateTime(temporalLike, { calendar: 'foobar' })], {}),
+    /Unsupported DATETIME formatting preference/
+  );
+});
+
+test('CURRENCY rejects Fluent numeric metadata that requests a non-decimal source style', async () => {
+  const { FluentNumber } = await import('@fluent/bundle');
+  const { createDefaultFunctions } = await import('../dist/functions.js');
+  const { CURRENCY } = createDefaultFunctions('en-US');
+  assert.throws(
+    () => CURRENCY([new FluentNumber(12.5, { style: 'currency' })], { currency: 'USD' }),
+    /Numeric operand requires decimal style/
+  );
+});
+
 test('DATETIME rejects unknown inherited and non-string formatting options', async () => {
   const { FluentDateTime } = await import('@fluent/bundle');
   const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
