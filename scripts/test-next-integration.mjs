@@ -468,7 +468,7 @@ async function checkRuntime(nextCli) {
   const child = spawn(process.execPath, [nextCli, 'start', '--hostname', 'localhost', '--port', String(port)], {
     cwd: target,
     stdio: ['ignore', 'pipe', 'pipe'],
-    env: cleanNpmEnv({ NEXT_TELEMETRY_DISABLED: '1' }),
+    env: cleanNpmEnv({ NEXT_TELEMETRY_DISABLED: '1', NEXT_FLUENT_DEBUG: '1' }),
   });
   let output = '';
   child.stdout.on('data', (chunk) => { output += chunk.toString(); });

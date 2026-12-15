@@ -855,6 +855,20 @@ async function translateForLocale(
   }
   const requestDefaults = read.isCurrent() && isCurrentRequestLocale(locale) &&
     isCurrentRequestLocale(effectiveLocale) ? store : undefined;
+  if (process.env.NEXT_FLUENT_DEBUG === '1' && locale === 'en-x-ctx') {
+    console.log('[next-fluent debug]', {
+      locale,
+      effectiveLocale,
+      readCurrent: read.isCurrent(),
+      readLocaleRevision: read.localeRevision,
+      storeLocale: store.locale,
+      storeLocaleRevision: store.localeRevision,
+      configDefault: String(config?.defaultTranslationValues?.appName ?? 'unset'),
+      requestDefault: String(requestDefaults?.defaultTranslationValues?.appName ?? 'unset'),
+      configIsolating: String(config?.useIsolating ?? 'unset'),
+      requestIsolating: String(requestDefaults?.useIsolating ?? 'unset'),
+    });
+  }
   defaultTranslationValues ??= config?.defaultTranslationValues ?? requestDefaults?.defaultTranslationValues;
   strictNamespace ??= config?.strictNamespace ?? requestDefaults?.strictNamespace;
   useIsolating ??= config?.useIsolating ?? requestDefaults?.useIsolating;
