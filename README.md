@@ -1165,3 +1165,11 @@ last-wins entry overrides and dropped-entry diagnostics remain unchanged;
 run `next-fluent check` to diagnose source syntax and duplicate attributes
 that the lightweight parser cannot preserve. These limits apply to normalized
 FTL inputs, not to prebuilt caller-supplied bundles or JSON object traversal.
+
+The resource-array envelope is currently enforced per parsed input. When
+`generateTypeDeclarations` receives multiple catalog inputs, those inputs are
+parsed independently and combined into one effective graph; there is no
+separate aggregate source-byte or resource-count check for that combination.
+Keep the combined input within the same resource-array limits in callers
+until that tooling gap is closed. The graph expansion limit still applies to
+the combined graph.

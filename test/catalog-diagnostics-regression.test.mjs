@@ -194,3 +194,18 @@ test('selected parse junk with a valid definition keeps the complete resource wh
     assert.deepEqual(checkCatalogs({ en: pruned }).issues, []);
   }
 });
+
+test('shared FTL envelope counts UTF-8 bytes and all declared resources', async () => {
+  const { resourceBytes, checkSourceEnvelope } = await import('../dist/catalog-limits.js');
+  const limit = 4 * 1024 * 1024;
+  const ascii = 'a'.repeat(limit);
+  const unicode = '😀'.repeat(limit / 4);
+  assert.equal(resourceBytes(ascii), limit);
+  assert.equal(resourceBytes(unicode), limit);
+  assert.throws(() => resourceBytes(unicode + 'a'), /4194304-byte limit/);
+  assert.throws(() => resourceBytes(ascii + 'a'), /4194304-byte limit/);
+  assert.equal(checkSourceEnvelope(Array(512).fill('')), 0);
+  assert.throws(() => checkSourceEnvelope(Array(513).fill('')), /512-resource limit/);
+  assert.equal(checkSourceEnvelope(Array(8).fill(ascii)), 32 * 1024 * 1024);
+  assert.throws(() => checkSourceEnvelope([...Array(8).fill(ascii), 'a']), /33554432-byte limit/);
+});
