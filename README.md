@@ -437,6 +437,10 @@ Provider defaults and named formats are detached on prop changes; replace these
 objects instead of mutating them. The clock stores a numeric instant and rejects
 invalid dates. The active server request snapshot inherits the same request-store
 defaults as server translators and formatters; side-locale snapshots never do.
+Changing the registered server configuration invalidates already published
+request defaults on the next config read, including synchronous time-zone and
+clock helpers, without discarding the request's locale pin. In-flight reads
+retain their captured configuration and cannot publish into a newer generation.
 Without a provider, navigation uses its configured
 default locale, while standalone `useLocale()` still defaults to `en`.
 

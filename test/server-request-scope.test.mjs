@@ -280,3 +280,34 @@ test('loaded fallback functions use their own catalog implementation, with call 
   assert.equal(overridden('fallback'), 'explicit');
   assert.equal(overridden('shared'), 'A-shared');
 });
+
+test('request defaults are invalidated on config revision changes without dropping the locale pin', async () => {
+  const { syncRequestConfigRevision } = await import('../dist/request-store.js');
+  const store = { locale: 'fr', localeExplicit: true, localeRevision: 3, bundles: new Map() };
+  assert.equal(syncRequestConfigRevision(store, 10), store);
+  const defaults = {
+    timeZone: 'UTC',
+    now: new Date(123),
+    defaultTranslationValues: { name: 'Old' },
+    formats: { number: { preset: { style: 'percent' } } },
+    useIsolating: false,
+    strictNamespace: true,
+    onError: () => {},
+    getMessageFallback: () => 'old fallback',
+  };
+  Object.assign(store, defaults);
+  store.bundles.set('fr', {});
+  syncRequestConfigRevision(store, 10);
+  for (const key of Object.keys(defaults)) assert.equal(store[key], defaults[key]);
+  assert.equal(store.bundles.size, 1);
+  syncRequestConfigRevision(store, 11);
+  for (const key of Object.keys(defaults)) assert.equal(store[key], undefined, key);
+  assert.equal(store.bundles.size, 0);
+  assert.equal(store.locale, 'fr');
+  assert.equal(store.localeExplicit, true);
+  assert.equal(store.localeRevision, 3);
+  assert.equal(store.configRevision, 11);
+  store.timeZone = 'Asia/Tokyo';
+  syncRequestConfigRevision(store, 11);
+  assert.equal(store.timeZone, 'Asia/Tokyo');
+});

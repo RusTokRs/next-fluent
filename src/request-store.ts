@@ -24,6 +24,8 @@ export interface RequestStore {
   localeExplicit?: boolean;
   /** @internal Invalidates in-flight reads after a locale switch. */
   localeRevision?: number;
+  /** @internal Generation of the configuration that owns ambient defaults. */
+  configRevision?: number;
   timeZone?: string;
   now?: Date;
   defaultTranslationValues?: RichTranslationValues;
@@ -39,6 +41,28 @@ export interface RequestStore {
 export const getRequestStore = cache((): RequestStore => ({
   bundles: new Map(),
 }));
+
+/** Discard locale/config-owned side channels without changing the locale pin. */
+export function clearRequestDefaults(store: RequestStore): void {
+  store.defaultTranslationValues = undefined;
+  store.timeZone = undefined;
+  store.now = undefined;
+  store.formats = undefined;
+  store.useIsolating = undefined;
+  store.onError = undefined;
+  store.getMessageFallback = undefined;
+  store.strictNamespace = undefined;
+  store.bundles.clear();
+}
+
+/** @internal Lazily invalidate already published defaults after reconfiguration. */
+export function syncRequestConfigRevision(store: RequestStore, revision: number): RequestStore {
+  if (store.configRevision !== undefined && store.configRevision !== revision) {
+    clearRequestDefaults(store);
+  }
+  store.configRevision = revision;
+  return store;
+}
 
 /**
  * True when React is memoizing per-request state, i.e. the call happens inside
