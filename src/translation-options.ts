@@ -70,7 +70,7 @@ export function snapshotRichTranslationValues(
   if (values === undefined) return undefined;
   const entries = Object.entries(values).map(([key, value]) => [
     key,
-    value instanceof Date ? new Date(value.getTime()) : value,
+    value instanceof Date ? new Date(Date.prototype.getTime.call(value)) : value,
   ] as const);
   return Object.fromEntries<RichTranslationValues[string]>(entries);
 }

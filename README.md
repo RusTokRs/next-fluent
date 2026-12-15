@@ -490,6 +490,9 @@ Mapping rules:
 | numbers / booleans | stringified |
 | arrays, `null`, empty objects | rejected with an actionable error (Fluent uses selectors, not lists; an empty object is an unwritten message, and dropping it would leave every lookup of it to miss) |
 
+JSON catalogs must contain enumerable own data properties, not getters. Request
+snapshots reject cyclic or excessively nested JSON before caching it, and copy
+request dates from their internal instant rather than an overridden method.
 Braces, quotes, backslashes, padding and newlines are escaped so a converted
 catalog round-trips byte for byte. `\{` and `\}` are literal braces — the escape
 hatch for prose that is not a placeholder:

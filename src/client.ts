@@ -194,7 +194,7 @@ export function FluentProvider({
   const stableDefaults = useMemo(() => snapshotRichTranslationValues(defaultTranslationValues), [defaultTranslationValues]);
   const stableFormats = useMemo(() => cloneFormats(formats), [formats]);
   // Store the immutable instant rather than a mutable Date from props.
-  const nowInstant = now?.getTime();
+  const nowInstant = now === undefined ? undefined : Date.prototype.getTime.call(now);
   if (nowInstant !== undefined && !Number.isFinite(nowInstant)) {
     throw new Error('[next-fluent] Provider "now" must be a valid Date.');
   }

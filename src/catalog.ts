@@ -188,7 +188,19 @@ function normalizeId(segment: string, path: string): string {
 }
 
 /** Guards against a stack overflow turning into an opaque crash. */
-const MAX_JSON_DEPTH = 32;
+export const MAX_JSON_DEPTH = 32;
+
+/** Read only enumerable own data properties; a JSON catalog is data, not code. */
+export function jsonCatalogEntries(value: JsonCatalog): [string, unknown][] {
+  return Object.keys(value).map(key => {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (!descriptor || !('value' in descriptor)) {
+      throw invalid('JSON catalog properties must be own data properties, not accessors.', key);
+    }
+    const entry: unknown = descriptor.value;
+    return [key, entry];
+  });
+}
 
 /**
  * Ids already emitted, mapped to the JSON path that produced them.
@@ -256,7 +268,7 @@ function walk(
     );
   }
 
-  const entries = Object.entries(value);
+  const entries = jsonCatalogEntries(value);
   if (entries.length === 0) {
     // An empty object is not a message with empty text — it is a message the
     // author has not written yet. Dropping it silently produced a catalog in
@@ -359,7 +371,7 @@ export function jsonToFluent(catalog: unknown): string {
   }
   const out: string[] = [];
   const seen: EmittedIds = new Map();
-  for (const [key, value] of Object.entries(catalog)) {
+  for (const [key, value] of jsonCatalogEntries(catalog)) {
     walk(value, normalizeId(key, key), key, out, 0, seen);
   }
   return out.length > 0 ? `${out.join('\n')}\n` : '';

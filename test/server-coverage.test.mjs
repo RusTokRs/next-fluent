@@ -492,3 +492,39 @@ test('configureServerI18n rejects non-array and inherited locale entries', async
   }
   assert.equal(await server.getLocale(), 'en');
 });
+
+test('request catalog snapshots reject deep, cyclic and accessor-backed JSON before caching', async () => {
+  const { jsonToFluent } = await import('../dist/catalog.js');
+  let deep = 'leaf';
+  for (let i = 0; i < 10000; i++) deep = { nested: deep };
+  const cyclic = {};
+  cyclic.child = cyclic;
+  let reads = 0;
+  const accessor = { get title() { reads++; return 'Unexpected'; } };
+  for (const field of ['messages', 'fallbackMessages']) {
+    for (const [catalog, error] of [[deep, /nested more than 32/], [cyclic, /cyclic object/], [accessor, /data properties/]]) {
+      assert.throws(() => snapshotRequestConfigResult({ messages: '', [field]: catalog }), error);
+    }
+  }
+  assert.throws(() => jsonToFluent(accessor), /data properties/);
+  assert.equal(reads, 0);
+  const shared = { title: 'Shared' };
+  const snapshot = snapshotRequestConfigResult({ messages: { left: shared, right: shared } });
+  assert.deepEqual(snapshot.messages, { left: { title: 'Shared' }, right: { title: 'Shared' } });
+  assert.notEqual(snapshot.messages.left, shared);
+});
+
+test('request config fields are sampled once and Date snapshots use the internal instant', () => {
+  let reads = 0;
+  const date = new Date('2026-01-02T03:04:05.000Z');
+  date.getTime = () => { throw new Error('caller override'); };
+  const snapshot = snapshotRequestConfigResult({
+    get messages() { reads++; return reads === 1 ? 'title = Original' : 'title = Changed'; },
+    now: date,
+    defaultTranslationValues: { when: date },
+  });
+  assert.equal(reads, 1);
+  assert.equal(snapshot.messages, 'title = Original');
+  assert.equal(snapshot.now.toISOString(), '2026-01-02T03:04:05.000Z');
+  assert.equal(snapshot.defaultTranslationValues.when.toISOString(), '2026-01-02T03:04:05.000Z');
+});

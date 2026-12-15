@@ -1,4 +1,4 @@
-import { isJsonCatalog, toFluentSource } from './catalog';
+import { isJsonCatalog, toFluentSource, jsonCatalogEntries, MAX_JSON_DEPTH } from './catalog';
 import type { Formats, RichTranslationValues } from './types';
 import { snapshotFallbackLocales, snapshotFluentFunctions, snapshotRichTranslationValues } from './translation-options';
 
@@ -6,34 +6,41 @@ function isRecord<T>(value: T): value is T & Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Clone mutable JSON-like catalog values without changing their public shape. */
-function cloneCatalogValue(value: unknown, seen: WeakMap<object, unknown>): unknown {
+/** Clone valid JSON catalog shape before it enters the request cache. */
+function cloneCatalogValue(
+  value: unknown,
+  seen: WeakMap<object, unknown>,
+  active: WeakSet<object>,
+  depth: number
+): unknown {
+  // The catalog root is depth -1, matching jsonToFluent's first key at 0.
+  if (depth > MAX_JSON_DEPTH) {
+    throw new RangeError('[next-fluent] JSON catalog is nested more than 32 levels deep.');
+  }
   if (value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) {
+    throw new TypeError('[next-fluent] JSON catalog values cannot be arrays.');
+  }
+  if (!isJsonCatalog(value)) {
+    throw new TypeError('[next-fluent] JSON catalog values must be plain objects or scalar messages.');
+  }
+  if (active.has(value)) {
+    throw new TypeError('[next-fluent] JSON catalog contains a cyclic object reference.');
+  }
   const previous = seen.get(value);
   if (previous !== undefined) return previous;
-
-  if (Array.isArray(value)) {
-    const clone: unknown[] = new Array(value.length);
-    seen.set(value, clone);
-    for (let index = 0; index < value.length; index++) {
-      if (Object.hasOwn(value, index)) {
-        clone[index] = cloneCatalogValue(value[index], seen);
-      }
-    }
-    return clone;
-  }
-
-  if (!isJsonCatalog(value)) return value;
   const clone = Object.create(Reflect.getPrototypeOf(value)) as Record<string, unknown>;
   seen.set(value, clone);
-  for (const [key, entry] of Object.entries(value)) {
+  active.add(value);
+  for (const [key, entry] of jsonCatalogEntries(value)) {
     Object.defineProperty(clone, key, {
-      value: cloneCatalogValue(entry, seen),
+      value: cloneCatalogValue(entry, seen, active, depth + 1),
       enumerable: true,
       configurable: true,
       writable: true,
     });
   }
+  active.delete(value);
   return clone;
 }
 
@@ -45,7 +52,7 @@ function snapshotCatalogSource(value: unknown): unknown {
     return toFluentSource(value);
   }
   if (isJsonCatalog(value)) {
-    return cloneCatalogValue(value, new WeakMap());
+    return cloneCatalogValue(value, new WeakMap(), new WeakSet(), -1);
   }
   return value;
 }
@@ -90,17 +97,20 @@ function snapshotFunctionTable(value: unknown): unknown {
  */
 export function snapshotRequestConfigResult(value: unknown): unknown {
   if (!isRecord(value)) return value;
-  const defaults = value.defaultTranslationValues;
+  // Read loader-owned properties once, then validate and clone that exact
+  // result. In particular, never re-read an accessor after the initial spread.
+  const snapshot = { ...value };
+  const defaults = snapshot.defaultTranslationValues;
   return {
-    ...value,
-    messages: snapshotCatalogSource(value.messages),
-    fallbackMessages: snapshotCatalogSource(value.fallbackMessages),
-    fallbackLocales: snapshotFallbackLocales(value.fallbackLocales),
+    ...snapshot,
+    messages: snapshotCatalogSource(snapshot.messages),
+    fallbackMessages: snapshotCatalogSource(snapshot.fallbackMessages),
+    fallbackLocales: snapshotFallbackLocales(snapshot.fallbackLocales),
     defaultTranslationValues: isRecord(defaults)
       ? snapshotRichTranslationValues(defaults as RichTranslationValues)
       : defaults,
-    now: value.now instanceof Date ? new Date(value.now.getTime()) : value.now,
-    functions: snapshotFunctionTable(value.functions),
-    formats: cloneFormats(value.formats as Formats | undefined),
+    now: snapshot.now instanceof Date ? new Date(Date.prototype.getTime.call(snapshot.now)) : snapshot.now,
+    functions: snapshotFunctionTable(snapshot.functions),
+    formats: cloneFormats(snapshot.formats as Formats | undefined),
   };
 }
