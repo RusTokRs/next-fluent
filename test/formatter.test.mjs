@@ -854,3 +854,31 @@ test('dateTime option bounds avoid silent coercion and oversized bundle keys', a
     second: 'numeric', fractionalSecondDigits: 2, timeZone: 'UTC',
   }).format(instant));
 });
+
+test('dimension parity: exact currency and percent half-expand vectors', async () => {
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const errors = [];
+  const t = createTranslator(createFluentBundle('en-US', `
+money = { CURRENCY($amount, currency: "USD", minimumFractionDigits: 4, maximumFractionDigits: 4) }
+ratio = { PERCENT($ratio, minimumFractionDigits: 2, maximumFractionDigits: 2) }
+`, { useIsolating: false }), {
+    onError: error => errors.push(error),
+    getMessageFallback: () => 'fallback',
+  });
+  // Shared vectors with rustok-ui-i18n's NUMBER dimension styles. Currency
+  // precision is explicit here to match the domain-supplied Rust scale.
+  for (const [key, arg, value, expected] of [
+    ['money', 'amount', '9007199254740993.2500', '$9,007,199,254,740,993.2500'],
+    ['money', 'amount', '-12.3400', '-$12.3400'],
+    ['money', 'amount', '00012.3400', '$12.3400'],
+    ['ratio', 'ratio', '0.12505', '12.51%'],
+    ['ratio', 'ratio', '-0.12505', '-12.51%'],
+    ['ratio', 'ratio', '0.00005', '0.01%'],
+    ['ratio', 'ratio', '-0.00005', '-0.01%'],
+    ['ratio', 'ratio', '0.99995', '100.00%'],
+    ['ratio', 'ratio', '0.12', '12.00%'],
+  ]) {
+    assert.equal(t(key, { [arg]: value }), expected, `${key}: ${value}`);
+  }
+  assert.deepEqual(errors, []);
+});
