@@ -227,3 +227,44 @@ test('currency and percent retain exact bounded fractional decimal strings', () 
   assert.equal(t('percent', { n: '0.1234567890123456789' }), '12.34567890123456789%');
   assert.equal(t('percent', { n: '-0.1234567890123456789' }), '-12.34567890123456789%');
 });
+
+test('null arguments are terminal across aliases and attribute fallback without hiding unused values', () => {
+  const fr = createFluentBundle('fr', [
+    'account-title = Français { $name }\n    .label = Libellé { $name }',
+    'account-choice = { $name ->\n    [yes] Oui\n   *[other] Défaut\n}',
+    'account-safe = Sûr',
+  ], { useIsolating: false });
+  const en = createFluentBundle('en', [
+    'account-title = English\n    .label = English label\n    .hint = Hint',
+    'account-choice = English default',
+    'account-safe = Safe',
+  ], { useIsolating: false });
+  const errors = [];
+  const options = {
+    fallbackBundle: en,
+    onError: error => errors.push(error),
+    getMessageFallback: () => 'fallback',
+  };
+  const t = createTranslator(fr, options);
+  for (const name of [null, undefined]) {
+    for (const key of ['account.title', 'account-title', 'account.choice', 'account.title.label']) {
+      assert.equal(t.has(key), true, key);
+      assert.equal(t(key, { name }), 'fallback', key);
+      assert.equal(errors.at(-1).locale, 'fr');
+    }
+    assert.deepEqual(t.attrs('account.title', { name }), {});
+    assert.equal(errors.at(-1).locale, 'fr');
+    assert.equal(t('account.safe', { name }), 'Sûr');
+    assert.equal(t('account.title.hint', { name }), 'Hint');
+  }
+  assert.equal(t('account.choice', { name: '' }), 'Défaut');
+  assert.equal(t('account.choice', { name: 'yes' }), 'Oui');
+  assert.equal(t('account.title', { name: '' }), 'Français ');
+  assert.deepEqual(t.attrs('account.title', { name: 'Ada' }), {
+    label: 'Libellé Ada', hint: 'Hint',
+  });
+  const scoped = createTranslator(fr, { ...options, namespace: 'account', strictNamespace: true });
+  assert.equal(scoped.has('title.label'), true);
+  assert.equal(scoped('title.label', { name: null }), 'fallback');
+  assert.equal(scoped('title.hint'), 'Hint');
+});
