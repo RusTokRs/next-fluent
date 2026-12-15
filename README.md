@@ -666,7 +666,11 @@ produce an ISO fallback or a Fluent formatting error. Hour-cycle values are
 validated when not superseded by hour12. In Fluent DATETIME, `calendar`, `numberingSystem` and `hourCycle` take string
 literals; `hour12` accepts `"true"`, `"false"`, `1` or `0` rather than using
 JavaScript string truthiness. Explicit options override extensions;
-ordinary CLDR locale fallback is unchanged.
+ordinary CLDR locale fallback is unchanged. Explicit and inherited Fluent
+DATETIME options share validation; fractionalSecondDigits must be an integer
+from 1 to 3, rather than relying on Intl coercion. Time-zone identifiers are
+bounded to 128 printable ASCII bytes before formatting or bundle caching.
+Native Intl time-zone support and component options remain available.
 Instants without an explicit zone still use the runtime zone.
 
 ### Custom Fluent functions

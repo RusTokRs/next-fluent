@@ -799,3 +799,58 @@ test('NUMBER rejects invalid inherited precision and lossy decimal carriers befo
     '1.0000000000000000000');
   assert.equal(t('plain', { n: 1n }), '1');
 });
+
+test('DATETIME validates inherited options and rejects silent fractional precision coercion', async () => {
+  const { FluentDateTime } = await import('@fluent/bundle');
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const instant = new Date('2026-01-02T16:04:05.123Z');
+  const errors = [];
+  const t = createTranslator(createFluentBundle('en-US', [
+    'value = { DATETIME($instant, timeStyle: "short") }',
+    'nested = { DATETIME(DATETIME($instant, hour12: "false", timeStyle: "short")) }',
+    'bad-fraction = { DATETIME($instant, second: "numeric", fractionalSecondDigits: 1.5) }',
+    'fraction = { DATETIME($instant, second: "numeric", fractionalSecondDigits: 3) }',
+  ], { useIsolating: false, timeZone: 'UTC' }), {
+    onError: error => errors.push(error),
+    getMessageFallback: () => 'fallback',
+  });
+  const expected = new Intl.DateTimeFormat('en-US', {
+    timeStyle: 'short', hour12: false, timeZone: 'UTC',
+  }).format(instant);
+  assert.equal(t('value', { instant: new FluentDateTime(instant, { hour12: 'false' }) }), expected);
+  assert.equal(t('nested', { instant }), expected);
+  for (const opts of [
+    { hour12: 'nope' },
+    { calendar: 123 },
+    { numberingSystem: 123 },
+    { timeZone: 'x'.repeat(129) },
+    { timeZone: '' },
+  ]) {
+    assert.equal(t('value', { instant: new FluentDateTime(instant, opts) }), 'fallback');
+  }
+  assert.equal(t('bad-fraction', { instant }), 'fallback');
+  assert.equal(errors.length, 6);
+  assert.equal(t('fraction', { instant }), new Intl.DateTimeFormat('en-US', {
+    second: 'numeric', fractionalSecondDigits: 3, timeZone: 'UTC',
+  }).format(instant));
+});
+
+test('dateTime option bounds avoid silent coercion and oversized bundle keys', async () => {
+  const { createFluentBundle } = await import('../dist/bundle.js');
+  const instant = new Date('2026-01-02T16:04:05.123Z');
+  const formatter = createFormatter('en-US');
+  for (const fractionalSecondDigits of [0, 1.5, 4, '2', NaN]) {
+    assert.equal(formatter.dateTime(instant, {
+      second: 'numeric', fractionalSecondDigits, timeZone: 'UTC',
+    }), instant.toISOString());
+  }
+  for (const timeZone of ['', 'x'.repeat(129), 'é']) {
+    assert.equal(formatter.dateTime(instant, { timeZone }), instant.toISOString());
+    assert.throws(() => createFluentBundle('en', 'value = Value', { timeZone }), /128 bytes/);
+  }
+  assert.equal(formatter.dateTime(instant, {
+    second: 'numeric', fractionalSecondDigits: 2, timeZone: 'UTC',
+  }), new Intl.DateTimeFormat('en-US', {
+    second: 'numeric', fractionalSecondDigits: 2, timeZone: 'UTC',
+  }).format(instant));
+});

@@ -1,7 +1,7 @@
 import type { Formatter, FormatterOptions } from './types';
 import { canonicalizeLocale } from './utils';
 import { LRUCache } from './lru';
-import { DATE_TIME_OPTIONS, parseTemporalInput, hasTimeFields, isSupportedDisplayYear, honorsDateTimePreferences } from './temporal';
+import { DATE_TIME_OPTIONS, parseTemporalInput, hasTimeFields, isSupportedDisplayYear, honorsDateTimePreferences, validateDateTimeOptionBounds } from './temporal';
 
 const MAX_CACHE_SIZE = 200;
 
@@ -250,6 +250,14 @@ export function createFormatter(optionsOrLocale: string | FormatterOptions): For
         // UTC is only a representation of the civil fields, not an inferred
         // time zone. It prevents a date changing between server and browser.
         mergedOptions.timeZone = 'UTC';
+      }
+
+      try {
+        validateDateTimeOptionBounds(mergedOptions);
+      } catch {
+        warnOnce(warnedDateTimes, `bounds::${locale}`,
+          '[next-fluent] Invalid dateTime option bounds; the value was rendered as an ISO string.');
+        return date.toISOString();
       }
 
       const cacheKey = formatterCacheKey(locale, mergedOptions);

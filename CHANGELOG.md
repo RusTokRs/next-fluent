@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed (Catalog admission)
 
+- Validate effective inherited DATETIME options, reject fractional precision coercion, and bound explicit time-zone identifiers before formatting or bundle caching.
+
 - Validate inherited NUMBER precision and numeric carriers before rounding. Reject oversized exact fractional display inputs and infinities instead of silently coercing them through binary64, while preserving large integer display.
 
 - Use own-attribute lookup consistently across strict, raw and presence APIs, and require declared targets in internal message/term references. Preserve empty values and report throwing argument valueOf access through the normal error path.

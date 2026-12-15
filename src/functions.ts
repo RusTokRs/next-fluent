@@ -1,5 +1,5 @@
 import { FluentDateTime, FluentNumber, type FluentFunction, type FluentValue } from '@fluent/bundle';
-import { DATE_TIME_OPTIONS, parseTemporalInput, hasTimeFields, isSupportedDisplayYear, honorsDateTimePreferences, type TemporalInput } from './temporal';
+import { DATE_TIME_OPTIONS, parseTemporalInput, hasTimeFields, isSupportedDisplayYear, honorsDateTimePreferences, validateDateTimeOptionBounds, type TemporalInput } from './temporal';
 import { LRUCache } from './lru';
 
 /**
@@ -155,29 +155,27 @@ function createDateTimeFunction(locale: string, timeZone?: string): FluentFuncti
       if (!DATE_TIME_OPTIONS.some((name) => name === key)) {
         throw new TypeError('Unsupported DATETIME option');
       }
-      let option = unwrapFluentValue(value);
-      // Fluent named arguments are strings or numbers, not JS booleans.
-      // In particular Intl's ToBoolean("false") is true, so normalize before
-      // the options are passed to Intl or inherited by a nested DATETIME.
-      if (key === 'hour12') {
-        if (option === 'true' || option === 1 || option === true) option = true;
-        else if (option === 'false' || option === 0 || option === false) option = false;
-        else throw new TypeError('DATETIME hour12 must be true, false, 1 or 0');
-      } else if (key === 'calendar' || key === 'numberingSystem' || key === 'hourCycle') {
-        if (typeof option !== 'string') {
-          throw new TypeError('DATETIME calendar, numberingSystem and hourCycle must be strings');
-        }
-      }
       Object.defineProperty(options, key, {
-        value: option, enumerable: true, configurable: true, writable: true,
+        value: unwrapFluentValue(value), enumerable: true, configurable: true, writable: true,
       });
     }
+    // Normalize the effective option table, not just authored arguments.
+    // A caller-owned FluentDateTime can carry the same string/numeric flags
+    // as FTL, and nested calls can inherit them. Intl treats "false" as true.
+    const hour12: unknown = options.hour12;
+    if (hour12 !== undefined) {
+      if (hour12 === 'true' || hour12 === 1 || hour12 === true) options.hour12 = true;
+      else if (hour12 === 'false' || hour12 === 0 || hour12 === false) options.hour12 = false;
+      else throw new TypeError('DATETIME hour12 must be true, false, 1 or 0');
+    }
+    validateDateTimeOptionBounds(options);
     if (typeof raw !== 'string' && typeof raw !== 'number' && !(raw instanceof Date)) {
       // Keep native Temporal support for callers supplying a FluentDateTime
       // containing a Temporal object. The strict ISO contract covers Date,
       // numeric timestamps and strings, not native Temporal objects.
       if (arg instanceof FluentDateTime && raw && typeof raw === 'object') {
         options.timeZone ??= timeZone;
+        validateDateTimeOptionBounds(options);
         const formatter = new Intl.DateTimeFormat(locale, options);
         if (!honorsDateTimePreferences(locale, options, formatter)) {
           throw new RangeError('Unsupported DATETIME formatting preference');
@@ -200,6 +198,7 @@ function createDateTimeFunction(locale: string, timeZone?: string): FluentFuncti
     } else {
       options.timeZone ??= timeZone ?? 'UTC';
     }
+    validateDateTimeOptionBounds(options);
     // Validate eagerly, including calls nested in another function, so the
     // Fluent resolver reports an error instead of returning a fallback string.
     const formatter = new Intl.DateTimeFormat(locale, options);

@@ -5,6 +5,30 @@ export const DATE_TIME_OPTIONS = [
   'formatMatcher', 'dateStyle', 'timeStyle',
 ] as const;
 
+// Match the bounded IANA identifier input domain in rustok-ui-i18n.
+export function isBoundedTimeZone(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= 128 &&
+    /^[\x21-\x7e]+$/.test(value);
+}
+
+/** Check options which Intl otherwise coerces or can retain as oversized keys. */
+export function validateDateTimeOptionBounds(options: Intl.DateTimeFormatOptions): void {
+  if (options.timeZone !== undefined && !isBoundedTimeZone(options.timeZone)) {
+    throw new RangeError('Invalid time zone identifier');
+  }
+  const fraction = options.fractionalSecondDigits;
+  if (fraction !== undefined && (typeof fraction !== 'number' ||
+      !Number.isInteger(fraction) || fraction < 1 || fraction > 3)) {
+    throw new RangeError('fractionalSecondDigits must be an integer from 1 to 3');
+  }
+  for (const name of ['calendar', 'numberingSystem', 'hourCycle'] as const) {
+    const value = options[name];
+    if (value !== undefined && (typeof value !== 'string' || value.length > 64)) {
+      throw new TypeError('Invalid date-time preference');
+    }
+  }
+}
+
 export type TemporalInput = { date: Date; kind: 'instant' | 'date' | 'wall' };
 
 function validUtcYear(date: Date): boolean {

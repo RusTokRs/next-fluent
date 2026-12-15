@@ -4,6 +4,7 @@ import { ScopedFluentBundle, SELECT_GUARD, VALUE_GUARD } from './fluent-resolver
 import { stripCatalogBom } from './catalog';
 import { checkFtlDepth, checkSourceEnvelope, MAX_FTL_RESOURCES, resourceBytes } from './catalog-limits';
 import { canonicalizeLocale } from './utils';
+import { isBoundedTimeZone } from './temporal';
 
 export interface CreateFluentBundleOptions {
   useIsolating?: boolean;
@@ -288,6 +289,9 @@ export function getCachedFluentBundle(
   const timeZone = options.timeZone;
   if (timeZone !== undefined && typeof timeZone !== 'string') {
     throw new TypeError('[next-fluent] Bundle timeZone must be a string.');
+  }
+  if (timeZone !== undefined && !isBoundedTimeZone(timeZone)) {
+    throw new RangeError('[next-fluent] Bundle timeZone must be a nonempty ASCII identifier of at most 128 bytes.');
   }
   // Snapshot the function table once: its object identity can stay stable while
   // callers replace entries, so cache identity must include each current value.
