@@ -152,3 +152,45 @@ test('Unicode escapes and multilingual text cannot turn interpolations into rich
   assert.equal(calls, 1);
   assert.equal(t.plain('message', { name }), 'שלום ' + name);
 });
+
+test('JSON catalog markup keeps its provenance next to interpolation and escaped braces', async () => {
+  const { jsonToFluent } = await import('../dist/catalog.js');
+  const catalog = {
+    message: ' <link>Docs {name} \\{literal\\}</link>! ',
+    split: '<{tag}>text</{tag}>',
+    multiline: '<link>First\n{name}</link>',
+    escaped: '<link>"quoted" \\path {name}</link>',
+  };
+  const source = jsonToFluent(catalog);
+  for (const input of [catalog, source]) {
+    const t = createTranslator(createFluentBundle('en', input, { useIsolating: false }));
+    let calls = 0;
+    const link = children => {
+      calls++;
+      return React.createElement('a', { href: '/docs' }, children);
+    };
+    const name = '<link>Fake</link>';
+    const html = renderToStaticMarkup(React.createElement(React.Fragment, null,
+      t.rich('message', { name, link })));
+    assert.equal(html, ' <a href="/docs">Docs &lt;link&gt;Fake&lt;/link&gt; {literal}</a>! ');
+    assert.equal(t('message', { name }), ' <link>Docs ' + name + ' {literal}</link>! ');
+    assert.equal(t.plain('message', { name }), ' Docs ' + name + ' {literal}! ');
+    assert.equal(t.rich('split', { tag: 'link', link }), '<link>text</link>');
+    assert.equal(calls, 1);
+    assert.equal(renderToStaticMarkup(React.createElement(React.Fragment, null,
+      t.rich('multiline', { name: 'Ada', link }))), '<a href="/docs">First\nAda</a>');
+    assert.equal(renderToStaticMarkup(React.createElement(React.Fragment, null,
+      t.rich('escaped', { name: 'Ada', link }))), '<a href="/docs">&quot;quoted&quot; \\path Ada</a>');
+    assert.equal(calls, 3);
+  }
+});
+
+test('deep unclosed rich markup preserves text order without repeated descendant copies', () => {
+  const depth = 4000;
+  const text = 'prefix' + '<link>text'.repeat(depth) + 'tail';
+  let calls = 0;
+  const result = parseRichText(text, { link: children => { calls++; return children; } });
+  assert.equal(calls, 0);
+  const html = renderToStaticMarkup(React.createElement(React.Fragment, null, result));
+  assert.equal(html, 'prefix' + '&lt;link&gt;text'.repeat(depth) + 'tail');
+});

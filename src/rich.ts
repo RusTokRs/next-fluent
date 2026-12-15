@@ -257,13 +257,13 @@ export function parseRichText(
     stack[stack.length - 1].children.push(text.slice(lastIndex));
   }
 
-  // Unclosed tags
-  while (stack.length > 1) {
-    const unclosed = stack.pop()!;
-    stack[stack.length - 1].children.push(
-      unclosed.opening ?? `<${unclosed.tag}>`,
-      ...unclosed.children
-    );
+  // Unclosed frames form a single chain: their openings and already
+  // collected children appear in stack order. Flatten once instead of
+  // repeatedly copying every descendant into its parent.
+  for (let index = 1; index < stack.length; index++) {
+    const unclosed = stack[index];
+    root.children.push(unclosed.opening ?? `<${unclosed.tag}>`);
+    for (const child of unclosed.children) root.children.push(child);
   }
 
   if (root.children.length === 0) return '';

@@ -498,7 +498,10 @@ hatch for prose that is not a placeholder:
 { "json-hint": "Wrap keys in \\{braces\\}" }
 ```
 
-Without the escape `{braces}` would become a reference to a variable nobody
+Complete JSON catalog tags such as `<link>Docs {name}</link>` retain their
+catalog-text provenance through FTL conversion. Rich rendering can therefore
+use the tag callback while interpolated strings stay literal, even when they
+contain tag-like text. Without the escape `{braces}` would become a reference to a variable nobody
 passes, and the message would render as its own key. A catalog that declares the
 same message id twice (say `"nav-home"` and `{ "nav": { "home": … } }`) is
 rejected instead of quietly letting one definition win. This also applies to a

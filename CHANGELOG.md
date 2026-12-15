@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed (Catalog admission)
 
+- Preserve complete JSON catalog rich tags alongside placeholders and escaped braces, and flatten unclosed rich markup frames without repeatedly copying descendants.
+
 - Share authored numeric, variant and call admission between checker and typegen. Diagnose invalid default NUMBER/DATETIME calls and explicit options in the checker while allowing intentional application overrides.
 
 - Share iterative transitive caller-schema analysis across checker and typegen, reuse strongly connected components, and bound expanded variable sets. Compare locales without retaining every locale graph at once.

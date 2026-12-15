@@ -99,12 +99,44 @@ function needsQuoting(text: string): boolean {
   );
 }
 
+function quoteLiteral(text: string): string {
+  return '{ "' + escapeLiteral(text) + '" }';
+}
+
+// Preserve the provenance of complete catalog tags. A quoted Fluent string
+// is an expression, not catalog pattern text, and therefore cannot be
+// interpreted as rich markup. Never expose braces as raw Fluent syntax.
+function renderLiteralRun(text: string): string {
+  if (!/<\/?[a-zA-Z][a-zA-Z0-9_-]*\s*\/?>/.test(text)) return quoteLiteral(text);
+  let out = '';
+  for (const part of text.split(/([{}])/)) {
+    if (!part) continue;
+    if (!/<\/?[a-zA-Z][a-zA-Z0-9_-]*\s*\/?>/.test(part)) {
+      out += quoteLiteral(part);
+      continue;
+    }
+    // Raw runs contain no braces. Protect boundary whitespace and a leading
+    // FTL continuation marker so neither can be consumed by the parser.
+    const body = part.trim();
+    const start = part.indexOf(body);
+    if (start > 0) out += quoteLiteral(part.slice(0, start));
+    if (/^[.#*[]/.test(body)) {
+      out += quoteLiteral(body[0]) + body.slice(1);
+    } else {
+      out += body;
+    }
+    const end = start + body.length;
+    if (end < part.length) out += quoteLiteral(part.slice(end));
+  }
+  return out;
+}
+
 /**
  * Renders one line of FTL text.
  *
  * Variables become placeables, everything else stays raw unless it contains
- * characters Fluent would parse as syntax — then each literal run is wrapped in
- * a string placeable so the value survives a parse round-trip byte for byte.
+ * characters Fluent would parse as syntax. Quote literal runs as needed,
+ * preserving complete catalog tags as raw pattern text for rich rendering.
  */
 function renderInline(text: string): string {
   if (!needsQuoting(text)) return text;
@@ -116,15 +148,13 @@ function renderInline(text: string): string {
 
   while ((match = VARIABLE.exec(text)) !== null) {
     const literal = text.slice(last, match.index);
-    // Literal runs are always wrapped in a string placeable, so any brace or
-    // backslash left in them is inert.
-    if (literal !== '') out += `{ "${escapeLiteral(literal)}" }`;
+    if (literal !== '') out += renderLiteralRun(literal);
     out += match[1] === undefined ? `{ "${match[0][1]}" }` : `{ $${match[1]} }`;
     last = match.index + match[0].length;
   }
 
   const tail = text.slice(last);
-  if (tail !== '') out += `{ "${escapeLiteral(tail)}" }`;
+  if (tail !== '') out += renderLiteralRun(tail);
 
   return out === '' ? '{ "" }' : out;
 }
