@@ -93,7 +93,7 @@ function createDimensionFunction(locale: string, style: 'currency' | 'percent'):
   return (positional, named) => {
     if (positional.length !== 1) throw new TypeError('Display formatting requires one argument');
     const { value, scale } = displayNumber(positional[0]);
-    const options: Intl.NumberFormatOptions = Object.assign(Object.create(null), { style });
+    const options = Object.assign(Object.create(null) as Intl.NumberFormatOptions, { style });
     for (const [key, wrapped] of Object.entries(named)) {
       const raw = unwrapFluentValue(wrapped);
       switch (key) {

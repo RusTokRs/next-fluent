@@ -136,7 +136,7 @@ function checkBuiltinCalls(
                 ? new FluentNumber(Number(value.value), { minimumFractionDigits: value.value.split('.')[1]?.length ?? 0 })
                 : value.parse().value;
             const args: FluentValue[] = [literal ? toValue(input) : name === 'CURRENCY' ? '1.00' : new FluentNumber(name === 'DATETIME' ? 0 : 1)];
-            const options: Record<string, FluentValue> = Object.create(null);
+            const options = Object.create(null) as Record<string, FluentValue>;
             for (const arg of named) options[arg.name.name] = toValue(arg.value);
             const signature = JSON.stringify([name, literal ? input.value : null, named.map(arg => [arg.name.name, arg.value.type, arg.value.value]), literal ? input.type : null]);
             let valid = probes.get(signature);
