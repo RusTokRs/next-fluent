@@ -107,6 +107,15 @@ function checkBuiltinCalls(
   // Repeated literal configurations are common in large catalogs. Bound the
   // memo and avoid constructing Intl formatters repeatedly for the same probe.
   const probes = new Map<string, boolean>();
+  const dimensionStyle = (node: FunctionReference): 'currency' | 'percent' | undefined => {
+    if (node.id.name === 'CURRENCY') return 'currency';
+    if (node.id.name === 'PERCENT') return 'percent';
+    if (node.id.name !== 'NUMBER') return undefined;
+    const style = node.arguments.named.find(arg => arg.name.name === 'style')?.value;
+    if (style?.type !== 'StringLiteral') return undefined;
+    const value = style.parse().value;
+    return value === 'currency' || value === 'percent' ? value : undefined;
+  };
   class BuiltinAdmission extends Visitor {
     constructor(private readonly key: string) { super(); }
 
@@ -121,7 +130,7 @@ function checkBuiltinCalls(
           const literal = input.type === 'NumberLiteral' || input.type === 'StringLiteral';
           const inner = input.type === 'FunctionReference' ? input.id.name : undefined;
           const knownInner = inner !== undefined && Object.hasOwn(defaults, inner) && !customFunctions.has(inner);
-          if (knownInner && (inner === 'CURRENCY' || inner === 'PERCENT' ||
+          if (knownInner && ((input.type === 'FunctionReference' && dimensionStyle(input) !== undefined) ||
               (inner === 'DATETIME' && name !== 'DATETIME'))) {
             this.report(name);
             this.genericVisit(node);
@@ -135,7 +144,7 @@ function checkBuiltinCalls(
               value.type === 'NumberLiteral'
                 ? new FluentNumber(Number(value.value), { minimumFractionDigits: value.value.split('.')[1]?.length ?? 0 })
                 : value.parse().value;
-            const args: FluentValue[] = [literal ? toValue(input) : name === 'CURRENCY' ? '1.00' : new FluentNumber(name === 'DATETIME' ? 0 : 1)];
+            const args: FluentValue[] = [literal ? toValue(input) : dimensionStyle(node) === 'currency' ? '1.00' : new FluentNumber(name === 'DATETIME' ? 0 : 1)];
             const options = Object.create(null) as Record<string, FluentValue>;
             for (const arg of named) options[arg.name.name] = toValue(arg.value);
             const signature = JSON.stringify([name, literal ? input.value : null, named.map(arg => [arg.name.name, arg.value.type, arg.value.value]), literal ? input.type : null]);
@@ -159,7 +168,7 @@ function checkBuiltinCalls(
     visitSelectExpression(node: SelectExpression): void {
       const selector = node.selector;
       if (selector.type === 'FunctionReference' &&
-          ['DATETIME', 'CURRENCY', 'PERCENT'].includes(selector.id.name) &&
+          (selector.id.name === 'DATETIME' || dimensionStyle(selector) !== undefined) &&
           !customFunctions.has(selector.id.name)) {
         this.report(selector.id.name);
       }

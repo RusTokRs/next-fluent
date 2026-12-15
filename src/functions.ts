@@ -342,7 +342,7 @@ function checkedNumber(positional: FluentValue[], named: Record<string, FluentVa
         opts.type = value;
         break;
       case 'style':
-        if (value !== 'decimal') throw new TypeError('NUMBER supports decimal style; use CURRENCY or PERCENT for display');
+        if (value !== 'decimal') throw new TypeError('Invalid NUMBER style');
         opts.style = value;
         break;
       case 'useGrouping':
@@ -416,10 +416,22 @@ function checkedNumber(positional: FluentValue[], named: Record<string, FluentVa
  * Creates standard built-in Intl formatter functions for FluentBundle.
  */
 export function createDefaultFunctions(locale: string, timeZone?: string): Record<string, FluentFunction> {
+  const currency = createDimensionFunction(locale, 'currency');
+  const percent = createDimensionFunction(locale, 'percent');
   return {
     DATETIME: createDateTimeFunction(locale, timeZone),
-    NUMBER: checkedNumber,
-    CURRENCY: createDimensionFunction(locale, 'currency'),
-    PERCENT: createDimensionFunction(locale, 'percent'),
+    NUMBER: (positional, named) => {
+      const style = unwrapFluentValue(named.style);
+      if (style === 'currency' || style === 'percent') {
+        // NUMBER dimension styles are display-only aliases. Do not feed
+        // exact decimal strings through the numeric selector normalizer.
+        const options = Object.assign(Object.create(null) as Record<string, FluentValue>, named);
+        delete options.style;
+        return (style === 'currency' ? currency : percent)(positional, options);
+      }
+      return checkedNumber(positional, named);
+    },
+    CURRENCY: currency,
+    PERCENT: percent,
   };
 }

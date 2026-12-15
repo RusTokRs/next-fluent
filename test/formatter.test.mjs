@@ -1579,3 +1579,34 @@ bad = { DATETIME($date, year: 2025) }
   assert.equal(t('value', { date: new FluentDateTime(date, { calendar: 'buddhist' }) }),
     new Intl.DateTimeFormat('en-US', { calendar: 'buddhist', dateStyle: 'long', timeZone: 'UTC' }).format(date));
 });
+
+test('NUMBER dimension styles share direct display formatting and exact scale', async () => {
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const source = `
+money = { NUMBER($n, style: "currency", currency: "USD") }
+money-direct = { CURRENCY($n, currency: "USD") }
+ratio = { NUMBER($n, style: "percent", maximumFractionDigits: 2) }
+ratio-direct = { PERCENT($n, maximumFractionDigits: 2) }
+nested = { NUMBER(NUMBER($n, minimumFractionDigits: 4), style: "percent") }
+decimal = { NUMBER($n, style: "decimal") }
+`;
+  for (const locale of ['en-US', 'de-DE']) {
+    const errors = [];
+    const t = createTranslator(createFluentBundle(locale, source, { useIsolating: false }), {
+      onError: error => errors.push(error),
+      getMessageFallback: () => 'fallback',
+    });
+    for (const n of ['9007199254740993.2500', '-12.3400', '00012.3400']) {
+      assert.equal(t('money', { n }), t('money-direct', { n }));
+    }
+    for (const n of ['0.12505', '-0.12505', '-0.00004', '0.99995', 0.125]) {
+      assert.equal(t('ratio', { n }), t('ratio-direct', { n }));
+    }
+    assert.equal(t('nested', { n: 0.125 }), t('ratio-direct', { n: '0.1250' }));
+    assert.equal(t('decimal', { n: 1.25 }), new Intl.NumberFormat(locale).format(1.25));
+    assert.deepEqual(errors, []);
+  }
+  const t = createTranslator(createFluentBundle('en-US', source, { useIsolating: false }));
+  assert.equal(t('money', { n: '9007199254740993.2500' }), '$9,007,199,254,740,993.2500');
+  assert.equal(t('ratio', { n: '-0.12505' }), '-12.51%');
+});

@@ -705,7 +705,19 @@ explicit currency rounding and alternate currency display styles as extensions.
 Exact bigint operands retain their wider integer domain (including values
 beyond binary64 magnitude); the 256-character limit applies to plain decimal
 strings, not exact integer-string FluentNumber carriers.
-Rust also supports display-only NUMBER styles. Do not treat these helpers as
+Both runtimes support display-only NUMBER styles, with the same formatter
+implementation as their respective direct helpers:
+
+```ftl
+price = { NUMBER($amount, style: "currency", currency: "USD") }
+discount = { NUMBER($ratio, style: "percent", maximumFractionDigits: 2) }
+```
+
+Use exact currency strings with domain-supplied scale for portable catalogs.
+The Next aliases retain the same extensions as its direct display helpers.
+Display-only NUMBER calls are not numeric selectors or nested domain operands;
+the catalog checker diagnoses such direct usages. Decimal NUMBER continues
+to return a numeric selector value. Do not treat these helpers as
 interchangeable money-domain validation or rounding APIs.
 
 The library's Fluent `DATETIME` validates Date objects, integral timestamps and

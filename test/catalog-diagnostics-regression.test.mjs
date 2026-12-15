@@ -327,3 +327,22 @@ test('checker validates explicit options on nested and referenced operands witho
     customFunctions: ['NUMBER', 'DATETIME', 'CURRENCY', 'PERCENT'],
   }).issues.filter(issue => issue.kind === 'invalid-function'), []);
 });
+
+test('checker understands NUMBER display styles and their composition boundaries', async () => {
+  const { checkCatalogs } = await import('../dist/check.js');
+  const source = [
+    'money = { NUMBER($n, style: "currency", currency: "USD") }',
+    'percent = { NUMBER($n, style: "percent", maximumFractionDigits: 2) }',
+    'nested = { NUMBER(NUMBER($n), style: "percent") }',
+    'missing = { NUMBER($n, style: "currency") }',
+    'bad-option = { NUMBER($n, style: "percent", currency: "USD") }',
+    'bad-nested = { NUMBER(NUMBER($n, style: "percent")) }',
+    'bad-selector = { NUMBER($n, style: "percent") ->',
+    '   *[other] other',
+    '}',
+  ].join('\n');
+  assert.deepEqual(checkCatalogs({ en: source }).issues
+    .filter(issue => issue.kind === 'invalid-function').map(issue => issue.key).sort(),
+    ['bad-nested', 'bad-option', 'bad-selector', 'missing']);
+  assert.deepEqual(checkCatalogs({ en: source }, { customFunctions: ['NUMBER'] }).issues, []);
+});
