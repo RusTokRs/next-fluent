@@ -232,3 +232,36 @@ test('active expression depth across calls and references fails without poisonin
     assert.equal(t('safe'), 'Safe');
   }
 });
+
+test('active expression frames are bounded across references and reset after exhaustion', async () => {
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const nested = (count, leaf) => 'PASS('.repeat(count) + leaf + ')'.repeat(count);
+  const source = [
+    'safe = Safe',
+    'inner = { ' + nested(49, '"x"') + ' }',
+    'at-limit = { ' + nested(49, 'inner') + ' }',
+    'over-limit = { ' + nested(50, 'inner') + ' }',
+  ].join('\n');
+  for (const disableCache of [true, false]) {
+    const bundle = createFluentBundle('en', source, {
+      disableCache,
+      useIsolating: false,
+      functions: { PASS: positional => positional[0] },
+    });
+    const errors = [];
+    assert.equal(bundle.formatPattern(bundle.getMessage('at-limit').value, undefined, errors), 'x');
+    assert.deepEqual(errors, []);
+    assert.equal(bundle.formatPattern(bundle.getMessage('over-limit').value, undefined, errors), '');
+    assert.equal(errors.length, 1);
+    assert.match(errors[0].message, /expression depth exceeds 100/);
+    const reports = [];
+    const t = createTranslator(bundle, {
+      onError: error => reports.push(error),
+      getMessageFallback: () => 'fallback',
+    });
+    assert.equal(t('over-limit'), 'fallback');
+    assert.equal(reports.length, 1);
+    assert.equal(t('safe'), 'Safe');
+    assert.equal(t('at-limit'), 'x');
+  }
+});
