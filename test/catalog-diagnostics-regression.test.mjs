@@ -90,3 +90,32 @@ display = { $n }
   assert.equal(t('display', { n: huge }), huge.toString());
   assert.equal(errors.length, 12);
 });
+
+test('BOM and CRLF preserve first entries, schemas and empty resource boundaries', async () => {
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const { checkCatalogs } = await import('../dist/check.js');
+  const { extractMessagesFromFtl } = await import('../dist/typegen.js');
+  const lf = 'first = First\nvalue = First line\n    Second line\nfield = Field\n    .label = Hello { $name }\n';
+  const crlf = '\uFEFF' + lf.replaceAll('\n', '\r\n');
+  const sources = ['', crlf, '\uFEFF', '\uFEFF# Comment\r\n'];
+  assert.deepEqual(checkCatalogs({ en: lf, fr: sources }).issues, []);
+  assert.equal(checkCatalogs({ en: lf, fr: sources }).keyCount, 3);
+  assert.deepEqual(extractMessagesFromFtl(sources), extractMessagesFromFtl(lf));
+
+  for (const disableCache of [true, false]) {
+    const t = createTranslator(createFluentBundle('en', sources, { disableCache }));
+    assert.equal(t('first'), 'First');
+    assert.equal(t('value'), 'First line\nSecond line');
+    assert.equal(t('field.label', { name: 'Ada' }).replace(/[\u2068\u2069]/g, ''), 'Hello Ada');
+  }
+
+  // Explicit resource overrides replace the whole previous message; the
+  // checker diagnoses the duplicate while typegen mirrors runtime ownership.
+  const duplicate = ['\uFEFFfield = Old\r\n    .label = Old label\r\n', '\uFEFFfield = New\r\n'];
+  const report = checkCatalogs({ en: duplicate });
+  assert.deepEqual(report.issues.map(issue => [issue.kind, issue.key]), [['duplicate', 'field']]);
+  assert.deepEqual(extractMessagesFromFtl(duplicate)[0].attributes, []);
+  const t = createTranslator(createFluentBundle('en', duplicate), { onError: () => {} });
+  assert.equal(t('field'), 'New');
+  assert.equal(t.has('field.label'), false);
+});
