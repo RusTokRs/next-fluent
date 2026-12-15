@@ -54,6 +54,18 @@ function checkBuiltinCalls(resource, customFunctions) {
   const issues = [];
   const defaults = createDefaultFunctions("en");
   const probes = /* @__PURE__ */ new Map();
+  const dimensionStyle = (node) => {
+    if (node.id.name === "CURRENCY") return "currency";
+    if (node.id.name === "PERCENT") return "percent";
+    if (node.id.name === "UNIT") return "unit";
+    if (node.id.name === "RELATIVETIME") return "relative";
+    if (node.id.name === "LIST") return "list";
+    if (node.id.name !== "NUMBER") return void 0;
+    const style = node.arguments.named.find((arg) => arg.name.name === "style")?.value;
+    if (style?.type !== "StringLiteral") return void 0;
+    const value = style.parse().value;
+    return value === "currency" || value === "percent" || value === "unit" ? value : void 0;
+  };
   class BuiltinAdmission extends Visitor {
     constructor(key) {
       super();
@@ -64,21 +76,35 @@ function checkBuiltinCalls(resource, customFunctions) {
       const name = node.id.name;
       if (Object.hasOwn(defaults, name) && !customFunctions.has(name)) {
         const { positional, named } = node.arguments;
-        if (positional.length !== 1) {
+        if (name === "LIST") {
+          if (positional.length > 32 || positional.some((item) => item.type === "NumberLiteral" || item.type === "FunctionReference") || named.some((arg) => arg.value.type !== "StringLiteral")) {
+            this.report(name);
+          } else {
+            const options = /* @__PURE__ */ Object.create(null);
+            for (const arg of named) {
+              if (arg.value.type === "StringLiteral") options[arg.name.name] = arg.value.parse().value;
+            }
+            try {
+              defaults[name](positional.map((item) => item.type === "StringLiteral" ? item.parse().value : ""), options);
+            } catch {
+              this.report(name);
+            }
+          }
+        } else if (positional.length !== 1) {
           this.report(name);
         } else {
           const input = positional[0];
           const literal = input.type === "NumberLiteral" || input.type === "StringLiteral";
           const inner = input.type === "FunctionReference" ? input.id.name : void 0;
           const knownInner = inner !== void 0 && Object.hasOwn(defaults, inner) && !customFunctions.has(inner);
-          if (knownInner && (inner === "CURRENCY" || inner === "PERCENT" || inner === "DATETIME" && name !== "DATETIME")) {
+          if (knownInner && (input.type === "FunctionReference" && dimensionStyle(input) !== void 0 || inner === "DATETIME" && name !== "DATETIME")) {
             this.report(name);
             this.genericVisit(node);
             return;
           }
-          if (literal || named.length > 0 || name === "CURRENCY") {
+          if (literal || named.length > 0 || name === "CURRENCY" || name === "UNIT" || name === "RELATIVETIME") {
             const toValue = (value) => value.type === "NumberLiteral" ? new FluentNumber(Number(value.value), { minimumFractionDigits: value.value.split(".")[1]?.length ?? 0 }) : value.parse().value;
-            const args = [literal ? toValue(input) : name === "CURRENCY" ? "1.00" : new FluentNumber(name === "DATETIME" ? 0 : 1)];
+            const args = [literal ? toValue(input) : dimensionStyle(node) === "currency" ? "1.00" : new FluentNumber(name === "DATETIME" ? 0 : 1)];
             const options = /* @__PURE__ */ Object.create(null);
             for (const arg of named) options[arg.name.name] = toValue(arg.value);
             const signature = JSON.stringify([name, literal ? input.value : null, named.map((arg) => [arg.name.name, arg.value.type, arg.value.value]), literal ? input.type : null]);
@@ -100,7 +126,7 @@ function checkBuiltinCalls(resource, customFunctions) {
     }
     visitSelectExpression(node) {
       const selector = node.selector;
-      if (selector.type === "FunctionReference" && ["DATETIME", "CURRENCY", "PERCENT"].includes(selector.id.name) && !customFunctions.has(selector.id.name)) {
+      if (selector.type === "FunctionReference" && (selector.id.name === "DATETIME" || dimensionStyle(selector) !== void 0) && !customFunctions.has(selector.id.name)) {
         this.report(selector.id.name);
       }
       this.genericVisit(node);

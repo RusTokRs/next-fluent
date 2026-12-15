@@ -21,6 +21,10 @@ function getCachedNumberFormat(locale, options) {
     options.style,
     options.currency,
     options.currencyDisplay,
+    options.useGrouping,
+    options.signDisplay,
+    options.unit,
+    options.unitDisplay,
     options.minimumFractionDigits === void 0 ? void 0 : String(options.minimumFractionDigits),
     options.maximumFractionDigits === void 0 ? void 0 : String(options.maximumFractionDigits)
   ]);
@@ -69,6 +73,28 @@ function displayNumber(arg) {
 function formatDisplayNumber(formatter, value) {
   return formatter.format(value);
 }
+const supportedUnits = /* @__PURE__ */ new Set([
+  "byte",
+  "celsius",
+  "centimeter",
+  "day",
+  "fahrenheit",
+  "gigabyte",
+  "gram",
+  "hour",
+  "kilobyte",
+  "kilogram",
+  "kilometer",
+  "liter",
+  "megabyte",
+  "meter",
+  "milliliter",
+  "millimeter",
+  "millisecond",
+  "minute",
+  "second",
+  "week"
+]);
 function createDimensionFunction(locale, style) {
   return (positional, named) => {
     if (positional.length !== 1) throw new TypeError("Display formatting requires one argument");
@@ -83,6 +109,18 @@ function createDimensionFunction(locale, style) {
           }
           options.currency = raw;
           break;
+        case "unit":
+          if (style !== "unit" || typeof raw !== "string" || !supportedUnits.has(raw)) {
+            throw new RangeError("Invalid or unsupported unit");
+          }
+          options.unit = raw;
+          break;
+        case "unitDisplay":
+          if (style !== "unit" || raw !== "long" && raw !== "short" && raw !== "narrow") {
+            throw new TypeError("Invalid unit display option");
+          }
+          options.unitDisplay = raw;
+          break;
         case "currencyDisplay":
           if (style !== "currency" || raw !== "symbol" && raw !== "narrowSymbol" && raw !== "code" && raw !== "name") {
             throw new TypeError("Invalid currency display option");
@@ -91,14 +129,28 @@ function createDimensionFunction(locale, style) {
           break;
         case "minimumFractionDigits":
         case "maximumFractionDigits":
+          if (style === "unit") throw new TypeError("UNIT preserves authored precision");
           options[key] = numberOptionInteger(raw, 0, MAX_NUMBER_FRACTION_DIGITS);
           break;
         case "useGrouping":
-          if (raw !== "true" && raw !== 1 && raw !== true) throw new TypeError("Display formatting requires locale grouping");
+          if (raw === "true" || raw === 1 || raw === true) break;
+          if (style === "percent" && (raw === "false" || raw === 0 || raw === false)) {
+            options.useGrouping = false;
+            break;
+          }
+          throw new TypeError("Invalid display grouping option");
+        case "signDisplay":
+          if (raw !== "auto" && raw !== "always" && raw !== "never" && raw !== "exceptZero" && raw !== "negative") {
+            throw new TypeError("Invalid display sign option");
+          }
+          options.signDisplay = raw;
           break;
         default:
           throw new TypeError("Unsupported display formatting option");
       }
+    }
+    if (style === "unit" && options.unit === void 0) {
+      throw new TypeError("UNIT requires an explicit unit");
     }
     if (style === "currency" && options.currency === void 0) {
       throw new TypeError("CURRENCY requires an explicit currency code");
@@ -181,7 +233,7 @@ function createDateTimeFunction(locale, timeZone) {
     const kind = arg instanceof ValidatedFluentDateTime ? arg.kind : temporal.kind;
     const explicitOptions = Object.assign(/* @__PURE__ */ Object.create(null), options);
     if (kind !== "instant") {
-      if (timeZone !== void 0 || options.timeZone !== void 0 || kind === "date" && hasTimeFields(options)) {
+      if (timeZone !== void 0 || options.timeZone !== void 0 || options.timeZoneName !== void 0 || kind === "date" && hasTimeFields(options)) {
         throw new RangeError("DATETIME civil input cannot supply requested time or zone");
       }
       options.timeZone = "UTC";
@@ -277,7 +329,7 @@ function checkedNumber(positional, named) {
         opts.type = value2;
         break;
       case "style":
-        if (value2 !== "decimal") throw new TypeError("NUMBER supports decimal style; use CURRENCY or PERCENT for display");
+        if (value2 !== "decimal") throw new TypeError("Invalid NUMBER style");
         opts.style = value2;
         break;
       case "useGrouping":
@@ -340,12 +392,109 @@ function checkedNumber(positional, named) {
     maximumFractionDigits: scale
   });
 }
+const relativeUnits = /* @__PURE__ */ new Set([
+  "second",
+  "minute",
+  "hour",
+  "day",
+  "week",
+  "month",
+  "quarter",
+  "year"
+]);
+function createRelativeTimeFunction(locale) {
+  return (positional, named) => {
+    if (positional.length !== 1 || !(positional[0] instanceof FluentNumber)) {
+      throw new TypeError("RELATIVETIME requires one numeric argument");
+    }
+    const { value } = displayNumber(positional[0]);
+    if (typeof value !== "number" || Math.abs(value) > Number.MAX_SAFE_INTEGER) {
+      throw new RangeError("RELATIVETIME requires a safe numeric offset");
+    }
+    const [mantissa, exponent = "0"] = String(value).split("e");
+    if (Math.max(0, (mantissa.split(".")[1]?.length ?? 0) - Number(exponent)) > 3) {
+      throw new RangeError("RELATIVETIME supports at most three fractional digits");
+    }
+    let unit;
+    let style = "long";
+    let numeric = "always";
+    for (const [key, wrapped] of Object.entries(named)) {
+      const raw = unwrapFluentValue(wrapped);
+      switch (key) {
+        case "unit":
+          if (typeof raw !== "string" || !relativeUnits.has(raw)) {
+            throw new RangeError("Invalid relative-time unit");
+          }
+          unit = raw;
+          break;
+        case "style":
+          if (raw !== "long" && raw !== "short" && raw !== "narrow") {
+            throw new RangeError("Invalid relative-time style");
+          }
+          style = raw;
+          break;
+        case "numeric":
+          if (raw !== "always" && raw !== "auto") {
+            throw new RangeError("Invalid relative-time numeric mode");
+          }
+          numeric = raw;
+          break;
+        default:
+          throw new TypeError("Unsupported RELATIVETIME option");
+      }
+    }
+    if (unit === void 0) throw new TypeError("RELATIVETIME requires a unit");
+    return new Intl.RelativeTimeFormat(locale, { style, numeric }).format(value, unit);
+  };
+}
+function createListFunction(locale) {
+  return (positional, named) => {
+    if (positional.length > 32 || positional.some((value) => typeof value !== "string")) {
+      throw new TypeError("LIST requires up to 32 text arguments");
+    }
+    const items = positional;
+    const encoder = new TextEncoder();
+    let bytes = 0;
+    for (const item of items) {
+      if (item.length > 16 * 1024) throw new RangeError("LIST text exceeds input limit");
+      bytes += encoder.encode(item).length;
+      if (bytes > 16 * 1024) throw new RangeError("LIST text exceeds input limit");
+    }
+    let type = "conjunction";
+    let style = "long";
+    for (const [key, wrapped] of Object.entries(named)) {
+      const raw = unwrapFluentValue(wrapped);
+      if (key === "type" && (raw === "conjunction" || raw === "disjunction" || raw === "unit")) {
+        type = raw;
+      } else if (key === "style" && (raw === "long" || raw === "short" || raw === "narrow")) {
+        style = raw;
+      } else {
+        throw new TypeError("Invalid LIST option");
+      }
+    }
+    return new Intl.ListFormat(locale, { type, style }).format(items);
+  };
+}
 function createDefaultFunctions(locale, timeZone) {
+  const currency = createDimensionFunction(locale, "currency");
+  const percent = createDimensionFunction(locale, "percent");
+  const unit = createDimensionFunction(locale, "unit");
   return {
     DATETIME: createDateTimeFunction(locale, timeZone),
-    NUMBER: checkedNumber,
-    CURRENCY: createDimensionFunction(locale, "currency"),
-    PERCENT: createDimensionFunction(locale, "percent")
+    NUMBER: (positional, named) => {
+      const style = unwrapFluentValue(named.style);
+      if (style === "currency" || style === "percent" || style === "unit") {
+        const options = Object.assign(/* @__PURE__ */ Object.create(null), named);
+        delete options.style;
+        return (style === "currency" ? currency : style === "percent" ? percent : unit)(positional, options);
+      }
+      return checkedNumber(positional, named);
+    },
+    CURRENCY: currency,
+    PERCENT: percent,
+    UNIT: unit,
+    RELATIVETIME: createRelativeTimeFunction(locale),
+    LIST: createListFunction(locale)
   };
 }
 export {
