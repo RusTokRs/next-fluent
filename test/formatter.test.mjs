@@ -1726,7 +1726,13 @@ invalid = { DATETIME($date, hour: "2-digit", minute: "2-digit", timeZoneName: "i
       ['long', '2025-11-02T01:30:00-05:00', '01:30 GMT-05:00'],
       ['india', '2025-01-15T04:00:00Z', '09:30 GMT+05:30'],
       ['nested', '2025-01-15T04:00:00Z', '09:30 GMT+05:30'],
-      ['utc', '2025-01-15T04:00:00Z', '04:00 GMT'],
+      // ICU/CLDR versions differ on the localized zero-offset name.
+      // Compare the wrapper against the active native formatter for this case.
+      ['utc', '2025-01-15T04:00:00Z', new Intl.DateTimeFormat('en-US', {
+        hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+        timeZone: 'UTC', timeZoneName: 'shortOffset',
+      }).format(new Date('2025-01-15T04:00:00Z'))
+        .replace(/[\u00a0\u202f]/g, ' ').replace(/\u2212/g, '-')],
     ]) {
       const actual = t(key, { date }).replace(/[\u2068\u2069]/g, '')
         .replace(/[\u00a0\u202f]/g, ' ').replace(/\u2212/g, '-');

@@ -1284,3 +1284,8 @@ short, narrow. The Fluent contract rejects numeric operands, direct nested
 built-ins and direct selector use. Pass preformatted strings as arguments;
 arrays are not implicitly coerced or split. The standalone formatter still
 supports arrays via its existing list method.
+
+Localized time-zone names depend on the host ICU/CLDR version. In particular,
+en-US `shortOffset` at zero can be `GMT` or `GMT+0`. The zero-offset regression
+compares Fluent to the active Intl formatter; nonzero DST offset vectors
+remain fixed. Rust ICU4X 2.2 currently emits `GMT+0`.
