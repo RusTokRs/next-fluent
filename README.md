@@ -1058,5 +1058,8 @@ outer function or a default branch through Fluent's error-recovery mode. For
 library-created bundles, functions reject unresolved arguments and missing
 term-local interpolations are diagnosed; omitted term-local selectors still
 choose their default. `raw()` remains a permissive preview API for unresolved
-placeholders, not a successful-translation validator. Upstream nested term
-scope restoration and full evaluation budgets are separate follow-ups.
+placeholders, not a successful-translation validator. Nested term scope restoration uses a small local patch of the pinned Fluent.js
+0.19.1 resolver and scope, preserving the installed parser, value types and Intl
+cache. Each term receives its own named parameters and restores its parent in
+finally, including on failure. Caller-supplied prebuilt FluentBundle instances
+retain their own resolver. Full evaluation budgets remain a follow-up.

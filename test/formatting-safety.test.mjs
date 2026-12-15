@@ -94,3 +94,67 @@ raw = Text for { $name }
   assert.equal(calls, 0);
   assert.equal(t.raw('raw'), 'Text for {$name}');
 });
+
+test('nested terms restore local parameters across messages, selections and attributes', () => {
+  const source = `
+-inner = { $name }
+-outer = { -inner(name: "Inner") } { $name }
+bridge = { -inner(name: "Inner") }
+local-bridge = { $name }
+-message-outer = { bridge } { local-bridge }
+-middle = { -inner(name: "Inner") } { $name }
+-top = { -middle(name: "Middle") } { $name }
+-optional = { $kind ->
+    [named] Wrong
+   *[other] Default
+}
+-optional-outer = { -optional } { $kind }
+-choice = { $kind ->
+    [named] { -inner(name: "Inner") }
+   *[other] Other
+} { $name }
+value = { -outer(name: "Local") }
+message = { -message-outer(name: "Local") }
+deep = { -top(name: "Outer") }
+optional = { -optional-outer(kind: "named") }
+choice = { -choice(kind: "named", name: "Local") }
+ordinary = { -outer(name: "Local") } { $name }
+field = Label
+    .label = { -outer(name: "Local") }
+`;
+  for (const disableCache of [true, false]) {
+    const bundle = createFluentBundle('en', source, { disableCache });
+    const t = createTranslator(bundle);
+    const args = { name: 'External', kind: 'named' };
+    for (const [key, expected] of [
+      ['value', 'Inner Local'], ['message', 'Inner Local'],
+      ['deep', 'Inner Middle Outer'], ['optional', 'Default named'],
+      ['choice', 'Inner Local'], ['ordinary', 'Inner Local External'],
+      ['field.label', 'Inner Local'],
+    ]) {
+      assert.equal(stripBidiIsolates(t(key, args)), expected, key);
+      const errors = [];
+      if (!key.includes('.')) {
+        assert.equal(stripBidiIsolates(bundle.formatPattern(bundle.getMessage(key).value, args, errors)), expected);
+        assert.deepEqual(errors, []);
+      }
+    }
+    assert.equal(t.attrs('field', args).label, 'Inner Local');
+  }
+});
+
+test('failed inner term does not leak external arguments or corrupt subsequent calls', () => {
+  const source = `
+-inner = { $name }
+-outer = { -inner } { $name }
+bad = { -outer(name: "Local") }
+good = { -inner(name: "Other") } { $name }
+`;
+  const t = createTranslator(createFluentBundle('en', source), {
+    onError: () => {},
+    getMessageFallback: () => 'fallback',
+  });
+  assert.equal(t('bad', { name: 'External' }), 'fallback');
+  assert.equal(t.raw('bad', { name: 'External' }), '{$name} Local');
+  assert.equal(stripBidiIsolates(t('good', { name: 'External' })), 'Other External');
+});

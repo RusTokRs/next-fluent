@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Term scope isolation)
+
+- Restore the parent parameter frame after nested Fluent term calls, including through message references, select branches and attribute formatting. Keep the pinned upstream parser and value types; the local Apache-2.0 resolver adaptation carries its license and notice.
+
 ### Fixed (Resolver integrity)
 
 - Stop ordinary translation resolution on the first Fluent error instead of executing outer functions or default branches after failed expressions. Reject unresolved callback arguments and missing term-local interpolations while keeping raw previews and omitted term selectors compatible.

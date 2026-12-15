@@ -1,5 +1,6 @@
 import { FluentBundle, FluentResource, FluentNumber, FluentNone, FluentType, type FluentFunction } from '@fluent/bundle';
 import { createDefaultFunctions } from './functions';
+import { ScopedFluentBundle } from './fluent-resolver';
 import { stripCatalogBom } from './catalog';
 import { canonicalizeLocale } from './utils';
 
@@ -304,7 +305,7 @@ export function getCachedFluentBundle(
   }
   functions[SELECT_GUARD] = guardSelector;
   functions[VALUE_GUARD] = guardValue;
-  const bundle = new FluentBundle(canonicalLocale, { useIsolating, functions });
+  const bundle = new ScopedFluentBundle(canonicalLocale, { useIsolating, functions });
   // Upstream spreads functions into a regular object. Inherited properties
   // are not registered functions.
   Object.setPrototypeOf(bundle._functions, null);
