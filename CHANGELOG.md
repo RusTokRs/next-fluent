@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (DateTime time-zone fallback)
+
+- Report invalid explicit time zones and preserve the instant as an ISO UTC string instead of silently substituting the host time zone. Diagnose zone validity independently of the locale.
+
 ### Fixed (Exact decimal display)
 
 - Preserve bounded fractional decimal strings in CURRENCY and PERCENT, including exact percent scaling on the invalid-options fallback path.

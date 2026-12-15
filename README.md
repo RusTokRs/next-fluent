@@ -634,9 +634,10 @@ format.dateTime(new Date(), { dateStyle: 'full' }); // raw Intl options still wo
 ```
 
 An unknown format name or an unknown IANA `timeZone` is reported once (listing the
-name and the config option it belongs to) instead of silently degrading; date/time
-output keeps formatting in the runtime's zone rather than turning into an ISO
-string, so a typo in the config is visible but never breaks the page.
+name and the config option it belongs to). An invalid explicit time zone produces
+an ISO UTC string rather than displaying the instant in an unrelated runtime
+zone. This prevents server/browser differences caused by a mistyped zone.
+An omitted time zone still uses the runtime zone.
 
 `dateTime()` reads inherited and non-enumerable Intl options and snapshots option getters once per call. Formatters with an implicit runtime time zone are not reused across calls, so a change to the runtime zone is respected. Explicit valid time zones remain cached. List formatting snapshots the input iterable once, preserving its items when Intl formatting falls back.
 

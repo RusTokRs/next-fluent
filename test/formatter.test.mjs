@@ -317,3 +317,42 @@ test('list fallback retains all values of a one-shot iterator', () => {
   assert.equal(formatter.list(items()), 'first, 42, last');
   assert.equal(formatter.list(items(), { type: 'invalid' }), 'first, 42, last');
 });
+
+test('dateTime refuses an invalid explicit zone without using the runtime zone', () => {
+  clearFormatterCache();
+  const previousTZ = process.env.TZ;
+  const originalWarn = console.warn;
+  const warnings = [];
+  const date = new Date('2025-01-01T00:30:00Z');
+  const formatter = createFormatter({ locale: 'en', timeZone: 'Invalid/Zone' });
+  const options = { dateStyle: 'short', timeStyle: 'short' };
+  console.warn = (message) => warnings.push(message);
+  try {
+    for (const zone of ['UTC', 'Pacific/Honolulu']) {
+      process.env.TZ = zone;
+      assert.equal(formatter.dateTime(date, options), date.toISOString());
+      assert.equal(formatter.dateTime(date, { ...options, timeZone: 'America/New_York' }),
+        new Intl.DateTimeFormat('en', { ...options, timeZone: 'America/New_York' }).format(date));
+    }
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /Unknown time zone.*ISO string/);
+    assert.equal(createFormatter('en').dateTime(date, { ...options, timeZone: 'Invalid/Zone' }),
+      date.toISOString());
+  } finally {
+    console.warn = originalWarn;
+    if (previousTZ === undefined) delete process.env.TZ;
+    else process.env.TZ = previousTZ;
+    clearFormatterCache();
+  }
+});
+
+test('dateTime explicit IANA zone compares case-insensitively across a DST boundary', () => {
+  clearFormatterCache();
+  const formatter = createFormatter('en');
+  const options = { hour: 'numeric', minute: '2-digit', hourCycle: 'h23' };
+  for (const instant of ['2025-03-09T06:59:00Z', '2025-03-09T07:00:00Z',
+    '2025-11-02T05:30:00Z', '2025-11-02T06:30:00Z']) {
+    assert.equal(formatter.dateTime(instant, { ...options, timeZone: 'america/new_york' }),
+      new Intl.DateTimeFormat('en', { ...options, timeZone: 'America/New_York' }).format(new Date(instant)));
+  }
+});

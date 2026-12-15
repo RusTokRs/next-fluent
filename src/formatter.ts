@@ -168,9 +168,10 @@ function resolveFormat<T>(
  * `Intl.supportedValuesOf('timeZone')` does not even list. The probe runs only
  * on the error path.
  */
-function usableTimeZone(locale: string, timeZone: string): boolean {
+function usableTimeZone(timeZone: string): boolean {
   try {
-    return Boolean(new Intl.DateTimeFormat(locale, { timeZone }));
+    // Zone validity is independent of the requested locale.
+    return Boolean(new Intl.DateTimeFormat('en', { timeZone }));
   } catch {
     return false;
   }
@@ -256,19 +257,15 @@ export function createFormatter(optionsOrLocale: string | FormatterOptions): For
       let formatter = reusable ? dtfCache.get(cacheKey) : undefined;
       if (!formatter) {
         let candidate: Intl.DateTimeFormat | undefined;
-        let usedRuntimeZone = false;
         try {
           candidate = new Intl.DateTimeFormat(locale, mergedOptions);
         } catch {
-          // An unusable configuration used to degrade silently to an ISO string:
-          // machine-readable output in the UI with no diagnostic at all. A typo
-          // in `timeZone` is by far the common case (and the one `formats`
-          // presets cannot cover, because the zone comes from the config), so it
-          // is reported and retried without the zone — the text stays localized
-          // instead of turning into `2026-01-02T03:04:05.000Z`.
+          // An explicitly requested but invalid zone must never fall back to
+          // the machine's zone: server and browser may otherwise display
+          // different local dates for the same instant.
           const requestedTimeZone = mergedOptions.timeZone;
 
-          if (requestedTimeZone === undefined || usableTimeZone(locale, requestedTimeZone)) {
+          if (requestedTimeZone === undefined || usableTimeZone(requestedTimeZone)) {
             // The zone is fine, so what Intl refused is the options. One
             // combination is forbidden outright: a `dateStyle` or `timeStyle`
             // next to any component option (`{ dateStyle, timeZoneName }` throws
@@ -316,19 +313,13 @@ export function createFormatter(optionsOrLocale: string | FormatterOptions): For
               warnedDateTimes,
               `timeZone::${locale}::${requestedTimeZone}`,
               `[next-fluent] Unknown time zone "${requestedTimeZone}" ` +
-                '(see `requestConfig.timeZone`); using the runtime zone.'
+                '(see `requestConfig.timeZone`); the value was rendered as an ISO string.'
             );
-            const { timeZone: _ignored, ...withoutZone } = mergedOptions;
-            usedRuntimeZone = true;
-            try {
-              candidate = new Intl.DateTimeFormat(locale, withoutZone);
-            } catch {
-              return date.toISOString();
-            }
+            return date.toISOString();
           }
         }
         formatter = candidate;
-        if (reusable && !usedRuntimeZone) dtfCache.set(cacheKey, formatter);
+        if (reusable) dtfCache.set(cacheKey, formatter);
       }
 
       try {
