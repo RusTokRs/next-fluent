@@ -396,3 +396,9 @@ test('unknown aggregate attribute calls retain every compatible owner', () => {
   assert.deepEqual(report.issues.filter(issue => issue.kind === 'unused').map(issue => issue.key), ['c-field']);
   assert.equal(report.issues.some(issue => issue.kind === 'missing-attributes'), false);
 });
+
+test('unknown namespace may be the owner of a bare attribute key', () => {
+  const report = analyzeUsage({ en: 'field = Field\n    .label = Label\nother = Other\n    .label = Other label\n' },
+    [file('page.tsx', "function Page({ t }) { t('label'); }")]);
+  assert.deepEqual(report.usedKeys, ['field.label', 'other.label']);
+});

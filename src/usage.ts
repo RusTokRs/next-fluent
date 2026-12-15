@@ -1525,8 +1525,11 @@ function findInAnyNamespace(
     // Its owner may include an unknown namespace, but the final attribute
     // name must still match the last segment of the caller's key.
     const keyDot = key.lastIndexOf('.');
-    if (keyDot !== -1 &&
-        candidate.slice(dot + 1) === key.slice(keyDot + 1) &&
+    // A bare key can itself be an attribute of the unknown namespace's
+    // message: useTranslations('field')('label') resolves field.label.
+    if (keyDot === -1
+      ? candidate.slice(dot + 1) === key
+      : candidate.slice(dot + 1) === key.slice(keyDot + 1) &&
         matchesSuffix(candidate.slice(0, dot), withKebabKey(key.slice(0, keyDot)))) {
       matches.push(candidate);
     }
