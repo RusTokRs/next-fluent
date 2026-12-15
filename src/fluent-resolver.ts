@@ -549,6 +549,25 @@ export const VALUE_GUARD = '#next-fluent-required-value';
 
 /** Only library-created bundles use this pinned resolver patch. */
 export class ScopedFluentBundle extends FluentBundle {
+  private sharedCatalog = false;
+
+  /** @internal Published source-aware snapshots must not be modified. */
+  sealSharedCatalog(): void {
+    this.sharedCatalog = true;
+    Object.freeze(this.locales);
+    Object.freeze(this._functions);
+    // Intl memoization still mutates the existing _intls Map. Freezing the
+    // instance prevents replacing its configuration or resolver methods.
+    Object.freeze(this);
+  }
+
+  override addResource(...args: Parameters<FluentBundle['addResource']>): ReturnType<FluentBundle['addResource']> {
+    if (this.sharedCatalog) {
+      throw new TypeError('[next-fluent] Shared Fluent bundles are read-only; use disableCache: true to add resources.');
+    }
+    return super.addResource(...args);
+  }
+
   override formatPattern(
     pattern: Pattern,
     args: Record<string, FluentVariable> | null = null,

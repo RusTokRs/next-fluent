@@ -367,3 +367,39 @@ test('resource and bundle caches share bounded source-byte policies without muta
     clearBundleCache();
   }
 });
+
+test('shared catalog snapshots reject mutations without contaminating other bundles', async () => {
+  const { FluentResource } = await import('@fluent/bundle');
+  const { getOrCreateResource } = await import('../dist/cache.js');
+  const { createTranslator } = await import('../dist/index.js');
+  const source = 'value = Hello { $name }\n    .label = Original\nnumber = { NUMBER($n) }';
+  clearBundleCache();
+  try {
+    const en = createFluentBundle('en', source, { useIsolating: false });
+    const fr = createFluentBundle('fr', source, { useIsolating: false });
+    const resource = getOrCreateResource(source);
+    const message = en.getMessage('value');
+    assert.throws(() => { message.attributes.label = 'Changed'; }, TypeError);
+    assert.throws(() => { message.value[0] = 'Changed '; }, TypeError);
+    assert.throws(() => { resource.body[0].value = 'Changed'; }, TypeError);
+    assert.throws(() => { resource.body.push(resource.body[0]); }, TypeError);
+    assert.throws(() => en.locales.push('de'), TypeError);
+    assert.throws(() => { en._functions.NUMBER = () => 'Changed'; }, TypeError);
+    assert.throws(() => en.addResource(new FluentResource('value = Changed'), { allowOverrides: true }), /disableCache/);
+    assert.equal(createFluentBundle('en', source, { useIsolating: false }), en);
+    for (const bundle of [en, fr]) {
+      const t = createTranslator(bundle);
+      assert.equal(t('value', { name: 'Ada' }), 'Hello Ada');
+      assert.equal(t('value.label'), 'Original');
+      assert.equal(t('number', { n: 1 }), '1');
+      assert.equal(t.plain('value', { name: 'Ada' }), 'Hello Ada');
+    }
+
+    const mutable = createFluentBundle('en', source, { disableCache: true, useIsolating: false });
+    mutable.addResource(new FluentResource('value = Local'), { allowOverrides: true });
+    assert.equal(createTranslator(mutable)('value'), 'Local');
+    assert.equal(createTranslator(en)('value', { name: 'Ada' }), 'Hello Ada');
+  } finally {
+    clearBundleCache();
+  }
+});

@@ -279,6 +279,19 @@ function validatedResource(source: string): FluentResource {
   return resource;
 }
 
+/** Freeze the parser-owned AST once, after all validation/guard rewrites. */
+function freezeCachedResource(resource: FluentResource): void {
+  const pending: object[] = [resource];
+  while (pending.length > 0) {
+    const node = pending.pop()!;
+    if (Object.isFrozen(node)) continue;
+    for (const child of Object.values(node as Record<string, unknown>)) {
+      if (child !== null && typeof child === 'object') pending.push(child);
+    }
+    Object.freeze(node);
+  }
+}
+
 export function getOrCreateResource(source: string): FluentResource {
   const normalized = stripCatalogBom(source);
   const sourceBytes = resourceBytes(normalized);
@@ -286,6 +299,7 @@ export function getOrCreateResource(source: string): FluentResource {
   const cached = resourceCache.get(hash);
   if (cached?.source === normalized) return cached.resource;
   const res = validatedResource(normalized);
+  freezeCachedResource(res);
   resourceCache.set(hash, { source: normalized, resource: res }, sourceBytes);
   return res;
 }
@@ -361,6 +375,8 @@ export function getCachedFluentBundle(
     // that exists.
     bundle.addResource(resource, { allowOverrides: true });
   }
+
+  if (!disableCache) bundle.sealSharedCatalog();
 
   if (cacheEnabled) {
     const entry = { source: ftlSource, bundle, sourceBytes };

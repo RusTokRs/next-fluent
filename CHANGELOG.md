@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed (Catalog admission)
 
+- Freeze shared parsed-resource ASTs and seal published bundle configuration. Reject adding resources to shared bundles while retaining the mutable, cache-disabled construction path.
+
 - Bound parsed-resource, ordinary-bundle and weak custom-function bundle caches by retained UTF-8 source bytes as well as entry counts. Bypass caching for oversized function signatures and account for replacements, eviction and clearing.
 
 - Validate effective inherited DATETIME options, reject fractional precision coercion, and bound explicit time-zone identifiers before formatting or bundle caching.
