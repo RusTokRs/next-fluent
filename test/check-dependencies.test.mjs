@@ -144,3 +144,35 @@ test('pruning preserves the reference graph across exact attribute and term depe
   assert.deepEqual(after.valueVariables, ['caption']);
   assert.doesNotMatch(pruned, /^other =/m);
 });
+
+test('checker and pruning retain exact missing targets and nested reference cycles', async () => {
+  const { pickMessages } = await import('../dist/pick-messages.js');
+  const cases = [
+    ['owner =\n    .label = Label\napp = { owner }\n', 'missing-reference'],
+    ['owner = Value\napp = { owner.label }\n', 'missing-reference'],
+    ['-brand = Brand\napp = { -brand.gender ->\n    [short] Short\n   *[other] Other\n}\n', 'missing-reference'],
+    ['app = { NUMBER(shared.label) }\nshared = Value\n    .label = { app }\n', 'cyclic-reference'],
+    ['-brand = Brand\n    .gender = { app }\napp = { -brand.gender ->\n    [short] Short\n   *[other] Other\n}\n', 'cyclic-reference'],
+    ['app = { $choice ->\n    [safe] Safe\n   *[other] { app }\n}\n', 'cyclic-reference'],
+  ];
+  for (const [source, kind] of cases) {
+    const pruned = pickMessages(source + 'unrelated = Unrelated\n', 'app');
+    assert.doesNotMatch(pruned, /^unrelated =/m);
+    for (const catalog of [source, pruned]) {
+      assert.deepEqual(checkCatalogs({ en: catalog }).issues.map(issue => issue.kind), [kind], catalog);
+    }
+  }
+});
+
+test('checker resolves references against the final complete definition, not removed attributes', () => {
+  const source = [
+    'owner = Old\n    .label = { $old }\napp = { owner.label }\n',
+    'owner = Current\n',
+  ];
+  const issues = checkCatalogs({ en: source }).issues;
+  assert.deepEqual(issues.map(issue => [issue.kind, issue.key]), [
+    ['duplicate', 'owner'],
+    ['missing-reference', 'app'],
+  ]);
+  assert.match(issues[1].message, /owner\.label/);
+});
