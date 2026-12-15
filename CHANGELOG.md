@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Plural rules)
+
+- Normalize decimal Fluent NUMBER rounding and visible scale before selection, support ordinal rules, interpret literal grouping booleans, and keep safe bigint arguments numeric for exact variants. Reject unsafe NUMBER selector values rather than silently rounding them.
+
 ### Fixed (Fluent calendar options)
 
 - Interpret DATETIME hour12 string/numeric literals as actual booleans and reject malformed calendar, hour-cycle and numbering-system option types before Intl coercion. Cover nested calendar overrides and repeated cache lookups.

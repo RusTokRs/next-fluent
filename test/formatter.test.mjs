@@ -555,3 +555,49 @@ test('Fluent DATETIME honors calendar overrides and literal hour12 booleans', as
   }
   assert.equal(errors.length, 3);
 });
+
+test('Fluent NUMBER preserves visible scale, ordinal rules and rounded exact selectors', async () => {
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const source = `
+scale = { NUMBER(1.00, minimumFractionDigits: 1) }
+scaled-category = { NUMBER(1.00, minimumFractionDigits: 0) ->
+    [one] one
+   *[other] other
+}
+rounded = { NUMBER($n, maximumFractionDigits: 0) ->
+    [1] exact
+    [one] one
+   *[other] other
+}
+ordinal = { NUMBER($n, type: "ordinal") ->
+    [one] first
+    [two] second
+    [few] third
+   *[other] other
+}
+nested = { NUMBER(NUMBER($n, minimumFractionDigits: 3), minimumFractionDigits: 1) }
+grouped = { NUMBER($n, useGrouping: "false") }
+bigint = { $n ->
+    [1] exact
+   *[other] other
+}
+invalid = { NUMBER($n, type: "invalid") }
+`;
+  const errors = [];
+  const t = createTranslator(createFluentBundle('en', source), {
+    onError: (error) => errors.push(error),
+    getMessageFallback: () => 'fallback',
+  });
+  assert.equal(t('scale'), '1.00');
+  assert.equal(t('scaled-category'), 'other');
+  assert.equal(t('rounded', { n: 1.4 }), 'exact');
+  for (const [n, expected] of [[1, 'first'], [2, 'second'], [3, 'third'], [11, 'other'], [22, 'second'], [-23, 'third']]) {
+    assert.equal(t('ordinal', { n }), expected);
+  }
+  assert.equal(t('nested', { n: 1 }), '1.000');
+  assert.equal(t('grouped', { n: 12345 }), '12345');
+  assert.equal(t('bigint', { n: 1n }), 'exact');
+  assert.equal(t('invalid', { n: 1 }), 'fallback');
+  assert.equal(t('rounded', { n: 9007199254740993n }), 'fallback');
+  assert.equal(errors.length, 2);
+});

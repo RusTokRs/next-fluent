@@ -206,12 +206,127 @@ function createDateTimeFunction(locale: string, timeZone?: string): FluentFuncti
   };
 }
 
+type NumberOptions = Intl.NumberFormatOptions & { type?: 'cardinal' | 'ordinal' };
+
+class NormalizedFluentNumber extends FluentNumber {}
+
+const MAX_NUMBER_FRACTION_DIGITS = 19;
+const MAX_NUMBER_SIGNIFICANT_DIGITS = 21;
+
+function numberOptionInteger(value: unknown, min: number, max: number): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
+    throw new RangeError('Invalid NUMBER precision');
+  }
+  return value;
+}
+
+// Intl supplies rounding; Fluent supplies the CLDR selector. Materialize
+// rounding once and retain the visible scale so numeric variants, categories
+// and interpolation see the same decimal instead of three different values.
+function checkedNumber(positional: FluentValue[], named: Record<string, FluentValue>): FluentValue {
+  const [arg] = positional;
+  if (positional.length !== 1 || !(arg instanceof FluentNumber || arg instanceof FluentDateTime)) {
+    throw new TypeError('NUMBER requires one numeric argument');
+  }
+  const raw = arg instanceof FluentDateTime ? arg.toNumber() : arg.valueOf();
+  // Exact integer-string carriers are used for bigint display. Only convert
+  // values that fit the safe numeric selector domain.
+  const input = typeof raw === 'string' ? Number(raw) : raw;
+  if (!Number.isFinite(input) || (Number.isInteger(input) && !Number.isSafeInteger(input))) {
+    throw new RangeError('NUMBER input is outside the safe numeric selector range');
+  }
+  const opts: NumberOptions = Object.assign(Object.create(null), arg instanceof FluentNumber ? arg.opts : undefined);
+  const inherited = opts.minimumFractionDigits ?? 0;
+  if (arg instanceof NormalizedFluentNumber) delete opts.maximumFractionDigits;
+  for (const [key, wrapped] of Object.entries(named)) {
+    const value = unwrapFluentValue(wrapped);
+    switch (key) {
+      case 'type':
+        if (value !== 'cardinal' && value !== 'ordinal') throw new TypeError('Invalid NUMBER type');
+        opts.type = value;
+        break;
+      case 'style':
+        if (value !== 'decimal') throw new TypeError('NUMBER supports decimal style; use CURRENCY or PERCENT for display');
+        opts.style = value;
+        break;
+      case 'useGrouping':
+        if (value === 'true' || value === 1 || value === true) opts.useGrouping = true;
+        else if (value === 'false' || value === 0 || value === false) opts.useGrouping = false;
+        else throw new TypeError('Invalid NUMBER grouping');
+        break;
+      case 'minimumIntegerDigits':
+        opts.minimumIntegerDigits = numberOptionInteger(value, 1, 21);
+        break;
+      case 'minimumFractionDigits':
+      case 'maximumFractionDigits':
+        opts[key] = numberOptionInteger(value, 0, MAX_NUMBER_FRACTION_DIGITS);
+        break;
+      case 'minimumSignificantDigits':
+      case 'maximumSignificantDigits':
+        opts[key] = numberOptionInteger(value, 1, MAX_NUMBER_SIGNIFICANT_DIGITS);
+        break;
+      case 'currencyDisplay':
+      case 'unitDisplay':
+        // Previously recognized by upstream, but irrelevant to decimal style.
+        break;
+      default:
+        throw new TypeError('Unsupported NUMBER option');
+    }
+  }
+  if (opts.style !== undefined && opts.style !== 'decimal') {
+    throw new TypeError('NUMBER requires decimal style');
+  }
+  const explicitMin = opts.minimumFractionDigits;
+  const max = opts.maximumFractionDigits;
+  const significant = opts.minimumSignificantDigits !== undefined || opts.maximumSignificantDigits !== undefined;
+  if ((Object.hasOwn(named, 'minimumFractionDigits') || Object.hasOwn(named, 'maximumFractionDigits')) &&
+      significant && (Object.hasOwn(named, 'minimumSignificantDigits') || Object.hasOwn(named, 'maximumSignificantDigits'))) {
+    throw new RangeError('NUMBER cannot mix fraction and significant precision');
+  }
+  if (Object.hasOwn(named, 'minimumFractionDigits') && max !== undefined && explicitMin !== undefined && explicitMin > max) {
+    throw new RangeError('Contradictory NUMBER fraction precision');
+  }
+  const minimum = Math.max(explicitMin ?? 0, inherited);
+  const precision: Intl.NumberFormatOptions = significant ? {
+    minimumSignificantDigits: opts.minimumSignificantDigits ?? 1,
+    maximumSignificantDigits: opts.maximumSignificantDigits ?? MAX_NUMBER_SIGNIFICANT_DIGITS,
+  } : {
+    minimumFractionDigits: Math.min(minimum, max ?? MAX_NUMBER_FRACTION_DIGITS),
+    maximumFractionDigits: max ?? MAX_NUMBER_FRACTION_DIGITS,
+  };
+  // The normalizer is locale independent; the result is later localized by
+  // Fluent with the actual bundle locale and grouping preferences.
+  const normalizer = new Intl.NumberFormat('en-US-u-nu-latn', {
+    ...precision, useGrouping: false, notation: 'standard',
+  });
+  const parts = normalizer.formatToParts(input);
+  const canonical = parts.map((part) => part.value).join('');
+  const value = Number(canonical);
+  const scale = parts.find((part) => part.type === 'fraction')?.value.length ?? 0;
+  if (!Number.isFinite(value) || (Number.isInteger(value) && !Number.isSafeInteger(value)) ||
+      scale > MAX_NUMBER_FRACTION_DIGITS ||
+      (!significant && max === undefined && value !== input) ||
+      normalizer.format(value) !== canonical) {
+    throw new RangeError('NUMBER result is outside the supported decimal range');
+  }
+  // Intl.PluralRules reads type and the same fraction precision as Intl.NumberFormat.
+  // Do not let the default maximum of 3 fraction digits round the value again.
+  return new NormalizedFluentNumber(value, {
+    type: opts.type ?? 'cardinal',
+    useGrouping: opts.useGrouping,
+    minimumIntegerDigits: opts.minimumIntegerDigits,
+    minimumFractionDigits: scale,
+    maximumFractionDigits: scale,
+  } as NumberOptions);
+}
+
 /**
  * Creates standard built-in Intl formatter functions for FluentBundle.
  */
 export function createDefaultFunctions(locale: string, timeZone?: string): Record<string, FluentFunction> {
   return {
     DATETIME: createDateTimeFunction(locale, timeZone),
+    NUMBER: checkedNumber,
     CURRENCY: (positional, named) => {
       const rawVal = unwrapFluentValue(positional[0]);
       const num = displayNumber(rawVal);

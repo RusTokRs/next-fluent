@@ -676,6 +676,15 @@ need a bundle without an explicit zone; zoned wall-time conversion requires
 an explicit offset. Caller-provided bundles and custom DATETIME functions keep
 their own semantics. Native Temporal objects retain Fluent's native handling.
 
+The library's decimal Fluent `NUMBER` supports cardinal/ordinal selection
+(`type: "ordinal"`), grouping, and bounded fraction/significant precision.
+It normalizes the rounded value and visible fraction scale before selection
+so exact variants and plural categories see the displayed number. Minimum
+fraction digits preserve inherited scale unless capped by a maximum.
+Numeric NUMBER inputs/results must fit the safe JS selector domain; exact
+large-integer display remains available via plain interpolation or CURRENCY/
+PERCENT. Use a separate safe count for grammatical selection of larger values.
+
 Fluent ships `NUMBER`, `DATETIME` and other built-ins. Add your own through the
 request config, and every message can call them. Loaded fallback catalogs inherit primary functions for shared names, with their own definitions taking precedence; explicit per-call function overrides win in every catalog:
 

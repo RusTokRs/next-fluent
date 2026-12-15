@@ -152,6 +152,8 @@ function toFluentArgument(value: unknown): FluentVariable | undefined {
     // the double range even Intl cannot represent the value, and the raw digits
     // beat rendering "∞".
     const digits = value.toString();
+    const safe = Number(value);
+    if (Number.isSafeInteger(safe)) return safe;
     // The typings declare `FluentNumber(number)`, but it forwards the value to
     // Intl.NumberFormat, which formats numeric strings exactly (ES2023
     // Intl.NumberFormat v3). A test pins the exact digits, so a change upstream
