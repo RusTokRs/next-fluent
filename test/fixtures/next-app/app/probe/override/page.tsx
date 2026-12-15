@@ -17,19 +17,34 @@ export default async function ResolvedLocaleProbe() {
   const probe = requestHeaders.get('x-probe-resolved-locale');
 
   if (probe === 'instances') {
+    let stage = 'create runtimes';
+    try {
     const a = createI18n({ locales: ['en', 'ru'], defaultLocale: 'en',
       headerName: 'x-instance-a', loadMessages: (locale) => 'hello = A-' + locale });
     const b = createI18n({ locales: ['en', 'ru'], defaultLocale: 'ru',
       headerName: 'x-instance-b', loadMessages: (locale) => 'hello = B-' + locale });
+    stage = 'load instance translators';
     const [first, second] = await Promise.all([a.getTranslations(), b.getTranslations()]);
+    stage = 'read instance locales';
     const aLocale = await a.getLocale();
     const bLocale = await b.getLocale();
+    stage = 'read global request store';
     const globalBefore = getRequestStore().locale ?? 'unset';
+    stage = 'pin request locale';
     setRequestLocale('en', ['en', 'ru']);
     const pinned = await b.getLocale();
     return <main data-instance-a={first('hello')} data-instance-b={second('hello')}
       data-instance-a-locale={aLocale} data-instance-b-locale={bLocale}
       data-instance-global-before={globalBefore} data-instance-pinned={pinned}>instance isolation</main>;
+  
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const digest = typeof error === 'object' && error !== null && 'digest' in error
+        ? String(error.digest)
+        : '';
+      return <main data-instance-error-stage={stage}
+        data-instance-error={message} data-instance-error-digest={digest}>instance probe failed</main>;
+    }
   }
 
   if (probe === 'provider-defaults') {
