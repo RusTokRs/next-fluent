@@ -485,7 +485,14 @@ class Scope {
     }
     const id = JSON.stringify(opts);
     if (!cache[id]) {
-      cache[id] = new ctor(this.bundle.locales, opts);
+      // The three Intl constructor overload sets have no common construct
+      // signature in TypeScript 7. Dispatch to the concrete built-in instead
+      // of casting the union to an unchecked constructor.
+      cache[id] = ctor === Intl.NumberFormat
+        ? new Intl.NumberFormat(this.bundle.locales, opts)
+        : ctor === Intl.DateTimeFormat
+          ? new Intl.DateTimeFormat(this.bundle.locales, opts)
+          : new Intl.PluralRules(this.bundle.locales, opts);
     }
     return cache[id];
   }
