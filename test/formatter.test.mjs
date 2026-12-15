@@ -412,3 +412,46 @@ test('dateTime keeps civil fields independent of the runtime zone', () => {
     clearFormatterCache();
   }
 });
+
+test('Fluent DATETIME uses strict ISO inputs, explicit zones and resolver errors', async () => {
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const source = [
+    'value = { DATETIME($instant, timeStyle: "medium", hourCycle: "h23") }',
+    'explicit = { DATETIME($instant, timeStyle: "medium", hourCycle: "h23", timeZone: "Asia/Tokyo") }',
+    'literal = { DATETIME("2025-01-01T00:15:00+01:00", timeStyle: "medium", hourCycle: "h23", timeZone: "UTC") }',
+    'bad = { DATETIME($instant, timeZone: "Bad/Zone") }',
+    'extra = { DATETIME($instant, $instant) }',
+    'nested = { DATETIME(DATETIME($instant, timeStyle: "medium"), hourCycle: "h23") }',
+    'field = Field',
+    '    .label = { DATETIME($instant, timeStyle: "medium", hourCycle: "h23") }',
+  ].join('\n');
+  const utc = createFluentBundle('en-GB', source, { timeZone: 'UTC' });
+  const tokyo = createFluentBundle('en-GB', source, { timeZone: 'Asia/Tokyo' });
+  assert.notEqual(utc, tokyo);
+  assert.equal(utc, createFluentBundle('en-GB', source, { timeZone: 'UTC' }));
+  const errors = [];
+  const t = createTranslator(utc, {
+    onError: (error) => errors.push(error),
+    getMessageFallback: () => 'fallback',
+  });
+  const args = { instant: new Date('2025-01-01T00:00:00Z') };
+  assert.equal(t('value', args), '00:00:00');
+  assert.equal(t('explicit', args), '09:00:00');
+  assert.equal(t('literal'), '23:15:00');
+  assert.equal(t('nested', args), '00:00:00');
+  assert.equal(t.attrs('field', args).label, '00:00:00');
+  assert.equal(createTranslator(tokyo)('value', args), '09:00:00');
+  for (const instant of ['2025-02-30T00:00:00Z', 0.5, '2025-11-02T01:30:00', 253402300800000]) {
+    assert.equal(t('value', { instant }), 'fallback');
+  }
+  assert.equal(t('bad', args), 'fallback');
+  assert.equal(t('extra', args), 'fallback');
+  assert.equal(errors.length, 6);
+  const fallback = createTranslator(createFluentBundle('de', 'other = Other'), {
+    fallbackBundle: tokyo,
+  });
+  assert.equal(fallback('value', args), '09:00:00');
+  const civil = createTranslator(createFluentBundle('en-GB',
+    'date = { DATETIME($date, dateStyle: "long") }'));
+  assert.equal(civil('date', { date: '2025-01-01' }), '1 January 2025');
+});

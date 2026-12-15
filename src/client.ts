@@ -206,10 +206,11 @@ export function FluentProvider({
       return createFluentBundle(locale, normalizedMessages, {
         functions: stableFunctions,
         useIsolating,
+        timeZone,
       });
     }
     return normalizedMessages;
-  }, [locale, normalizedMessages, stableFunctions, useIsolating]);
+  }, [locale, normalizedMessages, stableFunctions, useIsolating, timeZone]);
 
   const fallbackBundle = useMemo<FluentBundle | null>(() => {
     if (normalizedFallbackMessages === undefined) return null;
@@ -219,10 +220,11 @@ export function FluentProvider({
       return createFluentBundle(fLocale, normalizedFallbackMessages, {
         functions: stableFunctions,
         useIsolating,
+        timeZone,
       });
     }
     return normalizedFallbackMessages;
-  }, [fallbackLocale, normalizedFallbackMessages, stableFunctions, useIsolating]);
+  }, [fallbackLocale, normalizedFallbackMessages, stableFunctions, useIsolating, timeZone]);
 
   const resolvedFallbackBundles = useMemo<readonly FluentBundle[] | undefined>(() => {
     const resolved: FluentBundle[] = [];
@@ -236,6 +238,7 @@ export function FluentProvider({
       resolved.push(createFluentBundle(catalog.locale, source, {
         functions: stableFunctions,
         useIsolating,
+        timeZone,
       }));
     }
     if (fallbackBundles) {
@@ -245,7 +248,7 @@ export function FluentProvider({
       }
     }
     return resolved.length > 0 ? resolved : undefined;
-  }, [fallbackBundles, fallbackBundle, fallbackCatalogs, stableFunctions, useIsolating]);
+  }, [fallbackBundles, fallbackBundle, fallbackCatalogs, stableFunctions, useIsolating, timeZone]);
 
   const value = useMemo(
     () => ({

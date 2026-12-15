@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Fluent DATETIME runtime)
+
+- Validate DATETIME inputs using the shared temporal parser, accept explicit timeZone options, carry request/provider zones through primary and fallback bundles, and include the zone in bundle cache identity. Report refused inputs/options through Fluent resolver diagnostics.
+
 ### Fixed (Strict temporal input)
 
 - Validate ISO calendar fields, explicit offsets and integral milliseconds before Intl formatting; reject invalid or out-of-range values, and preserve unzoned civil fields independently of the runtime zone. Require explicit instants for zone conversion instead of guessing a DST mapping.

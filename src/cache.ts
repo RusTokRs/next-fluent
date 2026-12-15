@@ -5,6 +5,8 @@ import { canonicalizeLocale } from './utils';
 
 export interface CreateFluentBundleOptions {
   useIsolating?: boolean;
+  /** Default zone for DATETIME instants in this bundle. */
+  timeZone?: string;
   functions?: Record<string, FluentFunction>;
   disableCache?: boolean;
 }
@@ -166,6 +168,10 @@ export function getCachedFluentBundle(
   if (!canonicalLocale) throw new Error('[next-fluent] Invalid Fluent bundle locale.');
   const ftlSource = normalizeSource(rawSource);
   const useIsolating = options.useIsolating ?? true;
+  const timeZone = options.timeZone;
+  if (timeZone !== undefined && typeof timeZone !== 'string') {
+    throw new TypeError('[next-fluent] Bundle timeZone must be a string.');
+  }
   // Snapshot the function table once: its object identity can stay stable while
   // callers replace entries, so cache identity must include each current value.
   const functionTable = options.functions;
@@ -179,7 +185,8 @@ export function getCachedFluentBundle(
   const bucket = cacheEnabled && hasCustomFunctions && functionTable
     ? getFunctionBundleCache(functionTable)
     : undefined;
-  const cacheKey = `${bucket?.id ?? 0}:${canonicalLocale}:iso=${useIsolating}:fn=${functionSignature ?? 'uncacheable'}:${sourceHash}`;
+  const cacheKey = JSON.stringify([bucket?.id ?? 0, canonicalLocale, useIsolating,
+    functionSignature ?? 'uncacheable', timeZone, sourceHash]);
   const cached = !cacheEnabled
     ? undefined
     : bucket ? bucket.entries.get(cacheKey) : bundleCache.get(cacheKey);
@@ -188,7 +195,7 @@ export function getCachedFluentBundle(
     return cached.bundle;
   }
 
-  const defaultFunctions = createDefaultFunctions(canonicalLocale);
+  const defaultFunctions = createDefaultFunctions(canonicalLocale, timeZone);
   const bundle = new FluentBundle(canonicalLocale, {
     useIsolating,
     functions: {

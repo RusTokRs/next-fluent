@@ -659,7 +659,17 @@ strings up to 256 characters through Intl, without coercing fractional values
 through binary64. Intl still applies the requested fraction precision; pass an
 explicit precision for monetary display and keep numeric selectors separate.
 
-Fluent ships `NUMBER`, `DATETIME`, `PLURAL` and friends. Add your own through the
+The library's Fluent `DATETIME` validates Date objects, integral timestamps and
+strict ISO strings using the same parser as `dateTime()`. It accepts an explicit
+`timeZone` option, otherwise inherits the request/provider zone for instant
+formatting (standalone bundles default to UTC). Fallback catalog language
+changes do not change the request zone. Invalid inputs/options reach Fluent's
+formatting-error channel rather than rendering a guessed instant. Civil inputs
+need a bundle without an explicit zone; zoned wall-time conversion requires
+an explicit offset. Caller-provided bundles and custom DATETIME functions keep
+their own semantics. Native Temporal objects retain Fluent's native handling.
+
+Fluent ships `NUMBER`, `DATETIME` and other built-ins. Add your own through the
 request config, and every message can call them. Loaded fallback catalogs inherit primary functions for shared names, with their own definitions taking precedence; explicit per-call function overrides win in every catalog:
 
 ```ts

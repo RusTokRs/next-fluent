@@ -1,4 +1,5 @@
-import type { FluentFunction, FluentValue } from '@fluent/bundle';
+import { FluentDateTime, FluentNumber, type FluentFunction, type FluentValue } from '@fluent/bundle';
+import { DATE_TIME_OPTIONS, parseTemporalInput, hasTimeFields, isSupportedDisplayYear, type TemporalInput } from './temporal';
 import { LRUCache } from './lru';
 
 /**
@@ -125,11 +126,73 @@ function percentFallback(value: number | bigint | string): string {
   return `${negative ? '-' : ''}${whole}${rest ? '.' + rest : ''}%`;
 }
 
+// Retain Fluent's typed date result (including nested DATETIME/NUMBER calls)
+// while preserving the distinction between a civil value and an instant.
+class ValidatedFluentDateTime extends FluentDateTime {
+  constructor(date: Date, opts: Intl.DateTimeFormatOptions, readonly kind: TemporalInput['kind']) {
+    super(date, opts);
+  }
+}
+
+function createDateTimeFunction(locale: string, timeZone?: string): FluentFunction {
+  return (positional, named) => {
+    const [arg] = positional;
+    if (positional.length !== 1) throw new TypeError('DATETIME requires one argument');
+    let raw = unwrapFluentValue(arg);
+    // Bigint arguments are carried by FluentNumber as exact integer strings.
+    if (arg instanceof FluentNumber && typeof raw === 'string' &&
+        raw.length <= 17 && /^-?\d+$/.test(raw)) raw = Number(raw);
+    const options = Object.assign(Object.create(null) as Intl.DateTimeFormatOptions,
+      arg instanceof FluentDateTime ? arg.opts : undefined);
+    for (const [key, value] of Object.entries(named)) {
+      if (!DATE_TIME_OPTIONS.some((name) => name === key)) {
+        throw new TypeError('Unsupported DATETIME option');
+      }
+      Object.defineProperty(options, key, {
+        value: unwrapFluentValue(value), enumerable: true, configurable: true, writable: true,
+      });
+    }
+    if (typeof raw !== 'string' && typeof raw !== 'number' && !(raw instanceof Date)) {
+      // Keep native Temporal support for callers supplying a FluentDateTime
+      // containing a Temporal object. The strict ISO contract covers Date,
+      // numeric timestamps and strings, not native Temporal objects.
+      if (arg instanceof FluentDateTime && raw && typeof raw === 'object') {
+        options.timeZone ??= timeZone;
+        new Intl.DateTimeFormat(locale, options);
+        return new FluentDateTime(arg, options);
+      }
+      throw new TypeError('Invalid DATETIME argument');
+    }
+    const temporal = parseTemporalInput(raw);
+    if (!temporal) throw new RangeError('Invalid DATETIME input');
+    const kind = arg instanceof ValidatedFluentDateTime ? arg.kind : temporal.kind;
+    if (kind !== 'instant') {
+      const inheritedCivil = arg instanceof ValidatedFluentDateTime && arg.kind !== 'instant';
+      if (timeZone !== undefined || Object.hasOwn(named, 'timeZone') ||
+          (!inheritedCivil && options.timeZone !== undefined) ||
+          (kind === 'date' && hasTimeFields(options))) {
+        throw new RangeError('DATETIME civil input cannot supply requested time or zone');
+      }
+      options.timeZone = 'UTC';
+    } else {
+      options.timeZone ??= timeZone ?? 'UTC';
+    }
+    // Validate eagerly, including calls nested in another function, so the
+    // Fluent resolver reports an error instead of returning a fallback string.
+    const formatter = new Intl.DateTimeFormat(locale, options);
+    if (!isSupportedDisplayYear(temporal.date, formatter)) {
+      throw new RangeError('DATETIME input is outside the supported year range');
+    }
+    return new ValidatedFluentDateTime(temporal.date, options, kind);
+  };
+}
+
 /**
  * Creates standard built-in Intl formatter functions for FluentBundle.
  */
-export function createDefaultFunctions(locale: string): Record<string, FluentFunction> {
+export function createDefaultFunctions(locale: string, timeZone?: string): Record<string, FluentFunction> {
   return {
+    DATETIME: createDateTimeFunction(locale, timeZone),
     CURRENCY: (positional, named) => {
       const rawVal = unwrapFluentValue(positional[0]);
       const num = displayNumber(rawVal);

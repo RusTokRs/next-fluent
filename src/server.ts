@@ -170,7 +170,7 @@ function mergeFluentFunctions(
 function createServerBundle(
   locale: string,
   source: MessageSource,
-  options: { functions?: Record<string, FluentFunction>; useIsolating?: boolean }
+  options: { functions?: Record<string, FluentFunction>; useIsolating?: boolean; timeZone?: string }
 ): FluentBundle {
   const normalized = toFluentSource(source);
   warnAboutDroppedEntries(locale, normalized);
@@ -852,7 +852,10 @@ async function translateForLocale(
   onError ??= config?.onError ?? requestDefaults?.onError;
   getMessageFallback ??= config?.getMessageFallback ?? requestDefaults?.getMessageFallback;
   const mergedFunctions = mergeFluentFunctions(config?.functions, customFunctions);
-  const bundleOptions = { functions: mergedFunctions, useIsolating };
+  // All catalogs in one translation use the primary request zone. A fallback
+  // changes language, not the instant's display context.
+  const timeZone = config?.timeZone ?? requestDefaults?.timeZone ?? getSystemTimeZone();
+  const bundleOptions = { functions: mergedFunctions, useIsolating, timeZone };
   const messageSource = explicitMessages !== undefined ? explicitMessages : config?.messages ?? '';
   // Bundle identity, exact source equality, function identities, LRU bounds and
   // clearBundleCache() invalidation all belong to the shared bundle cache.
@@ -891,6 +894,7 @@ async function translateForLocale(
         return createServerBundle(resolvedFallbackLocale, fbConfig.messages, {
           functions: fallbackFunctions,
           useIsolating,
+          timeZone,
         });
       })
     );
