@@ -182,6 +182,18 @@ function createDateTimeFunction(locale: string, timeZone?: string): FluentFuncti
         value: unwrapFluentValue(value), enumerable: true, configurable: true, writable: true,
       });
     }
+    // Validate inherited and explicit options alike. Intl ignores unknown
+    // own fields and coerces many non-string options; neither is a valid
+    // portable Fluent preference.
+    for (const [key, value] of Object.entries(options)) {
+      if (value === undefined) continue;
+      if (!DATE_TIME_OPTIONS.some(name => name === key)) {
+        throw new TypeError('Unsupported inherited DATETIME option');
+      }
+      if (key !== 'hour12' && key !== 'fractionalSecondDigits' && typeof value !== 'string') {
+        throw new TypeError('Invalid DATETIME option type');
+      }
+    }
     // Normalize the effective option table, not just authored arguments.
     // A caller-owned FluentDateTime can carry the same string/numeric flags
     // as FTL, and nested calls can inherit them. Intl treats "false" as true.

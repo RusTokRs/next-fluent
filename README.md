@@ -720,7 +720,11 @@ are provided. An implicit default is not inherited as an explicit style by
 nested DATETIME calls. Explicit Intl component fields remain a Next extension.
 For instant inputs specify the intended zone when portable output is required.
 Civil inputs cannot be zoned in either Fluent runtime; the direct Rust
-wall-time formatter is a separate API. This changes the default of Fluent
+wall-time formatter is a separate API. Rust catalog identity strips Unicode
+extensions, whereas Next bundle locales retain them. For portable catalogs
+specify calendar, numberingSystem and hourCycle explicitly. Unknown inherited
+DATETIME options and non-string presentation fields are rejected.
+This changes the default of Fluent
 DATETIME only; the standalone `dateTime()` helper is unchanged.
 
 Decimal NUMBER does not accept date values or irrelevant currency/unit display

@@ -1456,3 +1456,69 @@ scaled = { NUMBER($n, minimumFractionDigits: 2) ->
     assert.equal(t(key, { n }), expected, locale + ' ' + key + ' ' + n);
   }
 });
+
+test('DATETIME honors shared explicit calendars and numbering systems without cache contamination', async () => {
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const source = `
+gregory = { DATETIME($date, dateStyle: "long", calendar: "gregory", numberingSystem: "latn") }
+buddhist = { DATETIME($date, dateStyle: "long", calendar: "buddhist", numberingSystem: "latn") }
+japanese = { DATETIME($date, dateStyle: "long", calendar: "japanese", numberingSystem: "latn") }
+islamic = { DATETIME($date, dateStyle: "long", calendar: "islamic-civil", numberingSystem: "latn") }
+latin = { DATETIME($date, timeStyle: "short", hourCycle: "h23", numberingSystem: "latn") }
+arabic = { DATETIME($date, timeStyle: "short", hourCycle: "h23", numberingSystem: "arab") }
+extended = { DATETIME($date, timeStyle: "short", hourCycle: "h23", numberingSystem: "arabext") }
+devanagari = { DATETIME($date, timeStyle: "short", hourCycle: "h23", numberingSystem: "deva") }
+nested = { DATETIME(DATETIME($date, dateStyle: "long", calendar: "buddhist", numberingSystem: "arab"), calendar: "gregory", numberingSystem: "latn") }
+`;
+  const instant = '2025-01-15T16:09:00Z';
+  for (const locale of ['en-US', 'en-US-u-ca-buddhist-hc-h12-nu-arab']) {
+    const errors = [];
+    const t = createTranslator(createFluentBundle(locale, source, { useIsolating: false }), {
+      onError: error => errors.push(error),
+      getMessageFallback: () => 'fallback',
+    });
+    for (const [key, calendar, year] of [
+      ['gregory', 'gregory', '2025'],
+      ['buddhist', 'buddhist', '2568'],
+      ['japanese', 'japanese', '7'],
+      ['islamic', 'islamic-civil', '1446'],
+      ['nested', 'gregory', '2025'],
+    ]) {
+      const actual = t(key, { date: instant });
+      assert.equal(actual, new Intl.DateTimeFormat(locale, {
+        dateStyle: 'long', calendar, numberingSystem: 'latn', timeZone: 'UTC',
+      }).format(new Date(instant)));
+      assert.ok(actual.includes(year), key);
+    }
+    for (const [key, expected] of [
+      ['latin', '16:09'], ['arabic', '١٦:٠٩'], ['extended', '۱۶:۰۹'], ['devanagari', '१६:०९'],
+    ]) {
+      assert.equal(t(key, { date: instant }), expected, key);
+    }
+    assert.equal(t('gregory', { date: instant }), t('nested', { date: instant }));
+    assert.deepEqual(errors, []);
+  }
+});
+
+test('DATETIME rejects unknown inherited and non-string formatting options', async () => {
+  const { FluentDateTime } = await import('@fluent/bundle');
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const date = new Date('2025-01-15T16:09:00Z');
+  const errors = [];
+  const t = createTranslator(createFluentBundle('en-US', `
+value = { DATETIME($date, dateStyle: "long") }
+bad = { DATETIME($date, year: 2025) }
+`, { useIsolating: false }), {
+    onError: error => errors.push(error),
+    getMessageFallback: () => 'fallback',
+  });
+  for (const opts of [
+    { unknownOption: 'x' }, { calendar: 123 }, { numberingSystem: true }, { weekday: 1 },
+  ]) {
+    assert.equal(t('value', { date: new FluentDateTime(date, opts) }), 'fallback');
+  }
+  assert.equal(t('bad', { date }), 'fallback');
+  assert.equal(errors.length, 5);
+  assert.equal(t('value', { date: new FluentDateTime(date, { calendar: 'buddhist' }) }),
+    new Intl.DateTimeFormat('en-US', { calendar: 'buddhist', dateStyle: 'long', timeZone: 'UTC' }).format(date));
+});

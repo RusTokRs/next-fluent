@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed (Formatter parity)
 
+- Fluent DATETIME validates inherited option keys and presentation types before Intl can ignore or coerce them. Add shared calendar and numbering-system regression scenarios.
+
 - Fluent DATETIME defaults to a medium date without inheriting implicit presentation styles into nested calls. Decimal NUMBER rejects dates and irrelevant currency/unit display options. Catalog checking diagnoses incompatible direct built-in compositions and display-only selectors while respecting custom overrides.
 
 - CURRENCY/PERCENT preserve authored decimal scale by default (percent after scaling by 100); explicit minimum pads, explicit maximum rounds. Values beyond Intl's 100-fraction-digit output capacity fail unless an explicit maximum allows rounding. This changes omitted-precision display defaults; applications that need fixed monetary minor-unit precision must pass it explicitly.
