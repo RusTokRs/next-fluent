@@ -514,3 +514,44 @@ test('dateTime and Fluent DATETIME reject silently discarded preferences', async
     clearFormatterCache();
   }
 });
+
+test('Fluent DATETIME honors calendar overrides and literal hour12 booleans', async () => {
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const source = [
+    'calendar = { DATETIME($instant, calendar: "gregory", numberingSystem: "latn", dateStyle: "long") }',
+    'default = { DATETIME($instant, dateStyle: "long") }',
+    'twenty-four = { DATETIME($instant, hour12: "false", hourCycle: "h12", timeStyle: "short") }',
+    'twelve = { DATETIME($instant, hour12: "true", hourCycle: "h23", timeStyle: "short") }',
+    'numeric-false = { DATETIME($instant, hour12: 0, timeStyle: "short") }',
+    'nested = { DATETIME(DATETIME($instant, calendar: "buddhist", numberingSystem: "arab", dateStyle: "long"), calendar: "gregory", numberingSystem: "latn") }',
+    'invalid-hour = { DATETIME($instant, hour12: "nope", timeStyle: "short") }',
+    'invalid-calendar = { DATETIME($instant, calendar: 123, dateStyle: "long") }',
+    'invalid-numbering = { DATETIME($instant, numberingSystem: 123, dateStyle: "long") }',
+  ].join('\n');
+  const locale = 'en-u-ca-buddhist-hc-h23-nu-arab';
+  const timeZone = 'UTC';
+  const instant = new Date('2025-01-15T16:09:00Z');
+  const args = { instant };
+  const errors = [];
+  const t = createTranslator(createFluentBundle(locale, source, { timeZone }), {
+    onError: (error) => errors.push(error),
+    getMessageFallback: () => 'fallback',
+  });
+  const expected = (options) => new Intl.DateTimeFormat(locale, { ...options, timeZone }).format(instant);
+  for (const [key, options] of [
+    ['calendar', { calendar: 'gregory', numberingSystem: 'latn', dateStyle: 'long' }],
+    ['default', { dateStyle: 'long' }],
+    ['twenty-four', { hour12: false, hourCycle: 'h12', timeStyle: 'short' }],
+    ['twelve', { hour12: true, hourCycle: 'h23', timeStyle: 'short' }],
+    ['numeric-false', { hour12: false, timeStyle: 'short' }],
+    ['nested', { calendar: 'gregory', numberingSystem: 'latn', dateStyle: 'long' }],
+    ['default', { dateStyle: 'long' }],
+    ['calendar', { calendar: 'gregory', numberingSystem: 'latn', dateStyle: 'long' }],
+  ]) {
+    assert.equal(t(key, args), expected(options), key);
+  }
+  for (const key of ['invalid-hour', 'invalid-calendar', 'invalid-numbering']) {
+    assert.equal(t(key, args), 'fallback', key);
+  }
+  assert.equal(errors.length, 3);
+});

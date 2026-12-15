@@ -148,8 +148,21 @@ function createDateTimeFunction(locale: string, timeZone?: string): FluentFuncti
       if (!DATE_TIME_OPTIONS.some((name) => name === key)) {
         throw new TypeError('Unsupported DATETIME option');
       }
+      let option = unwrapFluentValue(value);
+      // Fluent named arguments are strings or numbers, not JS booleans.
+      // In particular Intl's ToBoolean("false") is true, so normalize before
+      // the options are passed to Intl or inherited by a nested DATETIME.
+      if (key === 'hour12') {
+        if (option === 'true' || option === 1 || option === true) option = true;
+        else if (option === 'false' || option === 0 || option === false) option = false;
+        else throw new TypeError('DATETIME hour12 must be true, false, 1 or 0');
+      } else if (key === 'calendar' || key === 'numberingSystem' || key === 'hourCycle') {
+        if (typeof option !== 'string') {
+          throw new TypeError('DATETIME calendar, numberingSystem and hourCycle must be strings');
+        }
+      }
       Object.defineProperty(options, key, {
-        value: unwrapFluentValue(value), enumerable: true, configurable: true, writable: true,
+        value: option, enumerable: true, configurable: true, writable: true,
       });
     }
     if (typeof raw !== 'string' && typeof raw !== 'number' && !(raw instanceof Date)) {

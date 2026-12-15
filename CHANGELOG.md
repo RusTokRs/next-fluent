@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Fluent calendar options)
+
+- Interpret DATETIME hour12 string/numeric literals as actual booleans and reject malformed calendar, hour-cycle and numbering-system option types before Intl coercion. Cover nested calendar overrides and repeated cache lookups.
+
 ### Fixed (Calendar preferences)
 
 - Detect ignored date/time calendar, numbering-system and hour-cycle preferences in both the formatter and Fluent DATETIME instead of silently displaying a different calendar. Preserve Intl option precedence and normal CLDR locale fallback.
