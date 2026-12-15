@@ -266,3 +266,19 @@ test('raw UTF-8 byte and canonical alias expansion bounds apply to all locale lo
   assert.equal(normalizeLocaleTag(alias), undefined);
   assert.equal(resolveAcceptLanguage(alias + ',en;q=0.5', ['en']), 'en');
 });
+
+test('malformed locale cannot mask ranked wildcards, aliases or exclusions', async () => {
+  const { parseAcceptLanguage, acceptedLanguageRanges } = await import('../dist/utils.js');
+  const header = 'sl-rozaj-ROZAJ, iw;q=0.2, he;q=0.8, *;q=0.7, de;q=0, en;q=0.5';
+  assert.deepEqual(parseAcceptLanguage(header), [
+    { range: 'he', qualityThousandths: 800 },
+    { range: null, qualityThousandths: 700 },
+    { range: 'en', qualityThousandths: 500 },
+    { range: 'he', qualityThousandths: 200 },
+    { range: 'de', qualityThousandths: 0 },
+  ]);
+  assert.deepEqual(acceptedLanguageRanges(header), ['he', 'en']);
+  assert.equal(resolveAcceptLanguage(header, ['he', 'fr', 'de', 'en']), 'he');
+  assert.equal(resolveAcceptLanguage(header, ['de', 'fr', 'en'], 'de'), 'fr');
+  assert.equal(resolveAcceptLanguage(header, ['de', 'en'], 'de'), 'en');
+});

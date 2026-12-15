@@ -165,3 +165,22 @@ test('regional parent parity keeps equivalent spellings ahead of the next parent
     ['en-Cyrl', 'en']
   );
 });
+
+test('undetermined languages preserve only exact and extension-free catalog identities', () => {
+  // Mirrors the Rust structural lookup boundary, not the host default policy.
+  for (const [requested, exact] of [
+    ['und', 'und'],
+    ['und-CA', 'und-CA'],
+    ['und-Arab-IR', 'und-Arab-IR'],
+    ['und-Zzzz-ZZ', 'und-Zzzz-ZZ'],
+    ['und-CA-u-nu-latn', 'und-CA'],
+  ]) {
+    const unrelated = ['und', 'und-Arab', 'en', 'ar', 'fa', 'ca-CA'].filter(
+      (locale) => locale !== exact
+    );
+    assert.equal(matchSupportedLocale(requested, unrelated), undefined);
+    assert.equal(matchSupportedLocale(requested, [...unrelated, exact]), exact);
+    assert.equal(resolveAcceptLanguage(requested, unrelated), undefined);
+    assert.deepEqual(automaticCatalogFallbacks(requested, unrelated, 'en'), ['en']);
+  }
+});
