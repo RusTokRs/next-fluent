@@ -235,7 +235,7 @@ function checkedNumber(positional: FluentValue[], named: Record<string, FluentVa
   if (positional.length !== 1 || !(arg instanceof FluentNumber || arg instanceof FluentDateTime)) {
     throw new TypeError('NUMBER requires one numeric argument');
   }
-  const raw = arg instanceof FluentDateTime ? arg.toNumber() : arg.valueOf();
+  const raw: unknown = arg instanceof FluentDateTime ? arg.toNumber() : arg.valueOf();
   // Only the canonical integer-string carriers used for bigint display may
   // enter the numeric domain. A caller-supplied decimal string wrapper could
   // otherwise round to a different value before the precision check.
