@@ -707,3 +707,32 @@ test('non-hour timezone transitions and strict ISO boundaries preserve instants'
     assert.equal(parseTemporalInput(invalid), undefined, invalid);
   }
 });
+
+test('NUMBER preserves fractional CLDR operands across regional and rare plural rules', async () => {
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const select = minimum => ' { NUMBER($n, minimumFractionDigits: ' + minimum + ') ->\n'
+    + '    [zero] zero\n    [one] one\n    [two] two\n    [few] few\n    [many] many\n   *[other] other\n}\n';
+  const source = 'category =' + select(0) + 'scaled =' + select(2);
+  const cases = [
+    ['en', 'category', 1.0001, 'other'],
+    ['en', 'category', -1, 'one'],
+    ['sl', 'scaled', 1, 'few'],
+    ['sl', 'category', 2, 'two'],
+    ['sl', 'category', 3, 'few'],
+    ['lv', 'category', 0, 'zero'],
+    ['lv', 'scaled', 0.11, 'zero'],
+    ['lv', 'scaled', 0.21, 'one'],
+    ['cy', 'category', 0, 'zero'],
+    ['cy', 'category', 3, 'few'],
+    ['cy', 'category', 6, 'many'],
+    ['pl', 'category', 12, 'many'],
+    ['pl', 'category', 22, 'few'],
+    ['pl', 'scaled', 2, 'other'],
+    ['pt-PT', 'category', 0, 'other'],
+    ['pt-BR', 'category', 0, 'one'],
+  ];
+  for (const [locale, key, n, expected] of cases) {
+    const t = createTranslator(createFluentBundle(locale, source));
+    assert.equal(t(key, { n }), expected, locale + ' ' + key + ' ' + n);
+  }
+});
