@@ -701,7 +701,11 @@ Both require
 an explicit three-letter uppercase currency code and reject invalid decimal
 strings, arity, unknown options and invalid precision via Fluent's error
 channel. Next still supports finite safe numeric and bigint currency inputs,
-explicit currency rounding and alternate currency display styles as extensions.
+explicit currency rounding and code-only currency display as extensions.
+The shared Rust/Next currency modes are `symbol`, `narrowSymbol` and `name`,
+using exact major-unit decimal strings and domain-supplied scale. Currency
+names use locale-dependent plural rules and data; missing-name fallback may
+differ between Intl and ICU4X.
 Exact bigint operands retain their wider integer domain (including values
 beyond binary64 magnitude); the 256-character limit applies to plain decimal
 strings, not exact integer-string FluentNumber carriers.

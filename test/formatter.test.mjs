@@ -1772,3 +1772,33 @@ nested = { DATETIME(DATETIME($date, hour: "2-digit", minute: "2-digit", hourCycl
     }
   }
 });
+
+
+test('Fluent currency symbol widths and localized names preserve exact decimal scale', async () => {
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const source = `
+symbol = { CURRENCY($amount, currency: "CAD", currencyDisplay: "symbol") }
+narrow = { CURRENCY($amount, currency: "CAD", currencyDisplay: "narrowSymbol") }
+name = { CURRENCY($amount, currency: "USD", currencyDisplay: "name") }
+alias = { NUMBER($amount, style: "currency", currency: "USD", currencyDisplay: "name") }
+code = { CURRENCY($amount, currency: "CAD", currencyDisplay: "code") }
+invalid = { CURRENCY($amount, currency: "CAD", currencyDisplay: "invalid") }
+`;
+  for (const disableCache of [false, true]) {
+    const t = createTranslator(createFluentBundle('en-US', source, { disableCache, useIsolating: false }), {
+      onError: () => {},
+      getMessageFallback: () => 'fallback',
+    });
+    for (const [key, amount, expected] of [
+      ['symbol', '12.3400', 'CA$12.3400'],
+      ['narrow', '12.3400', '$12.3400'],
+      ['name', '1', '1 US dollar'],
+      ['name', '2.00', '2.00 US dollars'],
+      ['alias', '9007199254740993.2500', '9,007,199,254,740,993.2500 US dollars'],
+      ['code', '12.3400', 'CAD 12.3400'],
+    ]) {
+      assert.equal(t(key, { amount }).replace(/[\u00a0\u202f]/g, ' '), expected, key);
+    }
+    assert.equal(t('invalid', { amount: '12.3400' }), 'fallback');
+  }
+});
