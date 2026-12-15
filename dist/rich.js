@@ -185,12 +185,10 @@ function parseRichText(text, values, markup) {
   if (lastIndex < text.length) {
     stack[stack.length - 1].children.push(text.slice(lastIndex));
   }
-  while (stack.length > 1) {
-    const unclosed = stack.pop();
-    stack[stack.length - 1].children.push(
-      unclosed.opening ?? `<${unclosed.tag}>`,
-      ...unclosed.children
-    );
+  for (let index = 1; index < stack.length; index++) {
+    const unclosed = stack[index];
+    root.children.push(unclosed.opening ?? `<${unclosed.tag}>`);
+    for (const child of unclosed.children) root.children.push(child);
   }
   if (root.children.length === 0) return "";
   if (root.children.length === 1) return root.children[0];

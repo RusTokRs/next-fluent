@@ -18,8 +18,10 @@ var __copyProps = (to, from, except, desc) => {
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 var catalog_exports = {};
 __export(catalog_exports, {
+  MAX_JSON_DEPTH: () => MAX_JSON_DEPTH,
   isFluentSourceArray: () => isFluentSourceArray,
   isJsonCatalog: () => isJsonCatalog,
+  jsonCatalogEntries: () => jsonCatalogEntries,
   jsonToFluent: () => jsonToFluent,
   renderFluentPattern: () => renderFluentPattern,
   stripCatalogBom: () => stripCatalogBom,
@@ -68,6 +70,31 @@ function escapeLiteral(text) {
 function needsQuoting(text) {
   return text === "" || text !== text.trim() || /[{}"\\]/.test(text) || /^[.#*[]/.test(text);
 }
+function quoteLiteral(text) {
+  return '{ "' + escapeLiteral(text) + '" }';
+}
+function renderLiteralRun(text) {
+  if (!/<\/?[a-zA-Z][a-zA-Z0-9_-]*\s*\/?>/.test(text)) return quoteLiteral(text);
+  let out = "";
+  for (const part of text.split(/([{}])/)) {
+    if (!part) continue;
+    if (!/<\/?[a-zA-Z][a-zA-Z0-9_-]*\s*\/?>/.test(part)) {
+      out += quoteLiteral(part);
+      continue;
+    }
+    const body = part.trim();
+    const start = part.indexOf(body);
+    if (start > 0) out += quoteLiteral(part.slice(0, start));
+    if (/^[.#*[]/.test(body)) {
+      out += quoteLiteral(body[0]) + body.slice(1);
+    } else {
+      out += body;
+    }
+    const end = start + body.length;
+    if (end < part.length) out += quoteLiteral(part.slice(end));
+  }
+  return out;
+}
 function renderInline(text) {
   if (!needsQuoting(text)) return text;
   let out = "";
@@ -76,12 +103,12 @@ function renderInline(text) {
   VARIABLE.lastIndex = 0;
   while ((match = VARIABLE.exec(text)) !== null) {
     const literal = text.slice(last, match.index);
-    if (literal !== "") out += `{ "${escapeLiteral(literal)}" }`;
+    if (literal !== "") out += renderLiteralRun(literal);
     out += match[1] === void 0 ? `{ "${match[0][1]}" }` : `{ $${match[1]} }`;
     last = match.index + match[0].length;
   }
   const tail = text.slice(last);
-  if (tail !== "") out += `{ "${escapeLiteral(tail)}" }`;
+  if (tail !== "") out += renderLiteralRun(tail);
   return out === "" ? '{ "" }' : out;
 }
 function renderFluentPattern(text) {
@@ -104,6 +131,16 @@ function normalizeId(segment, path) {
   return id;
 }
 const MAX_JSON_DEPTH = 32;
+function jsonCatalogEntries(value) {
+  return Object.keys(value).map((key) => {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (!descriptor || !("value" in descriptor)) {
+      throw invalid("JSON catalog properties must be own data properties, not accessors.", key);
+    }
+    const entry = descriptor.value;
+    return [key, entry];
+  });
+}
 function declareId(seen, id, path) {
   const existing = seen.get(id);
   if (existing !== void 0) {
@@ -144,7 +181,7 @@ function walk(value, id, path, out, depth = 0, seen = /* @__PURE__ */ new Map())
       path
     );
   }
-  const entries = Object.entries(value);
+  const entries = jsonCatalogEntries(value);
   if (entries.length === 0) {
     throw invalid(
       `JSON catalog value at "${path}" is an empty object. Every message needs a value (\`""\`), at least one attribute, or nested messages.`,
@@ -216,7 +253,7 @@ function jsonToFluent(catalog) {
   }
   const out = [];
   const seen = /* @__PURE__ */ new Map();
-  for (const [key, value] of Object.entries(catalog)) {
+  for (const [key, value] of jsonCatalogEntries(catalog)) {
     walk(value, normalizeId(key, key), key, out, 0, seen);
   }
   return out.length > 0 ? `${out.join("\n")}
@@ -238,8 +275,10 @@ function toFluentSource(messages) {
 }
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
+  MAX_JSON_DEPTH,
   isFluentSourceArray,
   isJsonCatalog,
+  jsonCatalogEntries,
   jsonToFluent,
   renderFluentPattern,
   stripCatalogBom,

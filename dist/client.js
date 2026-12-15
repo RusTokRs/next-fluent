@@ -80,7 +80,7 @@ function FluentProvider({
   const stableFunctions = useStableFunctions(functions);
   const stableDefaults = useMemo(() => snapshotRichTranslationValues(defaultTranslationValues), [defaultTranslationValues]);
   const stableFormats = useMemo(() => cloneFormats(formats), [formats]);
-  const nowInstant = now?.getTime();
+  const nowInstant = now === void 0 ? void 0 : Date.prototype.getTime.call(now);
   if (nowInstant !== void 0 && !Number.isFinite(nowInstant)) {
     throw new Error('[next-fluent] Provider "now" must be a valid Date.');
   }

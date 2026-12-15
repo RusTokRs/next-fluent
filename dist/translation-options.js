@@ -43,7 +43,7 @@ function snapshotRichTranslationValues(values) {
   if (values === void 0) return void 0;
   const entries = Object.entries(values).map(([key, value]) => [
     key,
-    value instanceof Date ? new Date(value.getTime()) : value
+    value instanceof Date ? new Date(Date.prototype.getTime.call(value)) : value
   ]);
   return Object.fromEntries(entries);
 }

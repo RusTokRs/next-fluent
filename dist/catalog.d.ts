@@ -32,6 +32,10 @@ export declare function isFluentSourceArray(value: unknown): value is readonly s
 export declare function stripCatalogBom(source: string): string;
 /** Renders a value as an inline pattern or an indented block pattern. */
 export declare function renderFluentPattern(text: string): string;
+/** Guards against a stack overflow turning into an opaque crash. */
+export declare const MAX_JSON_DEPTH = 32;
+/** Read only enumerable own data properties; a JSON catalog is data, not code. */
+export declare function jsonCatalogEntries(value: JsonCatalog): [string, unknown][];
 /** Converts a JSON catalog object into FTL source. */
 export declare function jsonToFluent(catalog: unknown): string;
 /**

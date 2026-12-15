@@ -9,7 +9,7 @@ import {
   validateI18nConfig
 } from "./utils.js";
 import { cache } from "react";
-import { getRequestStore, isRequestScopeActive } from "./request-store.js";
+import { getRequestStore, isRequestScopeActive, clearRequestDefaults, syncRequestConfigRevision } from "./request-store.js";
 import {
   namespaceSelectionCacheKey,
   namespaceSelectionFromCacheKey,
@@ -24,6 +24,9 @@ let globalLocales = ["en"];
 let globalDefaultLocale = "en";
 let globalLocalesConfigured = false;
 let globalConfigRevision = 0;
+function getConfigRequestStore() {
+  return syncRequestConfigRevision(getRequestStore(), globalConfigRevision);
+}
 const VALID_SERVER_COOKIE_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 function snapshotServerLocales(locales) {
   if (locales === void 0) return void 0;
@@ -116,15 +119,7 @@ function setRequestLocale(locale, locales) {
   const store = getRequestStore();
   if (store.locale !== void 0 && canonicalizeLocale(store.locale) !== canonicalizeLocale(matched)) {
     store.localeRevision = (store.localeRevision ?? 0) + 1;
-    store.defaultTranslationValues = void 0;
-    store.timeZone = void 0;
-    store.now = void 0;
-    store.formats = void 0;
-    store.useIsolating = void 0;
-    store.onError = void 0;
-    store.getMessageFallback = void 0;
-    store.strictNamespace = void 0;
-    store.bundles.clear();
+    clearRequestDefaults(store);
   }
   store.locale = matched;
   store.localeExplicit = true;
@@ -259,7 +254,7 @@ async function resolveConfigFn() {
 function captureConfigRead(override) {
   const instanceScoped = override !== void 0;
   const revision = globalConfigRevision;
-  const localeRevision = getRequestStore().localeRevision ?? 0;
+  const localeRevision = getConfigRequestStore().localeRevision ?? 0;
   const locales = globalLocales;
   const defaultLocale = globalDefaultLocale;
   let loader = override ?? globalConfigFn;
@@ -340,7 +335,7 @@ async function loadConfig(locale, read, namespace, inferFallback = true, publish
     throw new Error('[next-fluent] Request config "now" must be a valid Date.');
   }
   if (publish && read.isCurrent() && isCurrentRequestLocale(locale) && isCurrentRequestLocale(effectiveLocale)) {
-    const store = getRequestStore();
+    const store = getConfigRequestStore();
     store.defaultTranslationValues ??= snapshotRichTranslationValues(normalizedResult.defaultTranslationValues);
     store.timeZone ??= normalizedResult.timeZone;
     if (store.now === void 0 && normalizedResult.now !== void 0) {
@@ -370,7 +365,7 @@ async function getRequestConfigSnapshot(localeArg, namespace) {
 }
 async function readConfigSnapshot(requestedLocale, namespace, read, publish = true) {
   const result = await loadConfig(requestedLocale, read, namespace, publish, publish);
-  const store = getRequestStore();
+  const store = getConfigRequestStore();
   const locale = result.locale && canonicalizeLocale(result.locale) || requestedLocale;
   const belongsToRequest = publish && read.isCurrent() && isCurrentRequestLocale(requestedLocale) && isCurrentRequestLocale(locale);
   const timeZone = result.timeZone ?? (belongsToRequest ? store.timeZone ?? getTimeZone() : getSystemTimeZone());
@@ -421,12 +416,12 @@ function getSystemTimeZone() {
   }
 }
 function getTimeZone() {
-  const store = getRequestStore();
+  const store = getConfigRequestStore();
   if (store.timeZone) return store.timeZone;
   return getSystemTimeZone();
 }
 function getNow() {
-  const store = getRequestStore();
+  const store = getConfigRequestStore();
   store.now ??= /* @__PURE__ */ new Date();
   return new Date(store.now.getTime());
 }
@@ -437,7 +432,7 @@ async function getFormatter(options) {
   const locale = requestedLocale === void 0 ? await getLocale() : requestedLocale;
   const config = await loadConfig(locale, read);
   const effectiveLocale = config.locale ?? locale;
-  const store = getRequestStore();
+  const store = getConfigRequestStore();
   const requestDefaults = read.isCurrent() && isCurrentRequestLocale(locale) && isCurrentRequestLocale(effectiveLocale) ? store : void 0;
   const timeZone = requestedTimeZone ?? config.timeZone ?? requestDefaults?.timeZone ?? getSystemTimeZone();
   return createFormatter({
@@ -452,7 +447,7 @@ function getStaticParams(locales) {
   return list.map((locale) => ({ locale }));
 }
 async function getFormats() {
-  const store = getRequestStore();
+  const store = getConfigRequestStore();
   if (store.formats) return cloneFormats(store.formats);
   const read = captureConfigRead();
   const locale = await getLocale();
@@ -501,7 +496,7 @@ async function translateForLocale(locale, options, capturedRead) {
   namespaceSelectionCacheKey(namespace);
   namespace = namespace?.trim() || void 0;
   const read = capturedRead ?? captureConfigRead(requestConfig);
-  const store = getRequestStore();
+  const store = getConfigRequestStore();
   const config = explicitMessages !== void 0 ? void 0 : await loadConfig(
     locale,
     read,
