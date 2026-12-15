@@ -253,24 +253,35 @@ async function resolveConfigFn() {
 }
 function captureConfigRead(override) {
   const instanceScoped = override !== void 0;
-  const revision = globalConfigRevision;
+  let revision = globalConfigRevision;
   const localeRevision = getConfigRequestStore().localeRevision ?? 0;
-  const locales = globalLocales;
-  const defaultLocale = globalDefaultLocale;
+  let locales = globalLocales;
+  let defaultLocale = globalDefaultLocale;
   let loader = override ?? globalConfigFn;
   let pending;
   const hadLoader = loader !== null;
   return {
     instanceScoped,
-    revision: instanceScoped ? 0 : revision,
+    get revision() {
+      return instanceScoped ? 0 : revision;
+    },
     localeRevision,
-    locales,
-    defaultLocale,
+    get locales() {
+      return locales;
+    },
+    get defaultLocale() {
+      return defaultLocale;
+    },
     hadLoader,
     getLoader() {
       if (loader) return Promise.resolve(loader);
       return pending ??= resolveConfigFn().then((resolved) => {
         loader = resolved;
+        if (!instanceScoped && !hadLoader) {
+          revision = globalConfigRevision;
+          locales = globalLocales;
+          defaultLocale = globalDefaultLocale;
+        }
         return resolved;
       });
     },
