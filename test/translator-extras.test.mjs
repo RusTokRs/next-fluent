@@ -349,3 +349,33 @@ test('dimension helpers do not coerce oversized exact fractional strings or infi
     style: 'percent', maximumFractionDigits: 19,
   }).format(integer));
 });
+
+test('dashed value collisions respect bundle priority and explicit attribute identity', () => {
+  const en = createFluentBundle('en', 'account = Account\n    .title = English attribute\n    .hint = English hint\naccount-title = English value\n');
+  const ru = createFluentBundle('ru', 'account =\n    .title = Russian attribute\n');
+  const errors = [];
+  const t = createTranslator(ru, { fallbackBundle: en, onError: error => errors.push(error) });
+  assert.equal(t('account.title'), 'Russian attribute');
+  assert.equal(t('account-title'), 'English value');
+  assert.equal(t('account'), 'Account');
+  assert.equal(t('account.hint'), 'English hint');
+  assert.deepEqual(t.attrs('account'), { title: 'Russian attribute', hint: 'English hint' });
+  assert.equal(t.has('account.title'), true);
+  assert.deepEqual(errors, []);
+
+  const sameBundle = createTranslator(en, silent);
+  assert.equal(sameBundle('account.title'), 'English value');
+  assert.equal(sameBundle.attrs('account').title, 'English attribute');
+});
+
+test('existing broken primary attributes are terminal even when fallback is valid', () => {
+  const en = createFluentBundle('en', 'account = Account\n    .broken = English safe\n');
+  const ru = createFluentBundle('ru', 'account =\n    .broken = { $name }\n');
+  const errors = [];
+  const t = createTranslator(ru, { fallbackBundle: en, onError: error => errors.push(error) });
+  assert.equal(t('account.broken'), 'account.broken');
+  assert.equal(errors[0].code, FluentErrorCode.FORMATTING_ERROR);
+  assert.deepEqual(t.attrs('account'), {});
+  assert.equal(errors[1].code, FluentErrorCode.FORMATTING_ERROR);
+  assert.equal(strip(t('account.broken', { name: 'Ada' })), 'Ada');
+});
