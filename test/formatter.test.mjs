@@ -1108,3 +1108,87 @@ tokyo = { DATETIME($date, timeStyle: "medium", hourCycle: "h23", timeZone: "Asia
   }
   assert.equal(t('utc', { date: 0 }), '00:00:00');
 });
+
+test('NUMBER defaults preserve visible precision with Rust', async () => {
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const source = `
+plain = { NUMBER($n) }
+floor = { NUMBER($n, minimumFractionDigits: 2) }
+literal = { NUMBER(1.2300) }
+nested = { NUMBER(NUMBER($n, minimumFractionDigits: 4)) }
+category = { NUMBER(1.0000) ->
+    [one] one
+   *[other] other
+}
+`;
+  const errors = [];
+  const t = createTranslator(createFluentBundle('en-US', source, { useIsolating: false }), {
+    onError: error => errors.push(error),
+    getMessageFallback: () => 'fallback',
+  });
+  for (const [key, n, expected] of [
+    ['plain', 1.23456789, '1.23456789'],
+    ['plain', 1e-19, '0.0000000000000000001'],
+    ['floor', 1.23456789, '1.23456789'],
+    ['literal', 0, '1.2300'],
+    ['nested', 1, '1.0000'],
+    ['category', 0, 'other'],
+  ]) {
+    assert.equal(t(key, { n }), expected, key);
+  }
+  assert.deepEqual(errors, []);
+});
+
+test('DATETIME native default and explicit portable style remain distinct', async () => {
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const source = `
+default = { DATETIME($date) }
+medium = { DATETIME($date, dateStyle: "medium") }
+zone = { DATETIME($date, timeZone: "UTC") }
+nested = { DATETIME(DATETIME($date), timeStyle: "medium", hourCycle: "h23") }
+`;
+  const errors = [];
+  const t = createTranslator(createFluentBundle('en-GB', source, { useIsolating: false }), {
+    onError: error => errors.push(error),
+    getMessageFallback: () => 'fallback',
+  });
+  const date = '2025-01-01T00:15:00+01:00';
+  const expected = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC' }).format(new Date(date));
+  assert.equal(t('default', { date }), expected);
+  assert.equal(t('zone', { date }), expected);
+  assert.equal(t('medium', { date }), '31 Dec 2024');
+  assert.equal(t('nested', { date }), '23:15:00');
+  assert.deepEqual(errors, []);
+});
+
+test('dimension defaults retain native policy and explicit precision matches Rust signed zero', async () => {
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const source = `
+plain = { PERCENT($ratio) }
+fixed = { PERCENT($ratio, minimumFractionDigits: 2, maximumFractionDigits: 2) }
+whole = { PERCENT($ratio, maximumFractionDigits: 0) }
+money = { CURRENCY($amount, currency: "USD") }
+money-exact = { CURRENCY($amount, currency: "USD", minimumFractionDigits: 4, maximumFractionDigits: 4) }
+`;
+  const errors = [];
+  const t = createTranslator(createFluentBundle('en-US', source, { useIsolating: false }), {
+    onError: error => errors.push(error),
+    getMessageFallback: () => 'fallback',
+  });
+  for (const [key, ratio, expected] of [
+    ['plain', '0.1250', '13%'],
+    ['plain', '0.125678', '13%'],
+    ['fixed', '-0.00004', '-0.00%'],
+    ['fixed', '0.00004', '0.00%'],
+    ['fixed', '-0.00005', '-0.01%'],
+    ['whole', '-0.004', '-0%'],
+    ['whole', '-0.005', '-1%'],
+  ]) {
+    assert.equal(t(key, { ratio }), expected, `${key}: ${ratio}`);
+  }
+  assert.equal(t('money', { amount: '12' }), '$12.00');
+  assert.equal(t('money', { amount: '12.3456' }), '$12.35');
+  assert.equal(t('money-exact', { amount: '12.3456' }), '$12.3456');
+  assert.equal(t('money-exact', { amount: '9007199254740993.2500' }), '$9,007,199,254,740,993.2500');
+  assert.deepEqual(errors, []);
+});

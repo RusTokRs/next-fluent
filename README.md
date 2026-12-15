@@ -698,9 +698,9 @@ and explicit matching fraction limits (for example four digits for an amount
 of `"9007199254740993.2500"`, or two digits for the ratio `"0.1250"`). The
 Next helpers use Intl's default currency/percent rounding when limits are
 omitted; Rust preserves the caller's decimal scale by default and requires
-explicit uppercase currency codes. The FTL function names and invalid-input
-policies also differ: Rust uses display-only NUMBER styles and rejects invalid
-inputs, while these Next helpers retain their legacy coercion/fallback behavior.
+explicit uppercase currency codes. Both runtimes now recognize direct CURRENCY and PERCENT calls. Rust also
+supports display-only NUMBER styles and rejects invalid inputs, while these
+Next helpers retain their legacy coercion/fallback behavior.
 Do not treat them as interchangeable money-domain validation or rounding APIs.
 
 The library's Fluent `DATETIME` validates Date objects, integral timestamps and
@@ -712,6 +712,12 @@ formatting-error channel rather than rendering a guessed instant. Civil inputs
 need a bundle without an explicit zone; zoned wall-time conversion requires
 an explicit offset. Caller-provided bundles and custom DATETIME functions keep
 their own semantics. Native Temporal objects retain Fluent's native handling.
+
+For cross-runtime catalogs, specify `dateStyle: "medium"` (or another shared
+explicit date/time style). The Rust Fluent runtime defaults to a medium date;
+Next retains Intl's native numeric date. For instant inputs specify the
+intended zone when portable output is required. Civil inputs cannot be zoned
+in either Fluent runtime; the direct Rust wall-time formatter is a separate API.
 
 The library's decimal Fluent `NUMBER` supports cardinal/ordinal selection
 (`type: "ordinal"`), grouping, and bounded fraction/significant precision.
