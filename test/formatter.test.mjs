@@ -640,3 +640,29 @@ selected = { NUMBER($n, useGrouping: 0) ->
     assert.equal(errors.length, 1, option);
   }
 });
+
+test('invalid numeric padding is not a successful unpadded translation', async () => {
+  const { FluentNumber } = await import('@fluent/bundle');
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const errors = [];
+  const invalid = new FluentNumber(1.5, { minimumFractionDigits: Number.MAX_SAFE_INTEGER });
+  const source = `
+value = { $n }
+callback = { PAD() }
+precision = { NUMBER($n, minimumFractionDigits: 19) }
+safe = Safe
+`;
+  const bundle = createFluentBundle('en', source, {
+    functions: { PAD: () => invalid },
+  });
+  const t = createTranslator(bundle, {
+    onError: error => errors.push(error),
+    getMessageFallback: () => 'fallback',
+  });
+  assert.equal(t('value', { n: invalid }), 'fallback');
+  assert.equal(t('callback'), 'fallback');
+  assert.equal(errors.length, 2);
+  assert.equal(t('precision', { n: 1 }), '1.0000000000000000000');
+  assert.equal(t('safe'), 'Safe');
+  assert.equal(errors.length, 2);
+});
