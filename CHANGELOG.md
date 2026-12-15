@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Add portable Fluent RELATIVETIME with eight units, three styles, numeric auto/always modes and bounded numeric input validation; reject display-only relative time as a selector.
+
 ### Added
 
 - Fluent CURRENCY and PERCENT support five sign-display modes, including negative-zero handling; PERCENT also supports disabling grouping. Formatter cache keys include both new options.

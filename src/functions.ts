@@ -446,6 +446,56 @@ function checkedNumber(positional: FluentValue[], named: Record<string, FluentVa
   } as NumberOptions);
 }
 
+const relativeUnits = new Set([
+  'second', 'minute', 'hour', 'day', 'week', 'month', 'quarter', 'year',
+]);
+
+function createRelativeTimeFunction(locale: string): FluentFunction {
+  return (positional, named) => {
+    if (positional.length !== 1 || !(positional[0] instanceof FluentNumber)) {
+      throw new TypeError('RELATIVETIME requires one numeric argument');
+    }
+    const { value } = displayNumber(positional[0]);
+    if (typeof value !== 'number' || Math.abs(value) > Number.MAX_SAFE_INTEGER) {
+      throw new RangeError('RELATIVETIME requires a safe numeric offset');
+    }
+    const [mantissa, exponent = '0'] = String(value).split('e');
+    if (Math.max(0, (mantissa.split('.')[1]?.length ?? 0) - Number(exponent)) > 3) {
+      throw new RangeError('RELATIVETIME supports at most three fractional digits');
+    }
+    let unit: Intl.RelativeTimeFormatUnit | undefined;
+    let style: Intl.RelativeTimeFormatStyle = 'long';
+    let numeric: Intl.RelativeTimeFormatNumeric = 'always';
+    for (const [key, wrapped] of Object.entries(named)) {
+      const raw = unwrapFluentValue(wrapped);
+      switch (key) {
+        case 'unit':
+          if (typeof raw !== 'string' || !relativeUnits.has(raw)) {
+            throw new RangeError('Invalid relative-time unit');
+          }
+          unit = raw as Intl.RelativeTimeFormatUnit;
+          break;
+        case 'style':
+          if (raw !== 'long' && raw !== 'short' && raw !== 'narrow') {
+            throw new RangeError('Invalid relative-time style');
+          }
+          style = raw;
+          break;
+        case 'numeric':
+          if (raw !== 'always' && raw !== 'auto') {
+            throw new RangeError('Invalid relative-time numeric mode');
+          }
+          numeric = raw;
+          break;
+        default:
+          throw new TypeError('Unsupported RELATIVETIME option');
+      }
+    }
+    if (unit === undefined) throw new TypeError('RELATIVETIME requires a unit');
+    return new Intl.RelativeTimeFormat(locale, { style, numeric }).format(value, unit);
+  };
+}
+
 /**
  * Creates standard built-in Intl formatter functions for FluentBundle.
  */
@@ -469,5 +519,6 @@ export function createDefaultFunctions(locale: string, timeZone?: string): Recor
     CURRENCY: currency,
     PERCENT: percent,
     UNIT: unit,
+    RELATIVETIME: createRelativeTimeFunction(locale),
   };
 }

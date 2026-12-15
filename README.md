@@ -1264,3 +1264,13 @@ strings preserve authored scale within Intl's precision limit; bounded numeric
 operands are also portable. No conversion, precision override, disabled grouping,
 compound units, or direct selector use is supported by this Fluent subset.
 The direct Intl-based formatter retains its broader native unit API.
+
+### Portable relative-time display
+
+`RELATIVETIME($offset, unit: "day", numeric: "auto", style: "long")`
+formats a caller-provided signed numeric offset. Units: second, minute, hour,
+day, week, month, quarter, year. Styles: long (default), short, narrow.
+Numeric modes: always (default), auto. The portable Fluent subset accepts
+safe numeric operands with at most three meaningful fractional digits;
+authored trailing zeroes are ignored, decimal strings are rejected. It does
+not read the host clock, convert units, or return a numeric selector.

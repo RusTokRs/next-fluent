@@ -1882,3 +1882,47 @@ rounding = { UNIT($n, unit: "meter", maximumFractionDigits: 2) }
     }
   }
 });
+
+
+test('RELATIVETIME matches portable Rust numeric modes, widths and precision', async () => {
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const source = `
+auto = { RELATIVETIME($n, unit: "day", numeric: "auto") }
+always = { RELATIVETIME($n, unit: "day") }
+short = { RELATIVETIME($n, unit: "hour", style: "short") }
+narrow = { RELATIVETIME($n, unit: "hour", style: "narrow") }
+quarter = { RELATIVETIME($n, unit: "quarter") }
+literal = { RELATIVETIME(-1.00, unit: "day", numeric: "auto") }
+missing = { RELATIVETIME($n) }
+bad-unit = { RELATIVETIME($n, unit: "meter") }
+bad-style = { RELATIVETIME($n, unit: "day", style: "invalid") }
+bad-numeric = { RELATIVETIME($n, unit: "day", numeric: "invalid") }
+`;
+  for (const disableCache of [false, true]) {
+    const t = createTranslator(createFluentBundle('en-US', source, { disableCache, useIsolating: false }), {
+      onError: () => {},
+      getMessageFallback: () => 'fallback',
+    });
+    for (const [key, n, expected] of [
+      ['auto', -1, 'yesterday'],
+      ['auto', 0, 'today'],
+      ['auto', 1, 'tomorrow'],
+      ['always', 1, 'in 1 day'],
+      ['always', -3, '3 days ago'],
+      ['always', 1.5, 'in 1.5 days'],
+      ['always', -0, '0 days ago'],
+      ['short', 2, 'in 2 hr.'],
+      ['narrow', -2, '2h ago'],
+      ['quarter', 2, 'in 2 quarters'],
+      ['literal', 0, 'yesterday'],
+    ]) {
+      assert.equal(t(key, { n }), expected, key);
+    }
+    for (const key of ['missing', 'bad-unit', 'bad-style', 'bad-numeric']) {
+      assert.equal(t(key, { n: 1 }), 'fallback', key);
+    }
+    for (const n of ['1', 0.0001, Number.MAX_SAFE_INTEGER + 1]) {
+      assert.equal(t('always', { n }), 'fallback');
+    }
+  }
+});
