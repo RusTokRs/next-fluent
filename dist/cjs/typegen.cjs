@@ -26,12 +26,17 @@ var import_syntax = require("@fluent/syntax");
 var import_ftl_parse = require("./ftl-parse.cjs");
 var import_catalog = require("./catalog.cjs");
 var import_utils = require("./utils.cjs");
+var import_errors = require("./errors.cjs");
 function parseTypegenCatalog(ftlContent) {
   const source = (0, import_catalog.toFluentSource)(ftlContent);
   const resource = (0, import_ftl_parse.parseFtlSources)(source, "The catalog");
   const broken = (0, import_ftl_parse.junkEntries)(resource);
   if (broken.length > 0) {
     throw (0, import_ftl_parse.unparsableCatalogError)(broken, "The catalog");
+  }
+  const issue = (0, import_ftl_parse.collectPatternAdmissionIssues)(resource)[0];
+  if (issue) {
+    throw new import_errors.FluentError({ code: import_errors.FluentErrorCode.INVALID_ARGUMENT, key: issue.key, message: issue.message });
   }
   return resource;
 }

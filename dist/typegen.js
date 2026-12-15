@@ -1,13 +1,18 @@
 import { Resource } from "@fluent/syntax";
-import { effectiveMessages, junkEntries, parseFtlSources, unparsableCatalogError, buildReferenceGraph, resolveCallerSchemas } from "./ftl-parse.js";
+import { effectiveMessages, junkEntries, parseFtlSources, unparsableCatalogError, buildReferenceGraph, resolveCallerSchemas, collectPatternAdmissionIssues } from "./ftl-parse.js";
 import { isFluentSourceArray, isJsonCatalog, toFluentSource } from "./catalog.js";
 import { withKebabKey } from "./utils.js";
+import { FluentError, FluentErrorCode } from "./errors.js";
 function parseTypegenCatalog(ftlContent) {
   const source = toFluentSource(ftlContent);
   const resource = parseFtlSources(source, "The catalog");
   const broken = junkEntries(resource);
   if (broken.length > 0) {
     throw unparsableCatalogError(broken, "The catalog");
+  }
+  const issue = collectPatternAdmissionIssues(resource)[0];
+  if (issue) {
+    throw new FluentError({ code: FluentErrorCode.INVALID_ARGUMENT, key: issue.key, message: issue.message });
   }
   return resource;
 }

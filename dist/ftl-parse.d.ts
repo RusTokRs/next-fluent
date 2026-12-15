@@ -56,3 +56,10 @@ export declare function buildReferenceGraph(resource: Resource): Map<string, Pat
  * variables. Missing targets and cycles remain separate checker diagnostics.
  */
 export declare function resolveCallerSchemas(graph: ReadonlyMap<string, PatternReferences>, locale?: string): Map<string, ReadonlySet<string>>;
+export interface PatternAdmissionIssue {
+    kind: 'invalid-number' | 'duplicate-variant' | 'invalid-call';
+    key: string;
+    message: string;
+}
+/** Check authored syntax before the lightweight runtime parser loses spelling. */
+export declare function collectPatternAdmissionIssues(resource: Resource): PatternAdmissionIssue[];

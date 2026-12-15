@@ -20,6 +20,7 @@ var ftl_parse_exports = {};
 __export(ftl_parse_exports, {
   PatternReferences: () => PatternReferences,
   buildReferenceGraph: () => buildReferenceGraph,
+  collectPatternAdmissionIssues: () => collectPatternAdmissionIssues,
   effectiveMessages: () => effectiveMessages,
   junkEntries: () => junkEntries,
   parseFtl: () => parseFtl,
@@ -208,10 +209,92 @@ function resolveCallerSchemas(graph, locale) {
   }
   return result;
 }
+function decimalIdentity(raw) {
+  const negative = raw.startsWith("-");
+  const unsigned = negative ? raw.slice(1) : raw;
+  const [mantissa, exponent = "0"] = unsigned.toLowerCase().split("e");
+  const [whole, fraction = ""] = mantissa.split(".");
+  const digits = whole + fraction;
+  const point = whole.length + Number(exponent);
+  const integral = point <= 0 ? "0" : digits.slice(0, point).padEnd(point, "0");
+  const fractional = point <= 0 ? "0".repeat(-point) + digits : digits.slice(point);
+  const i = integral.replace(/^0+/, "");
+  const f = fractional.replace(/0+$/, "");
+  return (negative && (i || f) ? "-" : "") + (i || "0") + "." + f;
+}
+class PatternAdmission extends import_syntax.Visitor {
+  constructor(key, issues) {
+    super();
+    this.key = key;
+    this.issues = issues;
+  }
+  key;
+  issues;
+  visitCallArguments(node) {
+    const names = /* @__PURE__ */ new Set();
+    if (node.positional.length + node.named.length > 64) {
+      this.issues.push({
+        kind: "invalid-call",
+        key: this.key,
+        message: '"' + this.key + '" exceeds the 64-argument Fluent call limit.'
+      });
+    }
+    for (const arg of node.named) {
+      if (names.has(arg.name.name)) {
+        this.issues.push({
+          kind: "invalid-call",
+          key: this.key,
+          message: '"' + this.key + '" contains a duplicate named argument.'
+        });
+      }
+      names.add(arg.name.name);
+    }
+    this.genericVisit(node);
+  }
+  visitNumberLiteral(node) {
+    const raw = node.value;
+    const number = Number(raw);
+    if (raw.length > 256 || !Number.isFinite(number) || Number.isInteger(number) && !Number.isSafeInteger(number) || (raw.split(".")[1]?.length ?? 0) > 19 || decimalIdentity(raw) !== decimalIdentity(String(number))) {
+      this.issues.push({
+        kind: "invalid-number",
+        key: this.key,
+        message: '"' + this.key + '" contains a numeric literal outside the exact Fluent numeric domain.'
+      });
+    }
+  }
+  visitSelectExpression(node) {
+    const keys = /* @__PURE__ */ new Set();
+    for (const variant of node.variants) {
+      const identity = variant.key.type === "NumberLiteral" ? "number:" + String(Number(variant.key.value)) : "identifier:" + variant.key.name;
+      if (keys.has(identity)) {
+        this.issues.push({
+          kind: "duplicate-variant",
+          key: this.key,
+          message: '"' + this.key + '" contains duplicate select variant keys.'
+        });
+      }
+      keys.add(identity);
+    }
+    this.genericVisit(node);
+  }
+}
+function collectPatternAdmissionIssues(resource) {
+  const issues = [];
+  for (const entry of resource.body) {
+    if (entry.type !== "Message" && entry.type !== "Term") continue;
+    const key = (entry.type === "Term" ? "-" : "") + entry.id.name;
+    if (entry.value) new PatternAdmission(key, issues).visit(entry.value);
+    for (const attr of entry.attributes) {
+      new PatternAdmission(key + "." + attr.id.name, issues).visit(attr.value);
+    }
+  }
+  return issues;
+}
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
   PatternReferences,
   buildReferenceGraph,
+  collectPatternAdmissionIssues,
   effectiveMessages,
   junkEntries,
   parseFtl,

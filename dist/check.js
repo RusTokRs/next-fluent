@@ -1,5 +1,7 @@
-import { effectiveMessages, parseFtlSources, buildReferenceGraph, resolveCallerSchemas } from "./ftl-parse.js";
+import { effectiveMessages, parseFtlSources, buildReferenceGraph, resolveCallerSchemas, collectPatternAdmissionIssues } from "./ftl-parse.js";
 import { Visitor } from "@fluent/syntax";
+import { FluentNumber } from "@fluent/bundle";
+import { createDefaultFunctions } from "./functions.js";
 import { toFluentSource } from "./catalog.js";
 function checkReferences(graph, locale) {
   const issues = [];
@@ -48,62 +50,74 @@ function checkReferences(graph, locale) {
   }
   return issues;
 }
-function decimalIdentity(raw) {
-  const negative = raw.startsWith("-");
-  const unsigned = negative ? raw.slice(1) : raw;
-  const [mantissa, exponent = "0"] = unsigned.toLowerCase().split("e");
-  const [whole, fraction = ""] = mantissa.split(".");
-  const digits = whole + fraction;
-  const point = whole.length + Number(exponent);
-  const integral = point <= 0 ? "0" : digits.slice(0, point).padEnd(point, "0");
-  const fractional = point <= 0 ? "0".repeat(-point) + digits : digits.slice(point);
-  const i = integral.replace(/^0+/, "");
-  const f = fractional.replace(/0+$/, "");
-  return (negative && (i || f) ? "-" : "") + (i || "0") + "." + f;
-}
-class NumericAdmission extends Visitor {
-  constructor(key, issues) {
-    super();
-    this.key = key;
-    this.issues = issues;
-  }
-  key;
-  issues;
-  visitNumberLiteral(node) {
-    const raw = node.value;
-    const number = Number(raw);
-    if (raw.length > 256 || !Number.isFinite(number) || Number.isInteger(number) && !Number.isSafeInteger(number) || (raw.split(".")[1]?.length ?? 0) > 19 || decimalIdentity(raw) !== decimalIdentity(String(number))) {
-      this.issues.push({
-        kind: "invalid-number",
+function checkBuiltinCalls(resource, customFunctions) {
+  const issues = [];
+  const defaults = createDefaultFunctions("en");
+  const probes = /* @__PURE__ */ new Map();
+  class BuiltinAdmission extends Visitor {
+    constructor(key) {
+      super();
+      this.key = key;
+    }
+    key;
+    visitFunctionReference(node) {
+      const name = node.id.name;
+      if ((name === "NUMBER" || name === "DATETIME") && !customFunctions.has(name)) {
+        const { positional, named } = node.arguments;
+        if (positional.length !== 1) {
+          this.report(name);
+        } else {
+          const input = positional[0];
+          const literal = input.type === "NumberLiteral" || input.type === "StringLiteral";
+          if (literal || input.type === "VariableReference" && named.length > 0) {
+            const toValue = (value) => value.type === "NumberLiteral" ? new FluentNumber(Number(value.value), { minimumFractionDigits: value.value.split(".")[1]?.length ?? 0 }) : value.parse().value;
+            const args = [literal ? toValue(input) : new FluentNumber(name === "NUMBER" ? 1 : 0)];
+            const options = {};
+            for (const arg of named) options[arg.name.name] = toValue(arg.value);
+            const signature = JSON.stringify([name, literal ? input.value : null, named.map((arg) => [arg.name.name, arg.value.type, arg.value.value]), literal ? input.type : null]);
+            let valid = probes.get(signature);
+            if (valid === void 0) {
+              try {
+                defaults[name](args, options);
+                valid = true;
+              } catch {
+                valid = false;
+              }
+              if (signature.length <= 1024 && probes.size < 256) probes.set(signature, valid);
+            }
+            if (!valid) this.report(name);
+          }
+        }
+      }
+      this.genericVisit(node);
+    }
+    report(name) {
+      issues.push({
+        kind: "invalid-function",
         key: this.key,
-        message: '"' + this.key + '" contains a numeric literal outside the exact Fluent numeric domain.'
+        message: '"' + this.key + '" contains invalid ' + name + " arguments or explicit options."
       });
     }
   }
-  visitSelectExpression(node) {
-    const keys = /* @__PURE__ */ new Set();
-    for (const variant of node.variants) {
-      const identity = variant.key.type === "NumberLiteral" ? "number:" + String(Number(variant.key.value)) : "identifier:" + variant.key.name;
-      if (keys.has(identity)) {
-        this.issues.push({
-          kind: "duplicate-variant",
-          key: this.key,
-          message: '"' + this.key + '" contains duplicate select variant keys.'
-        });
-      }
-      keys.add(identity);
+  for (const entry of resource.body) {
+    if (entry.type !== "Message" && entry.type !== "Term") continue;
+    const key = (entry.type === "Term" ? "-" : "") + entry.id.name;
+    if (entry.value) new BuiltinAdmission(key).visit(entry.value);
+    for (const attr of entry.attributes) {
+      new BuiltinAdmission(key + "." + attr.id.name).visit(attr.value);
     }
-    this.genericVisit(node);
   }
+  return issues;
 }
-function collectKeys(source) {
+function collectKeys(source, customFunctions) {
   const resource = parseFtlSources(source, "The catalog");
   const keys = /* @__PURE__ */ new Set();
   const duplicates = /* @__PURE__ */ new Set();
   const declaredIds = /* @__PURE__ */ new Set();
   const declaredKeys = /* @__PURE__ */ new Set();
   const parseErrors = [];
-  const numericIssues = [];
+  const numericIssues = collectPatternAdmissionIssues(resource);
+  numericIssues.push(...checkBuiltinCalls(resource, customFunctions));
   const add = (key) => {
     if (declaredKeys.has(key)) duplicates.add(key);
     declaredKeys.add(key);
@@ -119,12 +133,10 @@ function collectKeys(source) {
     declaredIds.add(id);
     if (entry.value) {
       add(id);
-      new NumericAdmission(id, numericIssues).visit(entry.value);
     }
     for (const attr of entry.attributes) {
       const key = `${id}.${attr.id.name}`;
       add(key);
-      new NumericAdmission(key, numericIssues).visit(attr.value);
     }
   }
   for (const entry of effectiveMessages(resource).values()) {
@@ -144,12 +156,13 @@ function checkCatalogs(catalogs, options = {}) {
       `[next-fluent] Reference locale "${referenceLocale}" is not part of the checked catalogs (${locales.join(", ")}).`
     );
   }
-  const reference = collectKeys(toFluentSource(catalogs[referenceLocale]));
+  const customFunctions = new Set(options.customFunctions);
+  const reference = collectKeys(toFluentSource(catalogs[referenceLocale]), customFunctions);
   const referenceSchemas = resolveCallerSchemas(reference.graph, referenceLocale);
   const referenceKeys = [...reference.keys].sort();
   const issues = [];
   for (const locale of locales) {
-    const current = locale === referenceLocale ? reference : collectKeys(toFluentSource(catalogs[locale]));
+    const current = locale === referenceLocale ? reference : collectKeys(toFluentSource(catalogs[locale]), customFunctions);
     const currentSchemas = locale === referenceLocale ? referenceSchemas : resolveCallerSchemas(current.graph, locale);
     for (const error of current.parseErrors) {
       issues.push({
