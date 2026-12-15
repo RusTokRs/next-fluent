@@ -238,3 +238,38 @@ test('bundle cache captures function-table ownership and cache options once', ()
   assert.equal(getCachedFluentBundle('en', source, { functions: firstTable }), first);
   assert.notEqual(getCachedFluentBundle('en', source, { functions: secondTable }), first);
 });
+
+test('reentrant callback cache reads and clearing do not mutate active bundles', async () => {
+  const { createTranslator } = await import('../dist/index.js');
+  clearBundleCache();
+  const source = 'safe = Safe\nmarker = { MARKER() }';
+  let active;
+  let replacement;
+  let calls = 0;
+  const functions = {
+    MARKER: () => {
+      calls++;
+      assert.equal(getCachedFluentBundle('en', source, { functions }), active);
+      assert.equal(createTranslator(active)('safe'), 'Safe');
+      // Cache invalidation can happen during a user callback. The current
+      // bundle is a snapshot, not an entry that needs to be mutated in place.
+      functions.MARKER = () => 'new';
+      clearBundleCache();
+      replacement = getCachedFluentBundle('en', source, { functions });
+      assert.notEqual(replacement, active);
+      assert.equal(createTranslator(replacement)('marker'), 'new');
+      return 'old';
+    },
+  };
+  try {
+    active = getCachedFluentBundle('en', source, { functions });
+    const t = createTranslator(active);
+    assert.equal(t('marker'), 'old');
+    assert.equal(calls, 1);
+    assert.equal(t('safe'), 'Safe');
+    assert.equal(getCachedFluentBundle('en', source, { functions }), replacement);
+    assert.equal(createTranslator(replacement)('marker'), 'new');
+  } finally {
+    clearBundleCache();
+  }
+});
