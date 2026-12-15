@@ -176,3 +176,28 @@ test('checker resolves references against the final complete definition, not rem
   ]);
   assert.match(issues[1].message, /owner\.label/);
 });
+
+test('dense converging graph keeps checker, typegen and pruning in agreement', async () => {
+  const { extractMessagesFromFtl } = await import('../dist/typegen.js');
+  const { pickMessages } = await import('../dist/pick-messages.js');
+  const count = 180;
+  const id = index => 'node-' + String(index).padStart(3, '0');
+  const source = Array.from({ length: count }, (_, index) =>
+    id(index) + ' = ' + Array.from({ length: count - index - 1 },
+      (_, offset) => '{ ' + id(index + offset + 1) + ' }').concat('{ leaf }').join(' ')
+  ).concat('leaf = { $name }').join('\n') + '\n';
+
+  const pruned = pickMessages(source + 'unrelated = Unrelated\n', 'node-000');
+  assert.doesNotMatch(pruned, /^unrelated =/m);
+  for (const catalog of [source, pruned]) {
+    assert.deepEqual(checkCatalogs({ en: catalog }).issues, []);
+    const messages = extractMessagesFromFtl(catalog);
+    assert.equal(messages.length, count + 1);
+    for (const message of messages) {
+      assert.deepEqual(message.valueVariables, ['name'], message.id);
+    }
+  }
+
+  const cycle = source.replace('leaf = { $name }', 'leaf = { node-000 }');
+  assert.ok(checkCatalogs({ en: cycle }).issues.some(issue => issue.kind === 'cyclic-reference'));
+});
