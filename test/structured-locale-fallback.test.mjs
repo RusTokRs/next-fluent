@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { automaticCatalogFallbacks } from '../dist/catalog-fallbacks.js';
 
 import {
   matchSupportedLocale,
@@ -139,4 +140,28 @@ test('locale direction follows explicit and region-inferred scripts', () => {
   ]) {
     assert.equal(getLocaleDirection(locale), 'ltr', String(locale));
   }
+});
+
+test('regional parent parity keeps equivalent spellings ahead of the next parent', () => {
+  // Mirrors rustok-ui-i18n's regional_parent_equivalents_precede_broader_catalogs.
+  for (const [requested, parent, equivalent, broader] of [
+    ['en-GB', 'en-001', 'en-Latn-001', 'en'],
+    ['en-AT', 'en-150', 'en-Latn-150', 'en-001'],
+    ['es-MX', 'es-419', 'es-Latn-419', 'es'],
+    ['pt-AO', 'pt-PT', 'pt-Latn-PT', 'pt'],
+    ['zh-Hant-MO', 'zh-Hant-HK', 'zh-HK', 'zh-Hant'],
+  ]) {
+    assert.equal(matchSupportedLocale(requested, [broader, equivalent, parent]), parent);
+    assert.equal(matchSupportedLocale(requested, [broader, equivalent]), equivalent);
+    assert.equal(resolveAcceptLanguage(requested, [broader, equivalent]), equivalent);
+    assert.deepEqual(
+      automaticCatalogFallbacks(requested, [broader, equivalent, parent], broader),
+      [parent, equivalent, broader],
+      requested
+    );
+  }
+  assert.deepEqual(
+    automaticCatalogFallbacks('en-Cyrl-GB', ['en-Latn-001', 'en-Cyrl', 'en'], 'en'),
+    ['en-Cyrl', 'en']
+  );
 });
