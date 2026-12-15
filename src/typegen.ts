@@ -1,7 +1,8 @@
 import { Resource } from '@fluent/syntax';
-import { effectiveMessages, junkEntries, parseFtlSources, unparsableCatalogError, buildReferenceGraph, resolveCallerSchemas } from './ftl-parse';
+import { effectiveMessages, junkEntries, parseFtlSources, unparsableCatalogError, buildReferenceGraph, resolveCallerSchemas, collectPatternAdmissionIssues } from './ftl-parse';
 import { isFluentSourceArray, isJsonCatalog, toFluentSource, type MessageSource } from './catalog';
 import { withKebabKey } from './utils';
+import { FluentError, FluentErrorCode } from './errors';
 
 /**
  * FTL AST Key & Variable Extractor for TypeScript declaration generation.
@@ -26,6 +27,10 @@ function parseTypegenCatalog(ftlContent: MessageSource): Resource {
   const broken = junkEntries(resource);
   if (broken.length > 0) {
     throw unparsableCatalogError(broken, 'The catalog');
+  }
+  const issue = collectPatternAdmissionIssues(resource)[0];
+  if (issue) {
+    throw new FluentError({ code: FluentErrorCode.INVALID_ARGUMENT, key: issue.key, message: issue.message });
   }
   return resource;
 }

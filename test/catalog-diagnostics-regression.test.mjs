@@ -120,3 +120,39 @@ test('BOM and CRLF preserve first entries, schemas and empty resource boundaries
   assert.equal(t('field'), 'New');
   assert.equal(t.has('field.label'), false);
 });
+
+test('typegen rejects invalid authored numeric literals and select variants before emitting types', async () => {
+  const { extractMessagesFromFtl, generateTypeDeclarations } = await import('../dist/typegen.js');
+  const { checkCatalogs } = await import('../dist/check.js');
+  for (const [source, kind, message] of [
+    ['value = { 1.0000000000000001 }', 'invalid-number', /exact Fluent numeric domain/],
+    ['value = { $n ->\n    [1] First\n   *[1.00] Second\n}', 'duplicate-variant', /duplicate select variant/],
+    ['value = { CUSTOM(' + Array(65).fill('1').join(', ') + ') }', 'invalid-call', /64-argument/],
+  ]) {
+    assert.ok(checkCatalogs({ en: source }).issues.some(issue => issue.kind === kind));
+    assert.throws(() => extractMessagesFromFtl(source), message);
+    assert.throws(() => generateTypeDeclarations(source), message);
+  }
+  assert.equal(extractMessagesFromFtl('value = { 1.00 }').length, 1);
+});
+
+test('checker diagnoses invalid default NUMBER and DATETIME calls without executing application callbacks', async () => {
+  const { checkCatalogs } = await import('../dist/check.js');
+  const source = [
+    'arity = { NUMBER() }',
+    'precision = { NUMBER($n, minimumFractionDigits: 20) }',
+    'contradiction = { NUMBER($n, minimumFractionDigits: 3, maximumFractionDigits: 2) }',
+    'style = { NUMBER($n, style: "currency") }',
+    'literal = { NUMBER("1") }',
+    'date = { DATETIME("2026-02-30", dateStyle: "long") }',
+    'zone = { DATETIME($date, timeZone: "Bad/Zone") }',
+    'hour = { DATETIME($date, hour12: "no") }',
+    'valid-number = { NUMBER($n, minimumFractionDigits: 2) }',
+    'valid-date = { DATETIME($date, timeZone: "UTC", dateStyle: "long") }',
+    'custom = { CUSTOM($n, any: "value") }',
+  ].join('\n');
+  const issues = checkCatalogs({ en: source }).issues;
+  assert.deepEqual(issues.filter(issue => issue.kind === 'invalid-function').map(issue => issue.key),
+    ['arity', 'precision', 'contradiction', 'style', 'literal', 'date', 'zone', 'hour']);
+  assert.deepEqual(checkCatalogs({ en: source }, { customFunctions: ['NUMBER', 'DATETIME'] }).issues, []);
+});

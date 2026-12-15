@@ -1092,6 +1092,17 @@ resolution, so those braces cannot be counted independently.
 
 #### Catalog admission limits
 
+Checker and typegen share source-level numeric, duplicate-variant and call-size
+admission checks. Typegen refuses invalid authored numeric values even when the
+runtime parser would have rounded them before validation. `checkCatalogs()` also
+checks default NUMBER/DATETIME arity, literal inputs and explicit options on
+literal or direct-variable calls, using a neutral input for dynamic variables.
+It does not execute application callbacks or infer nested inherited options.
+Applications overriding these built-in names may pass
+`{ customFunctions: ['NUMBER', 'DATETIME'] }` to skip only their built-in checks;
+structural validation still applies. Runtime loading retains custom overrides
+and its lightweight parser rather than importing the full tooling parser.
+
 Static checking and type generation share a nonrecursive caller-schema graph.
 Each strongly connected component is evaluated once; message and attribute
 references inherit external variables, but term-local scopes do not. The

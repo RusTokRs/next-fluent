@@ -1,5 +1,7 @@
-import { effectiveMessages, parseFtlSources, buildReferenceGraph, resolveCallerSchemas, type PatternReferences } from './ftl-parse';
-import { Visitor, type NumberLiteral, type SelectExpression } from '@fluent/syntax';
+import { effectiveMessages, parseFtlSources, buildReferenceGraph, resolveCallerSchemas, collectPatternAdmissionIssues, type PatternReferences } from './ftl-parse';
+import { Visitor, type FunctionReference, type Resource } from '@fluent/syntax';
+import { FluentNumber, type FluentValue } from '@fluent/bundle';
+import { createDefaultFunctions } from './functions';
 import { toFluentSource, type MessageSource } from './catalog';
 
 /**
@@ -11,7 +13,8 @@ import { toFluentSource, type MessageSource } from './catalog';
  */
 
 export type CatalogIssueKind = 'missing' | 'extra' | 'duplicate' | 'parse-error'
-  | 'missing-reference' | 'cyclic-reference' | 'argument-mismatch' | 'invalid-number' | 'duplicate-variant';
+  | 'missing-reference' | 'cyclic-reference' | 'argument-mismatch' | 'invalid-number' | 'duplicate-variant'
+  | 'invalid-call' | 'invalid-function';
 
 export interface CatalogIssue {
   kind: CatalogIssueKind;
@@ -32,6 +35,8 @@ export interface CheckCatalogsOptions {
   referenceLocale?: string;
   /** Report keys that exist in a locale but not in the reference. Default `true`. */
   reportExtra?: boolean;
+  /** Built-in names intentionally replaced by application functions. */
+  customFunctions?: readonly string[];
 }
 
 interface CatalogKeys {
@@ -90,68 +95,84 @@ function checkReferences(graph: Map<string, PatternReferences>, locale: string):
   return issues;
 }
 
-// Compare authored decimal values, not their presentation. Expanding the
-// shortest round-trip number spelling is bounded by the IEEE-754 exponent.
-function decimalIdentity(raw: string): string {
-  const negative = raw.startsWith('-');
-  const unsigned = negative ? raw.slice(1) : raw;
-  const [mantissa, exponent = '0'] = unsigned.toLowerCase().split('e');
-  const [whole, fraction = ''] = mantissa.split('.');
-  const digits = whole + fraction;
-  const point = whole.length + Number(exponent);
-  const integral = point <= 0 ? '0' : digits.slice(0, point).padEnd(point, '0');
-  const fractional = point <= 0 ? '0'.repeat(-point) + digits : digits.slice(point);
-  const i = integral.replace(/^0+/, '');
-  const f = fractional.replace(/0+$/, '');
-  return (negative && (i || f) ? '-' : '') + (i || '0') + '.' + f;
-}
+// Static checks use only library-owned functions and literal options. For
+// dynamic inputs, a neutral value checks explicit options but does not assert
+// anything about the eventual input or inherited formatting options.
+function checkBuiltinCalls(
+  resource: Resource,
+  customFunctions: ReadonlySet<string>
+): Omit<CatalogIssue, 'locale'>[] {
+  const issues: Omit<CatalogIssue, 'locale'>[] = [];
+  const defaults = createDefaultFunctions('en');
+  // Repeated literal configurations are common in large catalogs. Bound the
+  // memo and avoid constructing Intl formatters repeatedly for the same probe.
+  const probes = new Map<string, boolean>();
+  class BuiltinAdmission extends Visitor {
+    constructor(private readonly key: string) { super(); }
 
-class NumericAdmission extends Visitor {
-  constructor(
-    private readonly key: string,
-    private readonly issues: Omit<CatalogIssue, 'locale'>[]
-  ) { super(); }
-
-  visitNumberLiteral(node: NumberLiteral): void {
-    const raw = node.value;
-    const number = Number(raw);
-    if (raw.length > 256 || !Number.isFinite(number) ||
-        (Number.isInteger(number) && !Number.isSafeInteger(number)) ||
-        (raw.split('.')[1]?.length ?? 0) > 19 ||
-        decimalIdentity(raw) !== decimalIdentity(String(number))) {
-      this.issues.push({
-        kind: 'invalid-number', key: this.key,
-        message: '"' + this.key + '" contains a numeric literal outside the exact Fluent numeric domain.',
-      });
-    }
-  }
-
-  visitSelectExpression(node: SelectExpression): void {
-    const keys = new Set<string>();
-    for (const variant of node.variants) {
-      const identity = variant.key.type === 'NumberLiteral'
-        ? 'number:' + String(Number(variant.key.value))
-        : 'identifier:' + variant.key.name;
-      if (keys.has(identity)) {
-        this.issues.push({
-          kind: 'duplicate-variant', key: this.key,
-          message: '"' + this.key + '" contains duplicate select variant keys.',
-        });
+    visitFunctionReference(node: FunctionReference): void {
+      const name = node.id.name;
+      if ((name === 'NUMBER' || name === 'DATETIME') && !customFunctions.has(name)) {
+        const { positional, named } = node.arguments;
+        if (positional.length !== 1) {
+          this.report(name);
+        } else {
+          const input = positional[0];
+          const literal = input.type === 'NumberLiteral' || input.type === 'StringLiteral';
+          // Unspecified dynamic inputs need no probe. Named options on a
+          // nested call may depend on inherited state, so check only direct
+          // variables or literals here.
+          if (literal || (input.type === 'VariableReference' && named.length > 0)) {
+            const toValue = (value: Extract<typeof input, { type: 'NumberLiteral' | 'StringLiteral' }>): FluentValue =>
+              value.type === 'NumberLiteral'
+                ? new FluentNumber(Number(value.value), { minimumFractionDigits: value.value.split('.')[1]?.length ?? 0 })
+                : value.parse().value;
+            const args: FluentValue[] = [literal ? toValue(input) : new FluentNumber(name === 'NUMBER' ? 1 : 0)];
+            const options: Record<string, FluentValue> = {};
+            for (const arg of named) options[arg.name.name] = toValue(arg.value);
+            const signature = JSON.stringify([name, literal ? input.value : null, named.map(arg => [arg.name.name, arg.value.type, arg.value.value]), literal ? input.type : null]);
+            let valid = probes.get(signature);
+            if (valid === undefined) {
+              try {
+                defaults[name](args, options);
+                valid = true;
+              } catch {
+                valid = false;
+              }
+              if (signature.length <= 1024 && probes.size < 256) probes.set(signature, valid);
+            }
+            if (!valid) this.report(name);
+          }
+        }
       }
-      keys.add(identity);
+      this.genericVisit(node);
     }
-    this.genericVisit(node);
+
+    private report(name: string): void {
+      issues.push({ kind: 'invalid-function', key: this.key,
+        message: '"' + this.key + '" contains invalid ' + name + ' arguments or explicit options.' });
+    }
   }
+  for (const entry of resource.body) {
+    if (entry.type !== 'Message' && entry.type !== 'Term') continue;
+    const key = (entry.type === 'Term' ? '-' : '') + entry.id.name;
+    if (entry.value) new BuiltinAdmission(key).visit(entry.value);
+    for (const attr of entry.attributes) {
+      new BuiltinAdmission(key + '.' + attr.id.name).visit(attr.value);
+    }
+  }
+  return issues;
 }
 
-function collectKeys(source: string | readonly string[]): CatalogKeys {
+function collectKeys(source: string | readonly string[], customFunctions: ReadonlySet<string>): CatalogKeys {
   const resource = parseFtlSources(source, 'The catalog');
   const keys = new Set<string>();
   const duplicates = new Set<string>();
   const declaredIds = new Set<string>();
   const declaredKeys = new Set<string>();
   const parseErrors: string[] = [];
-  const numericIssues: Omit<CatalogIssue, 'locale'>[] = [];
+  const numericIssues: Omit<CatalogIssue, 'locale'>[] = collectPatternAdmissionIssues(resource);
+  numericIssues.push(...checkBuiltinCalls(resource, customFunctions));
 
   const add = (key: string) => {
     if (declaredKeys.has(key)) duplicates.add(key);
@@ -169,12 +190,10 @@ function collectKeys(source: string | readonly string[]): CatalogKeys {
     declaredIds.add(id);
     if (entry.value) {
       add(id);
-      new NumericAdmission(id, numericIssues).visit(entry.value);
     }
     for (const attr of entry.attributes) {
       const key = `${id}.${attr.id.name}`;
       add(key);
-      new NumericAdmission(key, numericIssues).visit(attr.value);
     }
   }
 
@@ -210,7 +229,8 @@ export function checkCatalogs(
     );
   }
 
-  const reference = collectKeys(toFluentSource(catalogs[referenceLocale]));
+  const customFunctions = new Set(options.customFunctions);
+  const reference = collectKeys(toFluentSource(catalogs[referenceLocale]), customFunctions);
   const referenceSchemas = resolveCallerSchemas(reference.graph, referenceLocale);
   const referenceKeys = [...reference.keys].sort();
   const issues: CatalogIssue[] = [];
@@ -220,7 +240,7 @@ export function checkCatalogs(
   for (const locale of locales) {
     const current = locale === referenceLocale
       ? reference
-      : collectKeys(toFluentSource(catalogs[locale]));
+      : collectKeys(toFluentSource(catalogs[locale]), customFunctions);
     const currentSchemas = locale === referenceLocale
       ? referenceSchemas
       : resolveCallerSchemas(current.graph, locale);

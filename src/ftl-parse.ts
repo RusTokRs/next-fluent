@@ -1,4 +1,4 @@
-import { parse, Resource, Visitor, type Message, type MessageReference, type TermReference, type VariableReference, type Pattern } from '@fluent/syntax';
+import { parse, Resource, Visitor, type Message, type MessageReference, type TermReference, type VariableReference, type Pattern, type NumberLiteral, type SelectExpression, type CallArguments } from '@fluent/syntax';
 import { FluentError, FluentErrorCode } from './errors';
 import { stripCatalogBom } from './catalog';
 import { checkFtlDepth, checkSourceEnvelope } from './catalog-limits';
@@ -250,4 +250,94 @@ export function resolveCallerSchemas(
     resolved.set(id, variables);
   }
   return result;
+}
+
+export interface PatternAdmissionIssue {
+  kind: 'invalid-number' | 'duplicate-variant' | 'invalid-call';
+  key: string;
+  message: string;
+}
+
+// Compare authored decimal values, not their presentation. Expanding the
+// shortest round-trip number spelling is bounded by the IEEE-754 exponent.
+function decimalIdentity(raw: string): string {
+  const negative = raw.startsWith('-');
+  const unsigned = negative ? raw.slice(1) : raw;
+  const [mantissa, exponent = '0'] = unsigned.toLowerCase().split('e');
+  const [whole, fraction = ''] = mantissa.split('.');
+  const digits = whole + fraction;
+  const point = whole.length + Number(exponent);
+  const integral = point <= 0 ? '0' : digits.slice(0, point).padEnd(point, '0');
+  const fractional = point <= 0 ? '0'.repeat(-point) + digits : digits.slice(point);
+  const i = integral.replace(/^0+/, '');
+  const f = fractional.replace(/0+$/, '');
+  return (negative && (i || f) ? '-' : '') + (i || '0') + '.' + f;
+}
+
+class PatternAdmission extends Visitor {
+  constructor(
+    private readonly key: string,
+    private readonly issues: PatternAdmissionIssue[]
+  ) { super(); }
+
+  visitCallArguments(node: CallArguments): void {
+    const names = new Set<string>();
+    if (node.positional.length + node.named.length > 64) {
+      this.issues.push({ kind: 'invalid-call', key: this.key,
+        message: '"' + this.key + '" exceeds the 64-argument Fluent call limit.' });
+    }
+    for (const arg of node.named) {
+      if (names.has(arg.name.name)) {
+        this.issues.push({ kind: 'invalid-call', key: this.key,
+          message: '"' + this.key + '" contains a duplicate named argument.' });
+      }
+      names.add(arg.name.name);
+    }
+    this.genericVisit(node);
+  }
+
+  visitNumberLiteral(node: NumberLiteral): void {
+    const raw = node.value;
+    const number = Number(raw);
+    if (raw.length > 256 || !Number.isFinite(number) ||
+        (Number.isInteger(number) && !Number.isSafeInteger(number)) ||
+        (raw.split('.')[1]?.length ?? 0) > 19 ||
+        decimalIdentity(raw) !== decimalIdentity(String(number))) {
+      this.issues.push({
+        kind: 'invalid-number', key: this.key,
+        message: '"' + this.key + '" contains a numeric literal outside the exact Fluent numeric domain.',
+      });
+    }
+  }
+
+  visitSelectExpression(node: SelectExpression): void {
+    const keys = new Set<string>();
+    for (const variant of node.variants) {
+      const identity = variant.key.type === 'NumberLiteral'
+        ? 'number:' + String(Number(variant.key.value))
+        : 'identifier:' + variant.key.name;
+      if (keys.has(identity)) {
+        this.issues.push({
+          kind: 'duplicate-variant', key: this.key,
+          message: '"' + this.key + '" contains duplicate select variant keys.',
+        });
+      }
+      keys.add(identity);
+    }
+    this.genericVisit(node);
+  }
+}
+
+/** Check authored syntax before the lightweight runtime parser loses spelling. */
+export function collectPatternAdmissionIssues(resource: Resource): PatternAdmissionIssue[] {
+  const issues: PatternAdmissionIssue[] = [];
+  for (const entry of resource.body) {
+    if (entry.type !== 'Message' && entry.type !== 'Term') continue;
+    const key = (entry.type === 'Term' ? '-' : '') + entry.id.name;
+    if (entry.value) new PatternAdmission(key, issues).visit(entry.value);
+    for (const attr of entry.attributes) {
+      new PatternAdmission(key + '.' + attr.id.name, issues).visit(attr.value);
+    }
+  }
+  return issues;
 }
