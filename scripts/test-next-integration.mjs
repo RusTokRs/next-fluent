@@ -300,12 +300,12 @@ async function checkLocaleDetection(base, output) {
     'data-instance-a-locale="en"', 'data-instance-b-locale="ru"',
     'data-instance-global-before="unset"', 'data-instance-pinned="en"',
   ].every(marker => instanceHtml.includes(marker))) {
-    const observedAttributes = [...instanceHtml.matchAll(/\\bdata-[\\w-]+="[^"]*"/g)]
+    const observedAttributes = [...instanceHtml.matchAll(/\bdata-[\w-]+="[^"]*"/g)]
       .map(([attribute]) => attribute);
     throw new Error(
-      `Instance isolation probe failed (${instanceProbe.status}).\\n` +
-      `Observed data attributes: ${observedAttributes.join(', ') || '(none)'}\\n` +
-      `HTML tail: ${instanceHtml.slice(-4000)}\\n${output}`
+      `Instance isolation probe failed (${instanceProbe.status}).\n` +
+      `Observed data attributes: ${observedAttributes.join(', ') || '(none)'}\n` +
+      `HTML tail: ${instanceHtml.slice(-4000)}\n${output}`
     );
   }
 
