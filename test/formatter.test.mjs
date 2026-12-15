@@ -907,3 +907,51 @@ ratio = { PERCENT($ratio, minimumFractionDigits: 2, maximumFractionDigits: 2) }
     assert.deepEqual(errors, []);
   }
 });
+
+test('decimal NUMBER shares Rust safe integer bounds before and after rounding', async () => {
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const source = `
+value = { NUMBER($n, useGrouping: "false") }
+round = { NUMBER($n, maximumSignificantDigits: 3, useGrouping: "false") }
+selector = { NUMBER($n) ->
+    [9007199254740991] exact
+   *[other] other
+}
+nested = { NUMBER(NUMBER($n, maximumSignificantDigits: 3)) }
+raw = { $n }
+`;
+  const errors = [];
+  const t = createTranslator(createFluentBundle('en-US', source, { useIsolating: false }), {
+    onError: error => errors.push(error),
+    getMessageFallback: () => 'fallback',
+  });
+  for (const [key, n, expected] of [
+    ['value', Number.MAX_SAFE_INTEGER, '9007199254740991'],
+    ['value', -Number.MAX_SAFE_INTEGER, '-9007199254740991'],
+    ['selector', Number.MAX_SAFE_INTEGER, 'exact'],
+    ['round', 9000000000000000, '9000000000000000'],
+    ['value', 1e-19, '0.0000000000000000001'],
+    ['raw', 2 ** 53, '9,007,199,254,740,992'],
+  ]) {
+    assert.equal(t(key, { n }), expected, `${key}: ${n}`);
+  }
+  assert.deepEqual(errors, []);
+  for (const [key, n] of [
+    ['value', 2 ** 53],
+    ['value', -(2 ** 53)],
+    ['selector', 2 ** 53],
+    ['round', Number.MAX_SAFE_INTEGER],
+    ['round', -Number.MAX_SAFE_INTEGER],
+    ['nested', Number.MAX_SAFE_INTEGER],
+    ['value', 2 ** 64],
+    ['value', 1e-20],
+    ['value', NaN],
+    ['value', Infinity],
+    ['value', -Infinity],
+  ]) {
+    const previous = errors.length;
+    assert.equal(t(key, { n }), 'fallback', `${key}: ${n}`);
+    assert.equal(errors.length, previous + 1);
+  }
+  assert.equal(t('value', { n: 1 }), '1');
+});
