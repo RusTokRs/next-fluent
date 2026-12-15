@@ -947,6 +947,9 @@ conservative: it resolves keys through the same candidate list the runtime uses
 (`useTranslations('checkout')` + `t('total')` finds both `checkout-total` and
 `checkout.total`), it counts every attribute of a message behind `t.attrs()`,
 and anything it cannot resolve is reported as `dynamic` rather than guessed at.
+When a translator's namespace is unknown, every compatible literal target is
+retained in the usage report, including exact attribute paths and their
+transitive dependencies; catalog order does not decide which key is live.
 The analyzer follows transitive message and term references from used keys,
 including exact attribute targets and last-definition overrides. Dynamic calls
 can still use keys not statically reached, so an unused finding is not proof

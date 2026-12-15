@@ -362,3 +362,37 @@ test('usage resolves nested owner aliases and aggregate attribute fallback candi
   assert.equal(report.issues.some(issue => issue.kind === 'missing' || issue.kind === 'missing-attributes'), false);
   assert.ok(report.usedKeys.every(key => report.catalogKeys.includes(key)));
 });
+
+test('unknown translator namespace keeps all matching keys and exact attribute targets live', () => {
+  const catalog = [
+    'checkout-total = { checkout-summary }',
+    'cart-total = { cart-summary }',
+    'checkout-summary = Checkout',
+    'cart-summary = Cart',
+    'checkout-menu-item = Menu\n    .label = Checkout label',
+    'cart-menu-item = Menu\n    .label = Cart label',
+    'checkout-field =\n    .hint = Checkout hint',
+    'cart-field =\n    .hint = Cart hint',
+    'dead = Unused',
+  ].join('\n');
+  const report = analyzeUsage({ en: catalog }, [file('page.tsx',
+    "function Page({ t }) { t('total'); t('menu.item.label'); t.raw('field'); }"
+  )]);
+  assert.deepEqual(report.usedKeys, [
+    'cart-field.hint', 'cart-menu-item.label', 'cart-summary', 'cart-total',
+    'checkout-field.hint', 'checkout-menu-item.label', 'checkout-summary', 'checkout-total',
+  ]);
+  assert.deepEqual(report.issues.filter(issue => issue.kind === 'unused').map(issue => issue.key),
+    ['cart-menu-item', 'checkout-menu-item', 'dead']);
+});
+
+test('unknown aggregate attribute calls retain every compatible owner', () => {
+  const report = analyzeUsage({ en:
+    'a-field = A\n    .label = { a-label }\na-label = A\n'
+    + 'b-field =\n    .label = { b-label }\nb-label = B\n'
+    + 'c-field = C\n'
+  }, [file('page.tsx', "function Page({ t }) { t.attrs('field'); }")]);
+  assert.deepEqual(report.usedKeys, ['a-field', 'a-field.label', 'a-label', 'b-field.label', 'b-label']);
+  assert.deepEqual(report.issues.filter(issue => issue.kind === 'unused').map(issue => issue.key), ['c-field']);
+  assert.equal(report.issues.some(issue => issue.kind === 'missing-attributes'), false);
+});

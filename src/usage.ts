@@ -1501,31 +1501,40 @@ function indexCatalog(source: MessageSource): CatalogIndex {
 }
 
 /**
- * Matches a bare key against every namespace: `total` finds `checkout-total`
- * and `checkout.total`. Used only when the namespace is unknown.
+ * A translator supplied by another scope can select any namespace. Retain
+ * every compatible target, not just the first catalog entry. Match the
+ * runtime's dotted/dashed aliases without erasing attribute boundaries.
  */
 function findInAnyNamespace(
   index: CatalogIndex,
   key: string,
   accept: (candidate: string) => boolean
-): string | undefined {
-  const consider = (candidate: string): string | undefined => {
-    if (!accept(candidate)) return undefined;
-    if (candidate === key || candidate.endsWith(`.${key}`) || candidate.endsWith(`-${key}`)) {
-      return candidate;
+): string[] {
+  const matches: string[] = [];
+  const kebab = withKebabKey(key);
+  const matchesSuffix = (candidate: string, suffix: string): boolean =>
+    candidate === suffix || candidate.endsWith('-' + suffix);
+  const consider = (candidate: string): void => {
+    if (!accept(candidate)) return;
+    const dot = candidate.lastIndexOf('.');
+    if (dot === -1) {
+      if (matchesSuffix(candidate, kebab)) matches.push(candidate);
+      return;
     }
-    return undefined;
+    // A dotted candidate is a declared attribute, not a dashed message id.
+    // Its owner may include an unknown namespace, but the final attribute
+    // name must still match the last segment of the caller's key.
+    const keyDot = key.lastIndexOf('.');
+    if (keyDot !== -1 &&
+        candidate.slice(dot + 1) === key.slice(keyDot + 1) &&
+        matchesSuffix(candidate.slice(0, dot), withKebabKey(key.slice(0, keyDot)))) {
+      matches.push(candidate);
+    }
   };
 
-  for (const candidate of index.keys) {
-    const hit = consider(candidate);
-    if (hit) return hit;
-  }
-  for (const candidate of index.attributeOnly) {
-    const hit = consider(candidate);
-    if (hit) return hit;
-  }
-  return undefined;
+  for (const candidate of index.keys) consider(candidate);
+  for (const candidate of index.attributeOnly) consider(candidate);
+  return matches;
 }
 
 function isIgnored(key: string, ignore: readonly string[]): boolean {
@@ -1650,9 +1659,29 @@ export function analyzeUsage(
           continue;
         }
       }
+      if (!site.namespaceKnown) {
+        // Unknown namespace: any matching owner may be selected. For
+        // aggregate attributes prefer actual owners, rather than attribute
+        // paths that attrs() itself cannot read.
+        const matches = findInAnyNamespace(index, key,
+          site.method === 'attrs' ? candidate => index.withAttributes.has(candidate) : accept);
+        if (matches.length > 0) {
+          for (const resolved of matches) {
+            if (index.keys.has(resolved)) usedKeys.add(resolved);
+            if (site.method === 'attrs' ||
+                (site.method === 'raw' && index.attributeOnly.has(resolved))) {
+              for (const candidate of index.keys) {
+                if (candidate.startsWith(resolved + '.')) usedKeys.add(candidate);
+              }
+            }
+          }
+          continue;
+        }
+      }
+
       const resolved = site.namespaceKnown
         ? candidates.map(resolveCandidate).find((candidate) => candidate !== undefined)
-        : findInAnyNamespace(index, key, accept);
+        : findInAnyNamespace(index, key, accept)[0];
       if (resolved) {
         if (index.keys.has(resolved)) usedKeys.add(resolved);
         // `t.attrs(key)` reads every attribute at once, and so does `t.raw(key)`
@@ -1683,7 +1712,7 @@ export function analyzeUsage(
       // has no value for a value-reading call to render.
       const attributeOnlyHit = site.namespaceKnown
         ? buildKeyCandidates(site.namespace, key).find((candidate) => index.attributeOnly.has(candidate))
-        : findInAnyNamespace(index, key, (candidate) => index.attributeOnly.has(candidate));
+        : findInAnyNamespace(index, key, (candidate) => index.attributeOnly.has(candidate))[0];
       if (attributeOnlyHit !== undefined) {
         issues.push({
           kind: 'missing-attributes',

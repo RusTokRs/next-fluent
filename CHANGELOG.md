@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed (Catalog admission)
 
+- Usage analysis retains all compatible literal targets for translators with unknown namespaces, including dotted attribute paths and aggregate attribute owners, rather than reporting later matches as unused.
+
 - Align typed raw lookup with attribute-only runtime messages and normalize nested dotted/dashed namespace aliases in generated message and attribute argument maps without admitting unknown keys.
 
 - Freeze shared parsed-resource ASTs and seal published bundle configuration. Reject adding resources to shared bundles while retaining the mutable, cache-disabled construction path.
