@@ -72,3 +72,28 @@ test('private term graph validation does not export caller variables', async () 
     ['cyclic-reference', '-unused'],
   ]);
 });
+
+test('select default markers require a complete variant in catalog tooling', async () => {
+  const { extractMessagesFromFtl } = await import('../dist/typegen.js');
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  for (const source of [
+    'value = { $n ->\n   *}\nsafe = Safe\n',
+    'value = { $n ->\n    [one] One\n   *}\nsafe = Safe\n',
+    'value = { $n ->\n    [one] One\n   *\n}\nsafe = Safe\n',
+    'field = Field\n    .label = { $n ->\n        [one] One\n       *}\nsafe = Safe\n',
+    '-term = { $n ->\n    [one] One\n   *}\nsafe = Safe\n',
+  ]) {
+    const report = checkCatalogs({ en: source });
+    assert.ok(report.issues.some(issue => issue.kind === 'parse-error'), source);
+    assert.equal(report.keyCount, 1, source);
+    assert.throws(() => extractMessagesFromFtl(source), /Fluent parser cannot read/);
+  }
+
+  const source = 'value = { $n ->\n   *[other] Other\n    [one] One\n}\n'
+    + 'default-only = { $n ->\n   *[other] Default\n}\n';
+  assert.deepEqual(checkCatalogs({ en: source }).issues, []);
+  const t = createTranslator(createFluentBundle('en', source));
+  assert.equal(t('value', { n: 1 }), 'One');
+  assert.equal(t('value', { n: 2 }), 'Other');
+  assert.equal(t('default-only', { n: 1 }), 'Default');
+});
