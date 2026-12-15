@@ -45,6 +45,9 @@ function displayNumber(arg) {
     if (opts.minimumIntegerDigits !== void 0) numberOptionInteger(opts.minimumIntegerDigits, 1, 21);
   }
   const raw = unwrapFluentValue(arg);
+  if (arg instanceof FluentNumber && typeof raw === "string" && /^-?(?:0|[1-9]\d*)$/.test(raw)) {
+    return { value: BigInt(raw), scale: arg.opts.minimumFractionDigits ?? 0 };
+  }
   if (typeof raw === "string") {
     if (raw.length > 256 || !/^-?\d+(?:\.\d+)?$/.test(raw) || raw.trim() !== raw) {
       throw new RangeError("Invalid exact decimal display input");
@@ -52,8 +55,7 @@ function displayNumber(arg) {
     return { value: raw, scale: raw.split(".")[1]?.length ?? 0 };
   }
   if (typeof raw === "bigint") {
-    if (String(raw).length > 256) throw new RangeError("Decimal display input exceeds the supported length");
-    return { value: raw, scale: 0 };
+    return { value: raw, scale: arg instanceof FluentNumber ? arg.opts.minimumFractionDigits ?? 0 : 0 };
   }
   if (typeof raw !== "number" || !Number.isFinite(raw) || Number.isInteger(raw) && !Number.isSafeInteger(raw)) {
     throw new RangeError("Invalid numeric display input");
@@ -145,6 +147,15 @@ function createDateTimeFunction(locale, timeZone) {
         configurable: true,
         writable: true
       });
+    }
+    for (const [key, value] of Object.entries(options)) {
+      if (value === void 0) continue;
+      if (!DATE_TIME_OPTIONS.some((name) => name === key)) {
+        throw new TypeError("Unsupported inherited DATETIME option");
+      }
+      if (key !== "hour12" && key !== "fractionalSecondDigits" && typeof value !== "string") {
+        throw new TypeError("Invalid DATETIME option type");
+      }
     }
     const hour12 = options.hour12;
     if (hour12 !== void 0) {
