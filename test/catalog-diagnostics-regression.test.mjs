@@ -346,3 +346,54 @@ test('checker understands NUMBER display styles and their composition boundaries
     ['bad-nested', 'bad-option', 'bad-selector', 'missing']);
   assert.deepEqual(checkCatalogs({ en: source }, { customFunctions: ['NUMBER'] }).issues, []);
 });
+
+
+test('LIST catalog admission covers variadic text boundaries and display-only results', async () => {
+  const { checkCatalogs } = await import('../dist/check.js');
+  const valid = [
+    'empty = { LIST() }',
+    'single = { LIST("a") }',
+    'mixed = { LIST("a", $b, type: "disjunction", style: "short") }',
+    'maximum = { LIST(' + Array(32).fill('"a"').join(', ') + ') }',
+    'bytes = { LIST("' + 'é'.repeat(8192) + '") }',
+  ].join('\n');
+  assert.deepEqual(checkCatalogs({ en: valid }).issues, []);
+  const invalid = [
+    ['number', 'LIST(1)'],
+    ['nested', 'LIST(NUMBER($n))'],
+    ['count', 'LIST(' + Array(33).fill('"a"').join(', ') + ')'],
+    ['numeric-option', 'LIST("a", type: 1)'],
+    ['bad-type', 'LIST("a", type: "invalid")'],
+    ['bad-style', 'LIST("a", style: "invalid")'],
+    ['extra-option', 'LIST("a", unknown: "x")'],
+    ['bytes', 'LIST("' + 'é'.repeat(8193) + '")'],
+    ['composition', 'NUMBER(LIST("1"))'],
+  ];
+  for (const [key, call] of invalid) {
+    const issues = checkCatalogs({ en: key + ' = { ' + call + ' }' }).issues;
+    assert.ok(issues.some(issue => issue.kind === 'invalid-function' && issue.key === key), key);
+  }
+  const selector = 'value = { LIST("a") ->\n   *[other] other\n}';
+  assert.ok(checkCatalogs({ en: selector }).issues.some(issue => issue.kind === 'invalid-function'));
+});
+
+test('relative-time and unit aliases are checked consistently at catalog admission', async () => {
+  const { checkCatalogs } = await import('../dist/check.js');
+  assert.deepEqual(checkCatalogs({ en: [
+    'time = { RELATIVETIME($n, unit: "day", numeric: "auto") }',
+    'unit = { UNIT($n, unit: "meter") }',
+    'alias = { NUMBER($n, style: "unit", unit: "meter") }',
+  ].join('\n') }).issues, []);
+  for (const call of [
+    'RELATIVETIME()',
+    'RELATIVETIME($n)',
+    'RELATIVETIME("1", unit: "day")',
+    'RELATIVETIME(1, unit: "day", extra: "invalid")',
+    'RELATIVETIME(1, unit: "day", numeric: "invalid")',
+    'UNIT($n)',
+    'NUMBER($n, style: "unit")',
+    'UNIT($n, unit: "meter", maximumFractionDigits: 2)',
+  ]) {
+    assert.ok(checkCatalogs({ en: 'value = { ' + call + ' }' }).issues.some(issue => issue.kind === 'invalid-function'), call);
+  }
+});
