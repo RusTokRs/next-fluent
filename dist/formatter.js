@@ -1,6 +1,6 @@
 import { canonicalizeLocale } from "./utils.js";
 import { LRUCache } from "./lru.js";
-import { DATE_TIME_OPTIONS, parseTemporalInput, hasTimeFields, isSupportedDisplayYear } from "./temporal.js";
+import { DATE_TIME_OPTIONS, parseTemporalInput, hasTimeFields, isSupportedDisplayYear, honorsDateTimePreferences } from "./temporal.js";
 const MAX_CACHE_SIZE = 200;
 const INTL_OPTION_NAMES = /* @__PURE__ */ new Set([
   "calendar",
@@ -229,6 +229,18 @@ function createFormatter(optionsOrLocale) {
             );
             return date.toISOString();
           }
+        }
+        try {
+          if (!honorsDateTimePreferences(locale, mergedOptions, candidate)) {
+            warnOnce(
+              warnedDateTimes,
+              `preferences::${cacheKey ?? "<uncacheable>"}`,
+              "[next-fluent] Intl could not honor the requested calendar, numbering system or hour cycle; the value was rendered as an ISO string."
+            );
+            return date.toISOString();
+          }
+        } catch {
+          return date.toISOString();
         }
         formatter = candidate;
         if (reusable) dtfCache.set(cacheKey, formatter);

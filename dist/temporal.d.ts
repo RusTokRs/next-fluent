@@ -6,3 +6,8 @@ export type TemporalInput = {
 export declare function parseTemporalInput(value: Date | number | string): TemporalInput | undefined;
 export declare function hasTimeFields(options: Intl.DateTimeFormatOptions): boolean;
 export declare function isSupportedDisplayYear(date: Date, formatter: Intl.DateTimeFormat): boolean;
+/** Reject explicit calendar/numbering preferences Intl silently discarded.
+ * Locale and per-call options share ECMA-402 precedence; canonical aliases
+ * are resolved by Intl.Locale rather than by a second calendar registry.
+ */
+export declare function honorsDateTimePreferences(locale: string, options: Intl.DateTimeFormatOptions, formatter: Intl.DateTimeFormat): boolean;

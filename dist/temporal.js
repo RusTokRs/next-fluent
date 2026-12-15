@@ -79,9 +79,24 @@ function isSupportedDisplayYear(date, formatter) {
   const localYear = Number(parts.find((part) => part.type === "year")?.value);
   return parts.find((part) => part.type === "era")?.value === "AD" && Number.isInteger(localYear) && localYear >= 1 && localYear <= 9999;
 }
+function honorsDateTimePreferences(locale, options, formatter) {
+  const requested = new Intl.Locale(locale);
+  const resolved = formatter.resolvedOptions();
+  const calendar = typeof options.calendar === "string" ? new Intl.Locale("und", { calendar: options.calendar }).calendar : options.calendar === void 0 ? requested.calendar : void 0;
+  const numberingSystem = typeof options.numberingSystem === "string" ? new Intl.Locale("und", { numberingSystem: options.numberingSystem }).numberingSystem : options.numberingSystem === void 0 ? requested.numberingSystem : void 0;
+  if (calendar !== void 0 && calendar !== resolved.calendar) return false;
+  if (numberingSystem !== void 0 && numberingSystem !== resolved.numberingSystem) return false;
+  if (options.hour12 === void 0) {
+    const hourCycle = options.hourCycle ?? requested.hourCycle;
+    if (hourCycle !== void 0 && !["h11", "h12", "h23", "h24"].includes(hourCycle)) return false;
+    if (hourCycle !== void 0 && resolved.hourCycle !== void 0 && hourCycle !== resolved.hourCycle) return false;
+  }
+  return true;
+}
 export {
   DATE_TIME_OPTIONS,
   hasTimeFields,
+  honorsDateTimePreferences,
   isSupportedDisplayYear,
   parseTemporalInput
 };

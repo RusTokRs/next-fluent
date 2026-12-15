@@ -1,5 +1,5 @@
 import { FluentDateTime, FluentNumber } from "@fluent/bundle";
-import { DATE_TIME_OPTIONS, parseTemporalInput, hasTimeFields, isSupportedDisplayYear } from "./temporal.js";
+import { DATE_TIME_OPTIONS, parseTemporalInput, hasTimeFields, isSupportedDisplayYear, honorsDateTimePreferences } from "./temporal.js";
 import { LRUCache } from "./lru.js";
 function unwrapFluentValue(val) {
   if (typeof val !== "object" || val === null) return val;
@@ -107,8 +107,18 @@ function createDateTimeFunction(locale, timeZone) {
       if (!DATE_TIME_OPTIONS.some((name) => name === key)) {
         throw new TypeError("Unsupported DATETIME option");
       }
+      let option = unwrapFluentValue(value);
+      if (key === "hour12") {
+        if (option === "true" || option === 1 || option === true) option = true;
+        else if (option === "false" || option === 0 || option === false) option = false;
+        else throw new TypeError("DATETIME hour12 must be true, false, 1 or 0");
+      } else if (key === "calendar" || key === "numberingSystem" || key === "hourCycle") {
+        if (typeof option !== "string") {
+          throw new TypeError("DATETIME calendar, numberingSystem and hourCycle must be strings");
+        }
+      }
       Object.defineProperty(options, key, {
-        value: unwrapFluentValue(value),
+        value: option,
         enumerable: true,
         configurable: true,
         writable: true
@@ -117,7 +127,10 @@ function createDateTimeFunction(locale, timeZone) {
     if (typeof raw !== "string" && typeof raw !== "number" && !(raw instanceof Date)) {
       if (arg instanceof FluentDateTime && raw && typeof raw === "object") {
         options.timeZone ??= timeZone;
-        new Intl.DateTimeFormat(locale, options);
+        const formatter2 = new Intl.DateTimeFormat(locale, options);
+        if (!honorsDateTimePreferences(locale, options, formatter2)) {
+          throw new RangeError("Unsupported DATETIME formatting preference");
+        }
         return new FluentDateTime(arg, options);
       }
       throw new TypeError("Invalid DATETIME argument");
@@ -135,6 +148,9 @@ function createDateTimeFunction(locale, timeZone) {
       options.timeZone ??= timeZone ?? "UTC";
     }
     const formatter = new Intl.DateTimeFormat(locale, options);
+    if (!honorsDateTimePreferences(locale, options, formatter)) {
+      throw new RangeError("Unsupported DATETIME formatting preference");
+    }
     if (!isSupportedDisplayYear(temporal.date, formatter)) {
       throw new RangeError("DATETIME input is outside the supported year range");
     }
