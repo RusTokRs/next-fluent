@@ -156,9 +156,12 @@ type RuntimePattern = NonNullable<FluentResource['body'][number]['value']>;
 type RuntimeExpression = Exclude<Extract<RuntimePattern, unknown[]>[number], string>;
 
 function safeSelectorNumber(value: unknown): boolean {
-  return typeof value === 'number' && Number.isFinite(value) &&
-    (!Number.isInteger(value) || Number.isSafeInteger(value)) &&
-    (value === 0 || Math.abs(value) >= 1e-19);
+  if (typeof value !== 'number' || !Number.isFinite(value) ||
+      (Number.isInteger(value) && !Number.isSafeInteger(value))) return false;
+  // The shortest round-trip spelling can use scientific notation; count
+  // the expanded fraction without allocating the expanded decimal.
+  const [mantissa, exponent = '0'] = String(value).split('e');
+  return Math.max(0, (mantissa.split('.')[1]?.length ?? 0) - Number(exponent)) <= 19;
 }
 
 const guardSelector: FluentFunction = ([value]) => {

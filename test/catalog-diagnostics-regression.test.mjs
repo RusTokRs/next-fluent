@@ -79,12 +79,14 @@ display = { $n }
     onError: error => errors.push(error),
     getMessageFallback: () => 'fallback',
   });
-  for (const n of [9007199254740993n, 9007199254740992, NaN, Infinity]) {
+  const huge = 10n ** 400n;
+  for (const n of [9007199254740993n, 9007199254740992, NaN, Infinity, 1.234e-19, huge]) {
     assert.equal(t('value', { n }), 'fallback');
     assert.equal(t('exact', { n }), 'fallback');
   }
   assert.equal(t('display', { n: 9007199254740993n }), '9,007,199,254,740,993');
   assert.equal(t('exact', { n: 1n }), 'exact');
   assert.equal(t('value', { n: 1 }), 'one');
-  assert.equal(errors.length, 8);
+  assert.equal(t('display', { n: huge }), huge.toString());
+  assert.equal(errors.length, 12);
 });

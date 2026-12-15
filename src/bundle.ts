@@ -137,6 +137,12 @@ function unwrapFluentValueObject(value: object): unknown {
  * The Fluent argument for a primitive value, or `undefined` when Fluent cannot
  * represent it. `null`/`undefined` never reach this call.
  */
+// Above the finite binary64 range, retain exact display without disguising
+// a numeric argument as a string selector.
+class OutOfRangeFluentInteger extends FluentNumber {
+  toString(): string { return String(this.valueOf()); }
+}
+
 function toFluentArgument(value: unknown): FluentVariable | undefined {
   if (typeof value === 'string' || typeof value === 'number' || value instanceof Date) {
     return value;
@@ -158,7 +164,9 @@ function toFluentArgument(value: unknown): FluentVariable | undefined {
     // Intl.NumberFormat, which formats numeric strings exactly (ES2023
     // Intl.NumberFormat v3). A test pins the exact digits, so a change upstream
     // cannot silently reintroduce the rounding.
-    return Number.isFinite(Number(digits)) ? new FluentNumber(digits as unknown as number) : digits;
+    return Number.isFinite(safe)
+      ? new FluentNumber(digits as unknown as number)
+      : new OutOfRangeFluentInteger(digits as unknown as number);
   }
   return undefined;
 }
