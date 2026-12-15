@@ -348,7 +348,7 @@ const devResult = await build({
   external: EXTERNAL,
 });
 const devMinified = Buffer.byteLength(devResult.outputFiles[0].text, 'utf8');
-const prodMinified = rows[0].minified;
+const prodMinified = rows.find((row) => row.name === 'next-fluent client API (app fixture)').minified;
 const diagnosticsBytes = devMinified - prodMinified;
 if (diagnosticsBytes < 256) {
   failures.push(
