@@ -1,4 +1,4 @@
-import { FluentBundle, FluentResource, FluentNumber } from "@fluent/bundle";
+import { FluentBundle, FluentResource, FluentNumber, FluentNone, FluentType } from "@fluent/bundle";
 import { createDefaultFunctions } from "./functions.js";
 import { stripCatalogBom } from "./catalog.js";
 import { canonicalizeLocale } from "./utils.js";
@@ -91,6 +91,7 @@ function sameSource(a, b) {
   return a.length === b.length && a.every((item, index) => item === b[index]);
 }
 const SELECT_GUARD = "#next-fluent-numeric-selector";
+const VALUE_GUARD = "#next-fluent-required-value";
 function safeSelectorNumber(value) {
   if (typeof value !== "number" || !Number.isFinite(value) || Number.isInteger(value) && !Number.isSafeInteger(value)) return false;
   const [mantissa, exponent = "0"] = String(value).split("e");
@@ -102,12 +103,38 @@ const guardSelector = ([value]) => {
   }
   return value;
 };
+class RequiredFluentValue extends FluentNone {
+  toString(scope) {
+    scope.reportError(new ReferenceError("Missing Fluent interpolation value"));
+    return super.toString(scope);
+  }
+}
+const guardValue = ([value]) => value instanceof FluentNone ? new RequiredFluentValue(value.value) : value;
+function guardFunction(fn) {
+  return (positional, named) => {
+    if (positional.some((value) => value instanceof FluentNone) || Object.values(named).some((value) => value instanceof FluentNone)) {
+      throw new ReferenceError("Unresolved Fluent function argument");
+    }
+    const result = fn(positional, named);
+    if (result instanceof FluentNone || typeof result !== "string" && !(result instanceof FluentType)) {
+      throw new TypeError("Fluent function did not return a valid value");
+    }
+    return result;
+  };
+}
 function validatedResource(source) {
   const resource = new FluentResource(source);
   const pending = [];
   const pushPattern = (pattern) => {
     if (Array.isArray(pattern)) {
-      for (const element of pattern) if (typeof element !== "string") pending.push(element);
+      for (let i = 0; i < pattern.length; i++) {
+        const element = pattern[i];
+        if (typeof element === "string") continue;
+        pending.push(element);
+        if (element.type === "var") {
+          pattern[i] = { type: "func", name: VALUE_GUARD, args: [element] };
+        }
+      }
     }
   };
   for (const entry of resource.body) {
@@ -178,14 +205,14 @@ function getCachedFluentBundle(locale, rawSource, options = {}) {
     return cached.bundle;
   }
   const defaultFunctions = createDefaultFunctions(canonicalLocale, timeZone);
-  const bundle = new FluentBundle(canonicalLocale, {
-    useIsolating,
-    functions: {
-      ...defaultFunctions,
-      ...customFunctions,
-      [SELECT_GUARD]: guardSelector
-    }
-  });
+  const functions = /* @__PURE__ */ Object.create(null);
+  for (const [name, fn] of Object.entries({ ...defaultFunctions, ...customFunctions })) {
+    functions[name] = guardFunction(fn);
+  }
+  functions[SELECT_GUARD] = guardSelector;
+  functions[VALUE_GUARD] = guardValue;
+  const bundle = new FluentBundle(canonicalLocale, { useIsolating, functions });
+  Object.setPrototypeOf(bundle._functions, null);
   const sources = Array.isArray(ftlSource) ? ftlSource : [ftlSource];
   for (const src of sources) {
     if (!src || typeof src !== "string") continue;

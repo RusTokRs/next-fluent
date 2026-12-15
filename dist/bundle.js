@@ -159,16 +159,20 @@ function createTranslator(bundle, namespaceOrFallbackOrOpts, maybeNamespace) {
   const defaults = snapshotRichTranslationValues(defaultTranslationValues);
   const mergeValues = (values) => defaults || values ? { ...defaults, ...values } : void 0;
   const bundleLocale = (targetBundle) => targetBundle.locales?.[0];
+  const formatStrictPattern = (bundle2, pattern, args) => {
+    try {
+      return { kind: "ok", value: bundle2.formatPattern(pattern, args, null) };
+    } catch (cause) {
+      return { kind: "error", errors: [cause instanceof Error ? cause : new Error("Fluent resolution failed", { cause })] };
+    }
+  };
   const formatCandidate = (targetBundle, candidate, args, markup) => {
     const formatter = markup ? Object.create(targetBundle, {
       _transform: { value: (text) => markup.markCatalogText(targetBundle._transform(text)) }
     }) : targetBundle;
     const msg = targetBundle.getMessage(candidate);
     if (msg?.value) {
-      const errors = [];
-      const formatted = formatter.formatPattern(msg.value, args, errors);
-      if (errors.length > 0) return { kind: "error", errors };
-      return { kind: "ok", value: formatted };
+      return formatStrictPattern(formatter, msg.value, args);
     }
     const lastDot = candidate.lastIndexOf(".");
     if (lastDot !== -1) {
@@ -178,10 +182,7 @@ function createTranslator(bundle, namespaceOrFallbackOrOpts, maybeNamespace) {
       if (parentMsg?.attributes) {
         const pattern = parentMsg.attributes[attrName] ?? parentMsg.attributes[withKebabKey(attrName)];
         if (pattern) {
-          const errors = [];
-          const formatted = formatter.formatPattern(pattern, args, errors);
-          if (errors.length > 0) return { kind: "error", errors };
-          return { kind: "ok", value: formatted };
+          return formatStrictPattern(formatter, pattern, args);
         }
       }
     }
@@ -295,19 +296,19 @@ function createTranslator(bundle, namespaceOrFallbackOrOpts, maybeNamespace) {
     const result = [];
     const errors = [];
     let errorBundle;
-    for (const b of allBundles) {
+    attributeScan: for (const b of allBundles) {
       for (const candidate of candidates) {
         const msg = b.getMessage(candidate) ?? b.getMessage(withKebabKey(candidate));
         if (!msg?.attributes) continue;
         for (const [attrKey, pattern] of Object.entries(msg.attributes)) {
           if (seenAttributes.has(attrKey)) continue;
           seenAttributes.add(attrKey);
-          const attributeErrors = [];
-          const formatted = b.formatPattern(pattern, built.args, attributeErrors);
-          if (attributeErrors.length > 0) {
-            errorBundle ??= b;
-            errors.push(...attributeErrors);
-          } else if (formatted.includes(REACT_ELEMENT_TOKEN_PREFIX)) {
+          const formatted = formatStrictPattern(b, pattern, built.args);
+          if (formatted.kind === "error") {
+            errorBundle = b;
+            errors.push(...formatted.errors);
+            break attributeScan;
+          } else if (formatted.value.includes(REACT_ELEMENT_TOKEN_PREFIX)) {
             report({
               code: FluentErrorCode.UNSUPPORTED_VALUE,
               key,
@@ -316,7 +317,7 @@ function createTranslator(bundle, namespaceOrFallbackOrOpts, maybeNamespace) {
             });
             return {};
           } else {
-            result.push([attrKey, stripBidiIsolates(formatted)]);
+            result.push([attrKey, stripBidiIsolates(formatted.value)]);
           }
         }
       }
