@@ -25,6 +25,7 @@ export function clearFunctionsCache(): void {
 function getCachedNumberFormat(locale: string, options: Intl.NumberFormatOptions): Intl.NumberFormat {
   const cacheKey = JSON.stringify([
     locale, options.style, options.currency, options.currencyDisplay,
+    options.useGrouping, options.signDisplay,
     options.minimumFractionDigits === undefined ? undefined : String(options.minimumFractionDigits),
     options.maximumFractionDigits === undefined ? undefined : String(options.maximumFractionDigits),
   ]);
@@ -121,7 +122,17 @@ function createDimensionFunction(locale: string, style: 'currency' | 'percent'):
           options[key] = numberOptionInteger(raw, 0, MAX_NUMBER_FRACTION_DIGITS);
           break;
         case 'useGrouping':
-          if (raw !== 'true' && raw !== 1 && raw !== true) throw new TypeError('Display formatting requires locale grouping');
+          if (raw === 'true' || raw === 1 || raw === true) break;
+          if (style === 'percent' && (raw === 'false' || raw === 0 || raw === false)) {
+            options.useGrouping = false;
+            break;
+          }
+          throw new TypeError('Invalid display grouping option');
+        case 'signDisplay':
+          if (raw !== 'auto' && raw !== 'always' && raw !== 'never' && raw !== 'exceptZero' && raw !== 'negative') {
+            throw new TypeError('Invalid display sign option');
+          }
+          options.signDisplay = raw;
           break;
         default:
           throw new TypeError('Unsupported display formatting option');

@@ -1265,7 +1265,7 @@ unknown = { PERCENT($n, unknownOption: "x") }
 wrong-type = { PERCENT($n, maximumFractionDigits: "2") }
 conflict = { PERCENT($n, minimumFractionDigits: 3, maximumFractionDigits: 2) }
 extra = { CURRENCY($n, $n, currency: "USD") }
-bad-grouping = { PERCENT($n, useGrouping: "false") }
+bad-grouping = { PERCENT($n, useGrouping: "invalid") }
 style = { PERCENT($n, style: "decimal") }
 `;
   const errors = [];
@@ -1800,5 +1800,49 @@ invalid = { CURRENCY($amount, currency: "CAD", currencyDisplay: "invalid") }
       assert.equal(t(key, { amount }).replace(/[\u00a0\u202f]/g, ' '), expected, key);
     }
     assert.equal(t('invalid', { amount: '12.3400' }), 'fallback');
+  }
+});
+
+
+test('dimension sign display and percent grouping preserve exact scale and cache isolation', async () => {
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const source = `
+auto = { PERCENT($n, maximumFractionDigits: 2, signDisplay: "auto") }
+always = { PERCENT($n, maximumFractionDigits: 2, signDisplay: "always") }
+never = { PERCENT($n, maximumFractionDigits: 2, signDisplay: "never") }
+except-zero = { PERCENT($n, maximumFractionDigits: 2, signDisplay: "exceptZero") }
+negative = { PERCENT($n, maximumFractionDigits: 2, signDisplay: "negative") }
+ungrouped = { NUMBER($n, style: "percent", useGrouping: 0) }
+grouped = { PERCENT($n, useGrouping: "true") }
+money-always = { CURRENCY($n, currency: "USD", signDisplay: "always") }
+money-never = { NUMBER($n, style: "currency", currency: "USD", signDisplay: "never") }
+money-negative = { CURRENCY($n, currency: "USD", signDisplay: "negative") }
+invalid = { PERCENT($n, signDisplay: "invalid") }
+invalid-currency-grouping = { CURRENCY($n, currency: "USD", useGrouping: 0) }
+`;
+  for (const disableCache of [false, true]) {
+    const t = createTranslator(createFluentBundle('en-US', source, { disableCache, useIsolating: false }), {
+      onError: () => {},
+      getMessageFallback: () => 'fallback',
+    });
+    for (const [key, n, expected] of [
+      ['auto', '-0.00001', '-0.00%'],
+      ['always', '0.1250', '+12.50%'],
+      ['always', '-0.00001', '-0.00%'],
+      ['never', '-0.1250', '12.50%'],
+      ['except-zero', '-0.00001', '0.00%'],
+      ['except-zero', '0.1250', '+12.50%'],
+      ['negative', '-0.00001', '0.00%'],
+      ['negative', '-0.1250', '-12.50%'],
+      ['ungrouped', '12345.1250', '1234512.50%'],
+      ['grouped', '12345.1250', '1,234,512.50%'],
+      ['money-always', '12.3400', '+$12.3400'],
+      ['money-never', '-12.3400', '$12.3400'],
+      ['money-negative', '-0.00', '$0.00'],
+    ]) {
+      assert.equal(t(key, { n }), expected, key);
+    }
+    assert.equal(t('invalid', { n: '0.1250' }), 'fallback');
+    assert.equal(t('invalid-currency-grouping', { n: '1234.00' }), 'fallback');
   }
 });

@@ -718,6 +718,11 @@ discount = { NUMBER($ratio, style: "percent", maximumFractionDigits: 2) }
 ```
 
 Use exact currency strings with domain-supplied scale for portable catalogs.
+Both dimension styles accept `signDisplay` (`auto`, `always`, `never`,
+`exceptZero`, `negative`), with the sign evaluated after rounding. Percent
+also accepts `useGrouping: 0` or `"false"` to disable grouping; currency
+continues to require default grouping. The numeric decimal NUMBER path
+retains its existing selector-compatible options.
 The Next aliases retain the same extensions as its direct display helpers.
 Display-only NUMBER calls are not numeric selectors or nested domain operands;
 the catalog checker diagnoses such direct usages. Decimal NUMBER continues

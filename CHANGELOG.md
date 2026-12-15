@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Added
+
+- Fluent CURRENCY and PERCENT support five sign-display modes, including negative-zero handling; PERCENT also supports disabling grouping. Formatter cache keys include both new options.
+
 ### Fixed (Formatter parity)
 
 - Reject Fluent DATETIME zone-name display for offset-free civil inputs, including nested calls. A zone name must describe an instant, not a synthetic UTC interpretation of a wall time. Add shared Rust/Intl DST and localized offset scenarios.
