@@ -268,6 +268,7 @@ function captureConfigRead(override) {
   return {
     instanceScoped,
     revision: instanceScoped ? 0 : revision,
+    localeRevision,
     locales,
     defaultLocale,
     hadLoader,
@@ -284,7 +285,7 @@ function captureConfigRead(override) {
   };
 }
 const runConfigFn = cache(
-  (fn, locale, namespaceKey, _revision) => {
+  (fn, locale, namespaceKey, _revision, _localeRevision) => {
     const namespace = namespaceSelectionFromCacheKey(namespaceKey);
     return Promise.resolve().then(() => fn({ locale, namespace })).then((result) => snapshotRequestConfigResult(result));
   }
@@ -303,7 +304,7 @@ async function loadConfig(locale, read, namespace, inferFallback = true, publish
   const configFn = await read.getLoader();
   if (!configFn) return { locale, messages: "" };
   const result = snapshotRequestConfigResult(
-    await runConfigFn(configFn, locale, namespaceKey, read.revision)
+    await runConfigFn(configFn, locale, namespaceKey, read.revision, read.localeRevision)
   );
   if (!result || typeof result.messages !== "string" && !isFluentSourceArray(result.messages) && !isJsonCatalog(result.messages)) {
     throw new Error(
@@ -381,9 +382,17 @@ async function readConfigSnapshot(requestedLocale, namespace, read, publish = tr
   }
   return {
     ...result,
-    defaultTranslationValues: snapshotRichTranslationValues(result.defaultTranslationValues),
+    // Match getTranslations/getFormatter: only the active locale and current
+    // config generation can inherit request-store defaults.
+    defaultTranslationValues: snapshotRichTranslationValues(
+      result.defaultTranslationValues ?? (belongsToRequest ? store.defaultTranslationValues : void 0)
+    ),
     functions: result.functions ? { ...result.functions } : void 0,
-    formats: cloneFormats(result.formats),
+    formats: cloneFormats(result.formats ?? (belongsToRequest ? store.formats : void 0)),
+    useIsolating: result.useIsolating ?? (belongsToRequest ? store.useIsolating : void 0),
+    strictNamespace: result.strictNamespace ?? (belongsToRequest ? store.strictNamespace : void 0),
+    onError: result.onError ?? (belongsToRequest ? store.onError : void 0),
+    getMessageFallback: result.getMessageFallback ?? (belongsToRequest ? store.getMessageFallback : void 0),
     locale,
     timeZone,
     now
@@ -536,7 +545,10 @@ async function translateForLocale(locale, options, capturedRead) {
       fallbacksToLoad.map(async (fbLocale) => {
         const fbConfig = await loadConfig(fbLocale, read, namespace, false, false);
         const resolvedFallbackLocale = fbConfig.locale ?? fbLocale;
-        const fallbackFunctions = mergeFluentFunctions(fbConfig.functions, mergedFunctions);
+        const fallbackFunctions = mergeFluentFunctions(
+          mergeFluentFunctions(config?.functions, fbConfig.functions),
+          customFunctions
+        );
         return createServerBundle(resolvedFallbackLocale, fbConfig.messages, {
           functions: fallbackFunctions,
           useIsolating

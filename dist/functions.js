@@ -51,6 +51,9 @@ function getCachedNumberFormat(locale, options) {
 }
 function displayNumber(raw) {
   if (typeof raw === "bigint") return raw;
+  if (typeof raw === "string" && raw.length <= 256 && /^-?\d+\.\d+$/.test(raw)) {
+    return raw;
+  }
   let number;
   try {
     number = typeof raw === "number" ? raw : Number(raw);
@@ -66,6 +69,21 @@ function displayNumber(raw) {
   }
   return number;
 }
+function formatDisplayNumber(formatter, value) {
+  return formatter.format(value);
+}
+function percentFallback(value) {
+  if (typeof value !== "string") {
+    return `${typeof value === "bigint" ? value * 100n : value * 100}%`;
+  }
+  const negative = value.startsWith("-");
+  const [integer, fraction] = (negative ? value.slice(1) : value).split(".");
+  const digits = integer + fraction.padEnd(2, "0");
+  const point = integer.length + 2;
+  const whole = digits.slice(0, point).replace(/^0+(?=\d)/, "");
+  const rest = digits.slice(point);
+  return `${negative ? "-" : ""}${whole}${rest ? "." + rest : ""}%`;
+}
 function createDefaultFunctions(locale) {
   return {
     CURRENCY: (positional, named) => {
@@ -80,13 +98,13 @@ function createDefaultFunctions(locale) {
       const minFraction = named.minimumFractionDigits !== void 0 ? Number(unwrapFluentValue(named.minimumFractionDigits)) : void 0;
       const maxFraction = named.maximumFractionDigits !== void 0 ? Number(unwrapFluentValue(named.maximumFractionDigits)) : void 0;
       try {
-        return getCachedNumberFormat(locale, {
+        return formatDisplayNumber(getCachedNumberFormat(locale, {
           style: "currency",
           currency,
           currencyDisplay,
           minimumFractionDigits: minFraction,
           maximumFractionDigits: maxFraction
-        }).format(num);
+        }), num);
       } catch {
         const fallback = `${num} ${currency}`;
         warnRefusedFormat("CURRENCY", locale, named, fallback);
@@ -102,13 +120,13 @@ function createDefaultFunctions(locale) {
       const minFraction = named.minimumFractionDigits !== void 0 ? Number(unwrapFluentValue(named.minimumFractionDigits)) : void 0;
       const maxFraction = named.maximumFractionDigits !== void 0 ? Number(unwrapFluentValue(named.maximumFractionDigits)) : void 0;
       try {
-        return getCachedNumberFormat(locale, {
+        return formatDisplayNumber(getCachedNumberFormat(locale, {
           style: "percent",
           minimumFractionDigits: minFraction,
           maximumFractionDigits: maxFraction
-        }).format(num);
+        }), num);
       } catch {
-        const fallback = `${typeof num === "bigint" ? num * 100n : num * 100}%`;
+        const fallback = percentFallback(num);
         warnRefusedFormat("PERCENT", locale, named, fallback);
         return fallback;
       }

@@ -104,12 +104,14 @@ function getCachedFluentBundle(locale, rawSource, options = {}) {
   if (!canonicalLocale) throw new Error("[next-fluent] Invalid Fluent bundle locale.");
   const ftlSource = normalizeSource(rawSource);
   const useIsolating = options.useIsolating ?? true;
-  const customFunctions = options.functions ? { ...options.functions } : void 0;
+  const functionTable = options.functions;
+  const disableCache = options.disableCache;
+  const customFunctions = functionTable ? { ...functionTable } : void 0;
   const hasCustomFunctions = customFunctions && Object.keys(customFunctions).length > 0;
   const functionSignature = hasCustomFunctions ? getFunctionSignature(customFunctions) : "";
   const sourceHash = computeSourceHash(ftlSource);
-  const cacheEnabled = !options.disableCache && functionSignature !== void 0;
-  const bucket = cacheEnabled && hasCustomFunctions && options.functions ? getFunctionBundleCache(options.functions) : void 0;
+  const cacheEnabled = !disableCache && functionSignature !== void 0;
+  const bucket = cacheEnabled && hasCustomFunctions && functionTable ? getFunctionBundleCache(functionTable) : void 0;
   const cacheKey = `${bucket?.id ?? 0}:${canonicalLocale}:iso=${useIsolating}:fn=${functionSignature ?? "uncacheable"}:${sourceHash}`;
   const cached = !cacheEnabled ? void 0 : bucket ? bucket.entries.get(cacheKey) : bundleCache.get(cacheKey);
   if (cached && sameSource(cached.source, ftlSource)) {
@@ -127,7 +129,7 @@ function getCachedFluentBundle(locale, rawSource, options = {}) {
   const sources = Array.isArray(ftlSource) ? ftlSource : [ftlSource];
   for (const src of sources) {
     if (!src || typeof src !== "string") continue;
-    const resource = options.disableCache ? new FluentResource(src) : getOrCreateResource(src);
+    const resource = disableCache ? new FluentResource(src) : getOrCreateResource(src);
     bundle.addResource(resource, { allowOverrides: true });
   }
   if (cacheEnabled) {

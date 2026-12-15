@@ -4,7 +4,9 @@ import NextLink from "next/link.js";
 import { domainLocalePrefix, findLocaleDomain } from "./domain-routing.js";
 import { createFluentBundle, createTranslator } from "./bundle.js";
 import { warnAboutDroppedEntries } from "./catalog-integrity.js";
-import { isFluentSourceArray, isJsonCatalog, jsonToFluent } from "./catalog.js";
+import { isFluentSourceArray, isJsonCatalog, toFluentSource } from "./catalog.js";
+import { snapshotRichTranslationValues } from "./translation-options.js";
+import { cloneFormats } from "./request-config-snapshot.js";
 import { createFormatter } from "./formatter.js";
 import { resolveLocalizedPathname, switchLocaleHref } from "./nav-url.js";
 const FluentContext = createContext({
@@ -19,12 +21,13 @@ function useStableFunctions(functions) {
     return void 0;
   }
   const keys = Object.keys(functions).sort();
+  const values = keys.map((key) => functions[key]);
   const current = ref.current;
-  if (current && current.keys.length === keys.length && keys.every((key, index) => current.keys[index] === key && current.values[index] === functions[key])) {
+  if (current && current.keys.length === keys.length && keys.every((key, index) => current.keys[index] === key && current.values[index] === values[index])) {
     return current.stable;
   }
-  const stable = { ...functions };
-  ref.current = { keys, values: keys.map((key) => functions[key]), stable };
+  const stable = Object.freeze(Object.fromEntries(keys.map((key, index) => [key, values[index]])));
+  ref.current = { keys, values, stable };
   return stable;
 }
 function isCatalogText(source) {
@@ -33,22 +36,10 @@ function isCatalogText(source) {
 function normalizeProviderSource(source) {
   if (source === void 0) return void 0;
   if (Array.isArray(source)) {
-    const length = Object.getOwnPropertyDescriptor(source, "length")?.value;
-    if (typeof length !== "number") {
-      throw new TypeError("[next-fluent] Catalog arrays must contain only FTL source strings.");
-    }
-    const snapshot = [];
-    for (let index = 0; index < length; index++) {
-      const descriptor = Object.getOwnPropertyDescriptor(source, String(index));
-      const entry = descriptor && "value" in descriptor ? descriptor.value : void 0;
-      if (typeof entry !== "string") {
-        throw new TypeError("[next-fluent] Catalog arrays must contain only own FTL source strings.");
-      }
-      snapshot.push(entry);
-    }
-    return Object.freeze(snapshot);
+    const snapshot = toFluentSource(source);
+    return typeof snapshot === "string" ? snapshot : Object.freeze(snapshot);
   }
-  return isJsonCatalog(source) ? jsonToFluent(source) : source;
+  return isJsonCatalog(source) ? toFluentSource(source) : source;
 }
 function isFluentBundleArray(value) {
   return Array.isArray(value);
@@ -87,6 +78,12 @@ function FluentProvider({
     [fallbackMessages]
   );
   const stableFunctions = useStableFunctions(functions);
+  const stableDefaults = useMemo(() => snapshotRichTranslationValues(defaultTranslationValues), [defaultTranslationValues]);
+  const stableFormats = useMemo(() => cloneFormats(formats), [formats]);
+  const nowInstant = now?.getTime();
+  if (nowInstant !== void 0 && !Number.isFinite(nowInstant)) {
+    throw new Error('[next-fluent] Provider "now" must be a valid Date.');
+  }
   const bundle = useMemo(() => {
     if (normalizedMessages === void 0) return null;
     if (isCatalogText(normalizedMessages)) {
@@ -141,12 +138,12 @@ function FluentProvider({
       fallbackBundle,
       fallbackBundles: resolvedFallbackBundles,
       timeZone,
-      now,
+      now: nowInstant,
       functions: stableFunctions,
-      defaultTranslationValues,
+      defaultTranslationValues: stableDefaults,
       debug,
       strictNamespace,
-      formats,
+      formats: stableFormats,
       onError,
       getMessageFallback
     }),
@@ -158,12 +155,12 @@ function FluentProvider({
       fallbackBundle,
       resolvedFallbackBundles,
       timeZone,
-      now,
+      nowInstant,
       stableFunctions,
-      defaultTranslationValues,
+      stableDefaults,
       debug,
       strictNamespace,
-      formats,
+      stableFormats,
       onError,
       getMessageFallback
     ]
@@ -201,7 +198,7 @@ function useFormatter() {
 }
 function useNow(options) {
   const context = useContext(FluentContext);
-  const seed = context.now?.getTime();
+  const seed = context.now;
   const [clock, setClock] = useState(() => ({ seed, instant: seed ?? 0 }));
   const interval = options?.updateInterval;
   const ticking = interval !== void 0 && Number.isInteger(interval) && interval > 0 && interval <= 2147483647;

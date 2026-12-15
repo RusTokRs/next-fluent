@@ -14,7 +14,7 @@ interface FluentContextValue {
     fallbackBundle: FluentBundle | null;
     fallbackBundles?: readonly FluentBundle[];
     timeZone?: string;
-    now?: Date;
+    now?: number;
     functions?: Record<string, FluentFunction>;
     defaultTranslationValues?: RichTranslationValues;
     debug?: boolean;
