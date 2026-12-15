@@ -21,6 +21,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed (Resolver integrity)
 
+- Stop failed argument chains and default branches in raw diagnostic previews without disabling independent placeholder recovery. Preserve ordinary numeric selector precision up to 19 fractional digits when no explicit rounding was requested.
+
 - Stop ordinary translation resolution on the first Fluent error instead of executing outer functions or default branches after failed expressions. Reject unresolved callback arguments and missing term-local interpolations while keeping raw previews and omitted term selectors compatible.
 
 ### Fixed (Exact numeric admission)

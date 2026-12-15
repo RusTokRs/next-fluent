@@ -327,3 +327,53 @@ safe = Safe
   assert.equal(t('nested'), 'called');
   assert.equal(calls, 1);
 });
+
+test('raw recovery stops failed dependencies but preserves independent text and omitted term defaults', async () => {
+  const { FluentNone } = await import('@fluent/bundle');
+  let touches = 0;
+  let outers = 0;
+  const source = `
+broken = Prefix { $missing }
+call = Before { OUTER(broken, TOUCH()) } After
+choice = Before { FAIL() ->
+   *[other] { TOUCH() }
+} After
+missing = Before { $kind ->
+   *[other] { TOUCH() }
+} After
+-optional = { $kind ->
+   *[other] Optional
+}
+optional = { -optional }
+independent = { FAIL() } { TOUCH() }
+`;
+  const bundle = createFluentBundle('en', source, {
+    useIsolating: false,
+    functions: {
+      FAIL: () => { throw new Error('failed dependency'); },
+      TOUCH: () => { touches++; return 'touched'; },
+      OUTER: () => { outers++; return 'outer'; },
+    },
+  });
+  for (const [key, args] of [
+    ['call', null],
+    ['choice', null],
+    ['missing', null],
+    ['missing', { kind: new FluentNone('absent') }],
+  ]) {
+    const errors = [];
+    const result = bundle.formatPattern(bundle.getMessage(key).value, args, errors);
+    assert.ok(result.startsWith('Before '), key);
+    assert.ok(result.endsWith(' After'), key);
+    assert.equal(errors.length, 1, key);
+    assert.equal(touches, 0, key);
+    assert.equal(outers, 0, key);
+  }
+  const errors = [];
+  assert.equal(bundle.formatPattern(bundle.getMessage('optional').value, null, errors), 'Optional');
+  assert.deepEqual(errors, []);
+  const independent = bundle.formatPattern(bundle.getMessage('independent').value, null, errors);
+  assert.ok(independent.endsWith(' touched'));
+  assert.equal(errors.length, 1);
+  assert.equal(touches, 1);
+});

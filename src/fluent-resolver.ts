@@ -101,7 +101,9 @@ function match(scope: Scope, selector: FluentValue, key: FluentValue): boolean {
     const category = scope
       .memoizeIntlObject(
         Intl.PluralRules,
-        selector.opts
+        // Keep the admitted decimal domain when no explicit rounding
+        // precision was supplied; Intl otherwise defaults to three digits.
+        { ...selector.opts, maximumFractionDigits: selector.opts.maximumFractionDigits ?? 19 }
       )
       .select(selector.value);
     if (key === category) {
@@ -136,14 +138,25 @@ interface Arguments {
 function getArguments(
   scope: Scope,
   args: Array<Expression | NamedArgument>,
-  chargeStrings = true
-): Arguments {
+  chargeStrings = true,
+  allowUnresolved = false
+): Arguments | undefined {
   const positional: Array<FluentValue> = [];
   const named = Object.create(null) as Record<string, FluentValue>;
 
   for (const arg of args) {
     scope.consumeStep();
+    const before = scope.errors?.length ?? 0;
     const value = resolveExpression(scope, arg.type === "narg" ? arg.value : arg);
+    if (!allowUnresolved) {
+      // Raw previews may recover the surrounding text, but must not run
+      // later arguments or a callback after a failed dependency.
+      if ((scope.errors?.length ?? 0) !== before) return undefined;
+      if (value instanceof FluentNone) {
+        scope.reportError(new ReferenceError("Unresolved Fluent call argument"));
+        return undefined;
+      }
+    }
     if (chargeStrings && typeof value === "string") scope.chargeArgument(value);
     if (arg.type === "narg") named[arg.name] = value;
     else positional.push(value);
@@ -211,6 +224,11 @@ function resolveVariableReference(
     return new FluentNone(`$${name}`);
   }
 
+  // A supplied missing value is not an omitted term-local parameter.
+  if (arg instanceof FluentNone) {
+    scope.reportError(new ReferenceError(`Missing variable: ${name}`));
+    return new FluentNone(`${name}`);
+  }
   // Return early if the argument already is an instance of FluentType.
   if (arg instanceof FluentType) {
     return arg;
@@ -283,13 +301,8 @@ function resolveTermReference(
     return new FluentNone(`${id}.${attr}`);
   }
   const previous = scope.params;
-  const before = scope.errors?.length ?? 0;
   const resolved = getArguments(scope, args);
-  if ((scope.errors?.length ?? 0) !== before ||
-      resolved.positional.some(value => value instanceof FluentNone) ||
-      Object.values(resolved.named).some(value => value instanceof FluentNone)) {
-    return new FluentNone(id);
-  }
+  if (!resolved) return new FluentNone(id);
   scope.params = resolved.named;
   try {
     return resolvePattern(scope, pattern);
@@ -322,7 +335,14 @@ function resolveFunctionReference(
     // writer; selector arguments still use the cumulative argument budget.
     const interpolationGuard = name === VALUE_GUARD;
     const internalGuard = interpolationGuard || name === SELECT_GUARD;
-    const resolved = getArguments(scope, args, !interpolationGuard);
+    const before = scope.errors?.length ?? 0;
+    const resolved = getArguments(scope, args, !interpolationGuard, internalGuard);
+    if (!resolved) return new FluentNone(`${name}()`);
+    // Keep an already-diagnosed variable placeholder without reporting it
+    // twice. Internal guards accept omitted term parameters deliberately.
+    if (internalGuard && (scope.errors?.length ?? 0) !== before) {
+      return resolved.positional[0] ?? new FluentNone();
+    }
     const value = func(resolved.positional, resolved.named);
     if (!internalGuard && typeof value === "string") scope.chargeArgument(value);
     return value;
@@ -337,7 +357,11 @@ function resolveSelectExpression(
   scope: Scope,
   { selector, variants, star }: SelectExpression
 ): FluentValue {
+  const before = scope.errors?.length ?? 0;
   const sel = resolveExpression(scope, selector);
+  // A reported failure must not execute a default branch. An omitted
+  // term-local selector has no diagnostic and may still choose its default.
+  if ((scope.errors?.length ?? 0) !== before) return "";
   if (sel instanceof FluentNone) {
     return getDefault(scope, variants, star);
   }

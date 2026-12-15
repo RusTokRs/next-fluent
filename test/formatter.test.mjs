@@ -736,3 +736,35 @@ test('NUMBER preserves fractional CLDR operands across regional and rare plural 
     assert.equal(t(key, { n }), expected, locale + ' ' + key + ' ' + n);
   }
 });
+
+test('ordinary numeric selectors retain fractional precision without requiring NUMBER', async () => {
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const { FluentNumber } = await import('@fluent/bundle');
+  const source = `
+category = { $n ->
+    [one] one
+   *[other] other
+}
+literal = { 1.0001 ->
+    [one] one
+   *[other] other
+}
+scaled = { 1.0000 ->
+    [one] one
+   *[other] other
+}
+exact = { $n ->
+    [1.0001] exact
+   *[other] other
+}
+`;
+  const t = createTranslator(createFluentBundle('en', source));
+  for (const n of [1.0001, -1.0001, 1.0000000000000002]) {
+    assert.equal(t('category', { n }), 'other', String(n));
+  }
+  assert.equal(t('category', { n: 1 }), 'one');
+  assert.equal(t('category', { n: new FluentNumber(1.0001, { maximumFractionDigits: 3 }) }), 'one');
+  assert.equal(t('literal'), 'other');
+  assert.equal(t('scaled'), 'other');
+  assert.equal(t('exact', { n: 1.0001 }), 'exact');
+});
