@@ -6,14 +6,25 @@ export function automaticCatalogFallbacks(
   locales: readonly string[],
   defaultLocale: string
 ): string[] {
-  const identity = canonicalizeLocale(locale);
-  const candidates = identity ? localeLookupCandidates(identity).slice(1) : [];
-  const parents: string[] = [];
-  for (const candidate of candidates) {
-    const matched = matchConfiguredLocale(candidate, locales);
-    if (matched !== undefined) parents.push(matched);
-  }
-  return fallbackLoadLocales(locale, undefined, false, [...parents, defaultLocale]);
+  const configuredParents = (value: string): string[] => {
+    const identity = canonicalizeLocale(value);
+    const candidates = identity ? localeLookupCandidates(identity).slice(1) : [];
+    const parents: string[] = [];
+    for (const candidate of candidates) {
+      const matched = matchConfiguredLocale(candidate, locales);
+      if (matched !== undefined) parents.push(matched);
+    }
+    return parents;
+  };
+  // Like Rust, finish the requested locale's structural chain before the
+  // default locale's chain. Preserve the explicit default slot and never
+  // probe unconfigured structural parents or append an implicit English
+  // catalog. Dedupe canonical identities across both chains.
+  return fallbackLoadLocales(locale, undefined, false, [
+    ...configuredParents(locale),
+    defaultLocale,
+    ...configuredParents(defaultLocale),
+  ]);
 }
 
 /** One loader call per canonical identity, excluding the primary and direct fallback. */

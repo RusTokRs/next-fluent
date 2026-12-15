@@ -311,3 +311,52 @@ test('request defaults are invalidated on config revision changes without droppi
   syncRequestConfigRevision(store, 11);
   assert.equal(store.timeZone, 'Asia/Tokyo');
 });
+
+test('default locale parents are shared by server translations, provider and instance loaders', async () => {
+  const { createI18n } = await import('../dist/factory.js');
+  const previous = server.getRequestConfig();
+  const locales = ['fr-CA', 'fr', 'en-GB', 'en-001', 'en-Latn-001', 'en'];
+  const catalogs = {
+    'fr-CA': 'primary = Canada',
+    fr: 'title = Français',
+    'en-GB': 'default-title = British',
+    'en-001': 'title = World\nregional = World',
+    'en-Latn-001': 'regional = Equivalent\nscript = Script',
+    en: 'last = English',
+  };
+  const calls = [];
+  const loadMessages = (locale) => {
+    calls.push(locale);
+    return catalogs[locale];
+  };
+  const expected = ['fr-CA', 'fr', 'en-GB', 'en-001', 'en-Latn-001', 'en'];
+  const check = (t) => {
+    assert.equal(t('primary'), 'Canada');
+    assert.equal(t('title'), 'Français');
+    assert.equal(t('default-title'), 'British');
+    assert.equal(t('regional'), 'World');
+    assert.equal(t('script'), 'Script');
+    assert.equal(t('last'), 'English');
+  };
+  server.configureServerI18n({ locales, defaultLocale: 'en-GB' });
+  server.setRequestConfig(({ locale }) => ({ locale, messages: loadMessages(locale) }));
+  try {
+    check(await server.getTranslations({ locale: 'fr-CA' }));
+    assert.deepEqual(calls.splice(0), expected);
+    const provider = await FluentServerProvider({ locale: 'fr-CA', children: null });
+    assert.equal(provider.props.fallbackLocale, 'fr');
+    assert.deepEqual(provider.props.fallbackCatalogs.map(c => c.locale), expected.slice(2));
+    assert.deepEqual(calls.splice(0), expected);
+    const runtime = createI18n({ locales, defaultLocale: 'en-GB', loadMessages });
+    check(await runtime.forLocale('fr-CA'));
+    assert.deepEqual(calls.splice(0), expected);
+
+    await server.getTranslations({ locale: 'fr-CA', fallbackLocale: 'en-GB' });
+    assert.deepEqual(calls.splice(0), ['fr-CA', 'en-GB']);
+    await runtime.forLocale('fr-CA', { fallbackLocales: [] });
+    assert.deepEqual(calls.splice(0), ['fr-CA']);
+  } finally {
+    server.setRequestConfig(previous ?? undefined);
+    server.configureServerI18n(BASELINE);
+  }
+});

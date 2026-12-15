@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed (Catalog admission)
 
+- Continue automatic translation fallback through the configured default locale's structural parents after exhausting the requested locale's chain, preserving explicit fallback policies and canonical deduplication.
+
 - Invalidate ambient request defaults when the server configuration generation changes, preserving explicit request locale pins and preventing stale synchronous format/clock reads.
 
 - Validate JSON request snapshots before recursive copying, reject accessor-backed catalog values, and sample loader fields once. Snapshot Date values through their intrinsic instant.

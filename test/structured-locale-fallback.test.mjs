@@ -184,3 +184,25 @@ test('undetermined languages preserve only exact and extension-free catalog iden
     assert.deepEqual(automaticCatalogFallbacks(requested, unrelated, 'en'), ['en']);
   }
 });
+
+test('automatic fallback includes configured parents of the default locale after its exact catalog', () => {
+  // Mirrors the Rust structural_fallback_preserves_script_region_order contract.
+  const locales = ['en', 'en-Latn', 'zh', 'en-Latn-001', 'en-001',
+    'en-Latn-GB', 'en-GB', 'zh-Hant', 'zh-TW', 'zh-Hant-TW'];
+  assert.deepEqual(
+    automaticCatalogFallbacks('zh-Hant-TW', locales, 'en-GB'),
+    ['zh-TW', 'zh-Hant', 'zh', 'en-GB', 'en-Latn-GB', 'en-001', 'en-Latn-001', 'en-Latn', 'en']
+  );
+  assert.deepEqual(
+    automaticCatalogFallbacks('en-Latn-GB', ['en-GB', 'en-Latn-GB', 'en-001', 'en'], 'en-GB'),
+    ['en-GB', 'en-001', 'en']
+  );
+  assert.deepEqual(
+    automaticCatalogFallbacks('fr', ['fr', 'en-GB', 'en-Latn-001'], 'en-GB'),
+    ['en-GB', 'en-Latn-001']
+  );
+  assert.deepEqual(
+    automaticCatalogFallbacks('fr', ['fr', 'und-CA', 'und', 'en'], 'und-CA'),
+    ['und-CA']
+  );
+});
