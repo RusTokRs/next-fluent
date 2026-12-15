@@ -1,5 +1,5 @@
 import { FluentDateTime, FluentNumber, type FluentFunction, type FluentValue } from '@fluent/bundle';
-import { DATE_TIME_OPTIONS, parseTemporalInput, hasTimeFields, isSupportedDisplayYear, type TemporalInput } from './temporal';
+import { DATE_TIME_OPTIONS, parseTemporalInput, hasTimeFields, isSupportedDisplayYear, honorsDateTimePreferences, type TemporalInput } from './temporal';
 import { LRUCache } from './lru';
 
 /**
@@ -158,7 +158,10 @@ function createDateTimeFunction(locale: string, timeZone?: string): FluentFuncti
       // numeric timestamps and strings, not native Temporal objects.
       if (arg instanceof FluentDateTime && raw && typeof raw === 'object') {
         options.timeZone ??= timeZone;
-        new Intl.DateTimeFormat(locale, options);
+        const formatter = new Intl.DateTimeFormat(locale, options);
+        if (!honorsDateTimePreferences(locale, options, formatter)) {
+          throw new RangeError('Unsupported DATETIME formatting preference');
+        }
         return new FluentDateTime(arg, options);
       }
       throw new TypeError('Invalid DATETIME argument');
@@ -180,6 +183,9 @@ function createDateTimeFunction(locale: string, timeZone?: string): FluentFuncti
     // Validate eagerly, including calls nested in another function, so the
     // Fluent resolver reports an error instead of returning a fallback string.
     const formatter = new Intl.DateTimeFormat(locale, options);
+    if (!honorsDateTimePreferences(locale, options, formatter)) {
+      throw new RangeError('Unsupported DATETIME formatting preference');
+    }
     if (!isSupportedDisplayYear(temporal.date, formatter)) {
       throw new RangeError('DATETIME input is outside the supported year range');
     }

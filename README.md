@@ -650,6 +650,11 @@ zone, provide an instant (Date, milliseconds, or ISO timestamp with Z or
 explicit offset to disambiguate DST. ISO timestamps accept 1–9 fractional
 digits, with the first three retained for Intl's millisecond precision.
 Invalid inputs return their original string representation without normalization.
+Explicit calendar and numbering-system preferences (including Unicode locale
+extensions) must match Intl's resolved preferences; silently discarded values
+produce an ISO fallback or a Fluent formatting error. Hour-cycle values are
+validated when not superseded by hour12. Explicit options override extensions;
+ordinary CLDR locale fallback is unchanged.
 Instants without an explicit zone still use the runtime zone.
 
 ### Custom Fluent functions

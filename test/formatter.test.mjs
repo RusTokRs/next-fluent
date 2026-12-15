@@ -455,3 +455,62 @@ test('Fluent DATETIME uses strict ISO inputs, explicit zones and resolver errors
     'date = { DATETIME($date, dateStyle: "long") }'));
   assert.equal(civil('date', { date: '2025-01-01' }), '1 January 2025');
 });
+
+test('dateTime calendar preferences match native Intl and respect explicit overrides', async () => {
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const instant = new Date('2025-01-15T16:09:00Z');
+  const options = { dateStyle: 'long', timeZone: 'UTC' };
+  for (const calendar of ['gregory', 'buddhist', 'japanese', 'hebrew', 'persian',
+    'islamic-civil', 'roc', 'indian', 'chinese', 'dangi', 'coptic', 'ethiopic']) {
+    const locale = 'en-u-ca-' + calendar;
+    const native = new Intl.DateTimeFormat(locale, options);
+    assert.equal(native.resolvedOptions().calendar, calendar);
+    const expected = native.format(instant);
+    assert.equal(createFormatter(locale).dateTime(instant, options), expected);
+    const t = createTranslator(createFluentBundle(locale,
+      'value = { DATETIME($instant, dateStyle: "long", timeZone: "UTC") }'));
+    assert.equal(t('value', { instant }), expected);
+  }
+  const locale = 'en-u-ca-buddhist-hc-h23-nu-arab';
+  const override = { ...options, calendar: 'gregory', numberingSystem: 'latn' };
+  assert.equal(createFormatter(locale).dateTime(instant, override),
+    new Intl.DateTimeFormat(locale, override).format(instant));
+  const time = { timeStyle: 'short', timeZone: 'UTC' };
+  assert.equal(createFormatter(locale).dateTime(instant, time),
+    new Intl.DateTimeFormat(locale, time).format(instant));
+  const hour12 = { ...time, hour12: true };
+  assert.equal(createFormatter(locale).dateTime(instant, hour12),
+    new Intl.DateTimeFormat(locale, hour12).format(instant));
+});
+
+test('dateTime and Fluent DATETIME reject silently discarded preferences', async () => {
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  clearFormatterCache();
+  const instant = new Date('2025-01-15T16:09:00Z');
+  const originalWarn = console.warn;
+  const warnings = [];
+  console.warn = (message) => warnings.push(message);
+  try {
+    const options = { dateStyle: 'long', timeZone: 'UTC' };
+    for (const locale of ['en-u-ca-unknown', 'en-u-nu-unknown', 'en-u-hc-h99']) {
+      const formatter = createFormatter(locale);
+      assert.equal(formatter.dateTime(instant, options), instant.toISOString());
+      assert.equal(formatter.dateTime(instant, options), instant.toISOString());
+    }
+    assert.equal(createFormatter('en').dateTime(instant, { ...options, calendar: 'unknown' }),
+      instant.toISOString());
+    assert.equal(warnings.length, 4);
+    const t = createTranslator(createFluentBundle('en',
+      'value = { DATETIME($instant, calendar: "unknown", dateStyle: "long") }'), {
+      onError: () => {},
+      getMessageFallback: () => 'fallback',
+    });
+    assert.equal(t('value', { instant }), 'fallback');
+    const validOverride = { ...options, calendar: 'gregory' };
+    assert.equal(createFormatter('en-u-ca-unknown').dateTime(instant, validOverride),
+      new Intl.DateTimeFormat('en', validOverride).format(instant));
+  } finally {
+    console.warn = originalWarn;
+    clearFormatterCache();
+  }
+});

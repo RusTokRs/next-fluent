@@ -66,3 +66,32 @@ export function isSupportedDisplayYear(date: Date, formatter: Intl.DateTimeForma
   return parts.find((part) => part.type === 'era')?.value === 'AD' &&
     Number.isInteger(localYear) && localYear >= 1 && localYear <= 9999;
 }
+
+/** Reject explicit calendar/numbering preferences Intl silently discarded.
+ * Locale and per-call options share ECMA-402 precedence; canonical aliases
+ * are resolved by Intl.Locale rather than by a second calendar registry.
+ */
+export function honorsDateTimePreferences(
+  locale: string,
+  options: Intl.DateTimeFormatOptions,
+  formatter: Intl.DateTimeFormat
+): boolean {
+  const requested = new Intl.Locale(locale);
+  const resolved = formatter.resolvedOptions();
+  const calendar = typeof options.calendar === 'string'
+    ? new Intl.Locale('und', { calendar: options.calendar }).calendar
+    : options.calendar === undefined ? requested.calendar : undefined;
+  const numberingSystem = typeof options.numberingSystem === 'string'
+    ? new Intl.Locale('und', { numberingSystem: options.numberingSystem }).numberingSystem
+    : options.numberingSystem === undefined ? requested.numberingSystem : undefined;
+  if (calendar !== undefined && calendar !== resolved.calendar) return false;
+  if (numberingSystem !== undefined && numberingSystem !== resolved.numberingSystem) return false;
+  // hour12 has precedence over both hourCycle and the locale extension.
+  if (options.hour12 === undefined) {
+    const hourCycle = options.hourCycle ?? requested.hourCycle;
+    if (hourCycle !== undefined && !['h11', 'h12', 'h23', 'h24'].includes(hourCycle)) return false;
+    if (hourCycle !== undefined && resolved.hourCycle !== undefined &&
+        hourCycle !== resolved.hourCycle) return false;
+  }
+  return true;
+}

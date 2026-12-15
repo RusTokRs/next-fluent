@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Calendar preferences)
+
+- Detect ignored date/time calendar, numbering-system and hour-cycle preferences in both the formatter and Fluent DATETIME instead of silently displaying a different calendar. Preserve Intl option precedence and normal CLDR locale fallback.
+
 ### Fixed (Fluent DATETIME runtime)
 
 - Validate DATETIME inputs using the shared temporal parser, accept explicit timeZone options, carry request/provider zones through primary and fallback bundles, and include the zone in bundle cache identity. Report refused inputs/options through Fluent resolver diagnostics.

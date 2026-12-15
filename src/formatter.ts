@@ -1,7 +1,7 @@
 import type { Formatter, FormatterOptions } from './types';
 import { canonicalizeLocale } from './utils';
 import { LRUCache } from './lru';
-import { DATE_TIME_OPTIONS, parseTemporalInput, hasTimeFields, isSupportedDisplayYear } from './temporal';
+import { DATE_TIME_OPTIONS, parseTemporalInput, hasTimeFields, isSupportedDisplayYear, honorsDateTimePreferences } from './temporal';
 
 const MAX_CACHE_SIZE = 200;
 
@@ -319,6 +319,15 @@ export function createFormatter(optionsOrLocale: string | FormatterOptions): For
             );
             return date.toISOString();
           }
+        }
+        try {
+          if (!honorsDateTimePreferences(locale, mergedOptions, candidate)) {
+            warnOnce(warnedDateTimes, `preferences::${cacheKey ?? '<uncacheable>'}`,
+              '[next-fluent] Intl could not honor the requested calendar, numbering system or hour cycle; the value was rendered as an ISO string.');
+            return date.toISOString();
+          }
+        } catch {
+          return date.toISOString();
         }
         formatter = candidate;
         if (reusable) dtfCache.set(cacheKey, formatter);
