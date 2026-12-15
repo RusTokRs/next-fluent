@@ -273,3 +273,45 @@ test('reentrant callback cache reads and clearing do not mutate active bundles',
     clearBundleCache();
   }
 });
+
+test('ordinary catalog and parsed resource caches evict independently at their limits', async () => {
+  const { getOrCreateResource } = await import('../dist/cache.js');
+  clearBundleCache();
+  const source = i => 'value = Catalog ' + i;
+  try {
+    const first = getCachedFluentBundle('en', source(0));
+    const second = getCachedFluentBundle('en', source(1));
+    const firstResource = getOrCreateResource(source(0));
+    const secondResource = getOrCreateResource(source(1));
+    for (let i = 2; i < 500; i++) {
+      getCachedFluentBundle('en', source(i));
+    }
+    assert.deepEqual(getBundleCacheStats(), { bundleCount: 500, resourceCount: 500 });
+    assert.equal(getCachedFluentBundle('en', source(0)), first);
+    getCachedFluentBundle('en', source(500));
+    assert.equal(getCachedFluentBundle('en', source(0)), first);
+    assert.notEqual(getCachedFluentBundle('en', source(1)), second);
+    // Bundle eviction does not invalidate the independent parsed resource.
+    assert.equal(getOrCreateResource(source(1)), secondResource);
+    assert.equal(getOrCreateResource(source(0)), firstResource);
+    for (let i = 501; i < 1000; i++) {
+      getOrCreateResource(source(i));
+    }
+    assert.equal(getBundleCacheStats().resourceCount, 1000);
+    const oldestResource = getOrCreateResource(source(2));
+    assert.equal(getOrCreateResource(source(0)), firstResource);
+    getOrCreateResource(source(1000));
+    assert.equal(getBundleCacheStats().resourceCount, 1000);
+    assert.equal(getOrCreateResource(source(0)), firstResource);
+    // source(2) was promoted, so it survives the next admission.
+    assert.equal(getOrCreateResource(source(2)), oldestResource);
+    assert.equal(getBundleCacheStats().bundleCount, 500);
+    clearBundleCache();
+    assert.deepEqual(getBundleCacheStats(), { bundleCount: 0, resourceCount: 0 });
+    // Eviction releases cache ownership, not caller-owned snapshots.
+    assert.equal(first.formatPattern(first.getMessage('value').value), 'Catalog 0');
+    assert.notEqual(getOrCreateResource(source(0)), firstResource);
+  } finally {
+    clearBundleCache();
+  }
+});
