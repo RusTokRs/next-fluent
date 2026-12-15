@@ -130,12 +130,23 @@ function createDimensionFunction(locale: string, style: 'currency' | 'percent'):
   };
 }
 
-// Retain Fluent's typed date result (including nested DATETIME/NUMBER calls)
-// while preserving the distinction between a civil value and an instant.
+// Inherit authored preferences, not the implicit default presentation or
+// the UTC placeholder used to render a civil date without a host time zone.
 class ValidatedFluentDateTime extends FluentDateTime {
-  constructor(date: Date, opts: Intl.DateTimeFormatOptions, readonly kind: TemporalInput['kind']) {
+  constructor(
+    date: Date,
+    opts: Intl.DateTimeFormatOptions,
+    readonly kind: TemporalInput['kind'],
+    readonly explicitOptions: Intl.DateTimeFormatOptions,
+  ) {
     super(date, opts);
   }
+}
+
+function hasDateTimePresentation(options: Intl.DateTimeFormatOptions): boolean {
+  return hasTimeFields(options) || options.dateStyle !== undefined ||
+    options.weekday !== undefined || options.era !== undefined ||
+    options.year !== undefined || options.month !== undefined || options.day !== undefined;
 }
 
 function createDateTimeFunction(locale: string, timeZone?: string): FluentFunction {
@@ -147,7 +158,8 @@ function createDateTimeFunction(locale: string, timeZone?: string): FluentFuncti
     if (arg instanceof FluentNumber && typeof raw === 'string' &&
         raw.length <= 17 && /^-?\d+$/.test(raw)) raw = Number(raw);
     const options = Object.assign(Object.create(null) as Intl.DateTimeFormatOptions,
-      arg instanceof FluentDateTime ? arg.opts : undefined);
+      arg instanceof ValidatedFluentDateTime ? arg.explicitOptions :
+        arg instanceof FluentDateTime ? arg.opts : undefined);
     for (const [key, value] of Object.entries(named)) {
       if (!DATE_TIME_OPTIONS.some((name) => name === key)) {
         throw new TypeError('Unsupported DATETIME option');
@@ -184,10 +196,9 @@ function createDateTimeFunction(locale: string, timeZone?: string): FluentFuncti
     const temporal = parseTemporalInput(raw);
     if (!temporal) throw new RangeError('Invalid DATETIME input');
     const kind = arg instanceof ValidatedFluentDateTime ? arg.kind : temporal.kind;
+    const explicitOptions = Object.assign(Object.create(null) as Intl.DateTimeFormatOptions, options);
     if (kind !== 'instant') {
-      const inheritedCivil = arg instanceof ValidatedFluentDateTime && arg.kind !== 'instant';
-      if (timeZone !== undefined || Object.hasOwn(named, 'timeZone') ||
-          (!inheritedCivil && options.timeZone !== undefined) ||
+      if (timeZone !== undefined || options.timeZone !== undefined ||
           (kind === 'date' && hasTimeFields(options))) {
         throw new RangeError('DATETIME civil input cannot supply requested time or zone');
       }
@@ -195,6 +206,7 @@ function createDateTimeFunction(locale: string, timeZone?: string): FluentFuncti
     } else {
       options.timeZone ??= timeZone ?? 'UTC';
     }
+    if (!hasDateTimePresentation(options)) options.dateStyle = 'medium';
     validateDateTimeOptionBounds(options);
     // Validate eagerly, including calls nested in another function, so the
     // Fluent resolver reports an error instead of returning a fallback string.
@@ -205,7 +217,7 @@ function createDateTimeFunction(locale: string, timeZone?: string): FluentFuncti
     if (!isSupportedDisplayYear(temporal.date, formatter)) {
       throw new RangeError('DATETIME input is outside the supported year range');
     }
-    return new ValidatedFluentDateTime(temporal.date, options, kind);
+    return new ValidatedFluentDateTime(temporal.date, options, kind, explicitOptions);
   };
 }
 
@@ -228,10 +240,10 @@ function numberOptionInteger(value: unknown, min: number, max: number): number {
 // and interpolation see the same decimal instead of three different values.
 function checkedNumber(positional: FluentValue[], named: Record<string, FluentValue>): FluentValue {
   const [arg] = positional;
-  if (positional.length !== 1 || !(arg instanceof FluentNumber || arg instanceof FluentDateTime)) {
+  if (positional.length !== 1 || !(arg instanceof FluentNumber)) {
     throw new TypeError('NUMBER requires one numeric argument');
   }
-  const raw: unknown = arg instanceof FluentDateTime ? arg.toNumber() : arg.valueOf();
+  const raw: unknown = arg.valueOf();
   // Only the canonical integer-string carriers used for bigint display may
   // enter the numeric domain. A caller-supplied decimal string wrapper could
   // otherwise round to a different value before the precision check.
@@ -247,7 +259,7 @@ function checkedNumber(positional: FluentValue[], named: Record<string, FluentVa
   if (Math.max(0, (mantissa.split('.')[1]?.length ?? 0) - Number(exponent)) > MAX_NUMBER_FRACTION_DIGITS) {
     throw new RangeError('NUMBER input is outside the supported decimal range');
   }
-  const opts: NumberOptions = { ...(arg instanceof FluentNumber ? arg.opts : undefined) };
+  const opts: NumberOptions = { ...arg.opts };
   Object.setPrototypeOf(opts, null);
   // Inherited options from external FluentNumber instances must satisfy the
   // same bounds as authored arguments, before any rounding or coercion.
@@ -292,10 +304,6 @@ function checkedNumber(positional: FluentValue[], named: Record<string, FluentVa
       case 'minimumSignificantDigits':
       case 'maximumSignificantDigits':
         opts[key] = numberOptionInteger(value, 1, MAX_NUMBER_SIGNIFICANT_DIGITS);
-        break;
-      case 'currencyDisplay':
-      case 'unitDisplay':
-        // Previously recognized by upstream, but irrelevant to decimal style.
         break;
       default:
         throw new TypeError('Unsupported NUMBER option');

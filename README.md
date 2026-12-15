@@ -715,11 +715,18 @@ need a bundle without an explicit zone; zoned wall-time conversion requires
 an explicit offset. Caller-provided bundles and custom DATETIME functions keep
 their own semantics. Native Temporal objects retain Fluent's native handling.
 
-For cross-runtime catalogs, specify `dateStyle: "medium"` (or another shared
-explicit date/time style). The Rust Fluent runtime defaults to a medium date;
-Next retains Intl's native numeric date. For instant inputs specify the
-intended zone when portable output is required. Civil inputs cannot be zoned
-in either Fluent runtime; the direct Rust wall-time formatter is a separate API.
+Both Fluent runtimes default to a medium date when no presentation fields
+are provided. An implicit default is not inherited as an explicit style by
+nested DATETIME calls. Explicit Intl component fields remain a Next extension.
+For instant inputs specify the intended zone when portable output is required.
+Civil inputs cannot be zoned in either Fluent runtime; the direct Rust
+wall-time formatter is a separate API. This changes the default of Fluent
+DATETIME only; the standalone `dateTime()` helper is unchanged.
+
+Decimal NUMBER does not accept date values or irrelevant currency/unit display
+options. The checker diagnoses directly incompatible built-in compositions and
+display-only function selectors; explicitly overridden functions retain their
+application semantics.
 
 The library's decimal Fluent `NUMBER` supports cardinal/ordinal selection
 (`type: "ordinal"`), grouping, and bounded fraction/significant precision.

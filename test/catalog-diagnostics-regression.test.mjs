@@ -283,3 +283,25 @@ test('checker diagnoses invalid default CURRENCY and PERCENT calls', async () =>
     ['bad-arity', 'bad-code', 'bad-input', 'bad-option', 'bad-precision', 'missing-code']);
   assert.deepEqual(checkCatalogs({ en: source }, { customFunctions: ['CURRENCY', 'PERCENT'] }).issues, []);
 });
+
+test('checker rejects incompatible built-in composition and display selectors', async () => {
+  const { checkCatalogs } = await import('../dist/check.js');
+  const source = [
+    'bad-number = { NUMBER(DATETIME($n)) }',
+    'bad-percent = { PERCENT(CURRENCY($n, currency: "USD")) }',
+    'bad-date = { DATETIME(PERCENT($n)) }',
+    'bad-option = { NUMBER($n, currencyDisplay: "symbol") }',
+    'bad-selector = { PERCENT($n) ->',
+    '    [one] one',
+    '   *[other] other',
+    '}',
+    'good-number = { NUMBER(NUMBER($n)) }',
+    'good-percent = { PERCENT(NUMBER($n)) }',
+    'good-date = { DATETIME(NUMBER($n)) }',
+    'good-nested-date = { DATETIME(DATETIME($n)) }',
+  ].join('\n');
+  assert.deepEqual(checkCatalogs({ en: source }).issues
+    .filter(issue => issue.kind === 'invalid-function').map(issue => issue.key).sort(),
+    ['bad-date', 'bad-number', 'bad-option', 'bad-percent', 'bad-selector']);
+  assert.deepEqual(checkCatalogs({ en: source }, { customFunctions: ['NUMBER', 'DATETIME', 'CURRENCY', 'PERCENT'] }).issues, []);
+});

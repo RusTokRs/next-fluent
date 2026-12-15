@@ -1,5 +1,5 @@
 import { effectiveMessages, parseFtlSources, buildReferenceGraph, resolveCallerSchemas, collectPatternAdmissionIssues, type PatternReferences } from './ftl-parse';
-import { Visitor, type FunctionReference, type Resource } from '@fluent/syntax';
+import { Visitor, type FunctionReference, type Resource, type SelectExpression } from '@fluent/syntax';
 import { FluentNumber, type FluentValue } from '@fluent/bundle';
 import { createDefaultFunctions } from './functions';
 import { toFluentSource, type MessageSource } from './catalog';
@@ -119,6 +119,14 @@ function checkBuiltinCalls(
         } else {
           const input = positional[0];
           const literal = input.type === 'NumberLiteral' || input.type === 'StringLiteral';
+          const inner = input.type === 'FunctionReference' ? input.id.name : undefined;
+          const knownInner = inner !== undefined && Object.hasOwn(defaults, inner) && !customFunctions.has(inner);
+          if (knownInner && (inner === 'CURRENCY' || inner === 'PERCENT' ||
+              (inner === 'DATETIME' && name !== 'DATETIME'))) {
+            this.report(name);
+            this.genericVisit(node);
+            return;
+          }
           // Unspecified dynamic inputs need no probe. Named options on a
           // nested call may depend on inherited state, so check only direct
           // variables or literals here.
@@ -144,6 +152,16 @@ function checkBuiltinCalls(
             if (!valid) this.report(name);
           }
         }
+      }
+      this.genericVisit(node);
+    }
+
+    visitSelectExpression(node: SelectExpression): void {
+      const selector = node.selector;
+      if (selector.type === 'FunctionReference' &&
+          ['DATETIME', 'CURRENCY', 'PERCENT'].includes(selector.id.name) &&
+          !customFunctions.has(selector.id.name)) {
+        this.report(selector.id.name);
       }
       this.genericVisit(node);
     }

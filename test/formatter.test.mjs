@@ -1139,7 +1139,7 @@ category = { NUMBER(1.0000) ->
   assert.deepEqual(errors, []);
 });
 
-test('DATETIME native default and explicit portable style remain distinct', async () => {
+test('DATETIME implicit medium style is shared with Rust', async () => {
   const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
   const source = `
 default = { DATETIME($date) }
@@ -1153,7 +1153,7 @@ nested = { DATETIME(DATETIME($date), timeStyle: "medium", hourCycle: "h23") }
     getMessageFallback: () => 'fallback',
   });
   const date = '2025-01-01T00:15:00+01:00';
-  const expected = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC' }).format(new Date(date));
+  const expected = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(date));
   assert.equal(t('default', { date }), expected);
   assert.equal(t('zone', { date }), expected);
   assert.equal(t('medium', { date }), '31 Dec 2024');
@@ -1334,4 +1334,37 @@ percent-nested = { PERCENT(NUMBER($n, minimumFractionDigits: 4)) }
     assert.equal(errors.length, 2);
     assert.equal(t('money-max', { n: '0.' + '0'.repeat(100) + '1' }), '$0.00');
   }
+});
+
+test('DATETIME defaults do not become explicit inherited styles, and NUMBER rejects dates', async () => {
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const source = `
+default = { DATETIME($n) }
+nested-time = { DATETIME(DATETIME($n), timeStyle: "medium", hourCycle: "h23") }
+nested-date = { DATETIME(DATETIME($n), dateStyle: "long") }
+explicit-both = { DATETIME(DATETIME($n, dateStyle: "long"), timeStyle: "medium", hourCycle: "h23") }
+number-date = { NUMBER(DATETIME($n)) }
+number-currency-option = { NUMBER($n, currencyDisplay: "symbol") }
+number-unit-option = { NUMBER($n, unitDisplay: "short") }
+date-number = { DATETIME(NUMBER($n)) }
+`;
+  const errors = [];
+  const t = createTranslator(createFluentBundle('en-GB', source, { useIsolating: false }), {
+    onError: error => errors.push(error),
+    getMessageFallback: () => 'fallback',
+  });
+  const n = 0;
+  assert.equal(t('default', { n }), '1 Jan 1970');
+  assert.equal(t('nested-time', { n }), '00:00:00');
+  assert.equal(t('nested-date', { n }), '1 January 1970');
+  assert.equal(t('explicit-both', { n }), new Intl.DateTimeFormat('en-GB', {
+    dateStyle: 'long', timeStyle: 'medium', hourCycle: 'h23', timeZone: 'UTC',
+  }).format(new Date(n)));
+  assert.equal(t('date-number', { n }), '1 Jan 1970');
+  assert.deepEqual(errors, []);
+  for (const key of ['number-date', 'number-currency-option', 'number-unit-option']) {
+    assert.equal(t(key, { n }), 'fallback');
+  }
+  assert.equal(errors.length, 3);
+  assert.equal(t('nested-date', { n: '2025-01-15' }), '15 January 2025');
 });
