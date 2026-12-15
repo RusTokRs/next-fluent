@@ -20,9 +20,11 @@ export default async function ResolvedLocaleProbe() {
     let stage = 'create runtimes';
     try {
     const a = createI18n({ locales: ['en', 'ru'], defaultLocale: 'en',
-      headerName: 'x-instance-a', loadMessages: (locale) => 'hello = A-' + locale });
+      trustedHosts: ['localhost'], headerName: 'x-instance-a',
+      loadMessages: (locale) => 'hello = A-' + locale });
     const b = createI18n({ locales: ['en', 'ru'], defaultLocale: 'ru',
-      headerName: 'x-instance-b', loadMessages: (locale) => 'hello = B-' + locale });
+      trustedHosts: ['localhost'], headerName: 'x-instance-b',
+      loadMessages: (locale) => 'hello = B-' + locale });
     stage = 'load instance translators';
     const [first, second] = await Promise.all([a.getTranslations(), b.getTranslations()]);
     stage = 'read instance locales';
