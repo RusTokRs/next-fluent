@@ -265,6 +265,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed (Request locale races and translation option snapshots)
 
+- Preserve explicitly pinned private-use and Unicode-extension locale tags during request resolution. Language-only fallback remains for negotiated headers/cookies, but no longer rewrites an established request locale to its base language.
 - Re-check the request-scoped locale after awaiting Next.js headers and cookies so a concurrent `setRequestLocale()` cannot be overwritten by late locale detection.
 - Snapshot caller-owned fallback catalogs, fallback locale arrays, and default translation values before asynchronous locale/config loading in global and instance translation APIs.
 - Clone Date-valued request defaults on request-store ingress and request-snapshot egress so sibling components cannot mutate one another's formatting instant.
