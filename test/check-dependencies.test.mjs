@@ -109,3 +109,38 @@ test('checker reuses schemas along long chains and rejects excessive expanded va
   ).join('\n');
   assert.throws(() => checkCatalogs({ en: wide }), /schema expansion exceeds the 16777216-unit budget/);
 });
+
+test('checker and typegen share the Rust acyclic schema expansion boundary', async () => {
+  const { extractMessagesFromFtl } = await import('../dist/typegen.js');
+  const chain = (count) => Array.from({ length: count }, (_, i) => {
+    const id = String(i).padStart(4, '0');
+    const previous = String(i - 1).padStart(4, '0');
+    return 'node-' + id + ' = { $var-' + id + ' }'
+      + (i === 0 ? '' : ' { node-' + previous + ' }');
+  }).join('\n') + '\n';
+
+  // Each var-NNNN costs 72 units; n patterns charge 72 * n * (n + 1).
+  const accepted = chain(482);
+  assert.deepEqual(checkCatalogs({ en: accepted }).issues, []);
+  assert.equal(extractMessagesFromFtl(accepted).at(-1).valueVariables.length, 482);
+
+  const rejected = chain(483);
+  assert.throws(() => checkCatalogs({ en: rejected }), /schema expansion exceeds the 16777216-unit budget/);
+  assert.throws(() => extractMessagesFromFtl(rejected), /schema expansion exceeds the 16777216-unit budget/);
+});
+
+test('pruning preserves the reference graph across exact attribute and term dependencies', async () => {
+  const { pickMessages } = await import('../dist/pick-messages.js');
+  const { extractMessagesFromFtl } = await import('../dist/typegen.js');
+  const source = [
+    'app-title = { shared.label } { -brand }\nshared = { $unrelated }\n    .label = { $caption }\n',
+    '-brand = { common }\ncommon = Brand\nother = Unrelated\n',
+  ];
+  const pruned = pickMessages(source, 'app');
+  assert.deepEqual(checkCatalogs({ en: pruned }).issues, []);
+  const before = extractMessagesFromFtl(source).find(message => message.id === 'app-title');
+  const after = extractMessagesFromFtl(pruned).find(message => message.id === 'app-title');
+  assert.deepEqual(after, before);
+  assert.deepEqual(after.valueVariables, ['caption']);
+  assert.doesNotMatch(pruned, /^other =/m);
+});
