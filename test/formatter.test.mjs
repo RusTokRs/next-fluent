@@ -1052,10 +1052,59 @@ missing-time = { DATETIME(DATETIME($civil), timeStyle: "short") }
   }
   assert.deepEqual(errors, []);
   assert.equal(t('missing-time', args), 'fallback');
-  // Intentional contract difference until civil-zone policy is aligned:
-  // Rust can resolve an unambiguous wall time in an explicit IANA zone.
+  // Both Fluent runtimes require an instant for an explicit zone.
+  // The direct Rust wall-time formatting API remains independent.
   assert.equal(t('wall-zone', args), 'fallback');
   assert.equal(errors.length, 2);
   assert.equal(t('zone', { ...args, instant: '1970-01-01T09:00:00+09:00' }), '00:00:00');
   assert.equal(errors.length, 2);
+});
+
+test('Fluent DATETIME shares strict civil and instant zone rules with Rust', async () => {
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const source = `
+local = { DATETIME($date, timeStyle: "medium", hourCycle: "h23") }
+new-york = { DATETIME($date, timeStyle: "medium", hourCycle: "h23", timeZone: "America/New_York") }
+utc = { DATETIME($date, timeStyle: "medium", hourCycle: "h23", timeZone: "UTC") }
+nested-zone = { DATETIME(DATETIME($date, timeStyle: "medium", hourCycle: "h23"), timeZone: "America/New_York") }
+tokyo = { DATETIME($date, timeStyle: "medium", hourCycle: "h23", timeZone: "Asia/Tokyo") }
+`;
+  const errors = [];
+  const t = createTranslator(createFluentBundle('en-GB', source, { useIsolating: false }), {
+    onError: error => errors.push(error),
+    getMessageFallback: () => 'fallback',
+  });
+  for (const [key, date, expected] of [
+    ['local', '2025-03-09T02:30:00', '02:30:00'],
+    ['new-york', '2025-03-09T06:59:59.999999999Z', '01:59:59'],
+    ['new-york', '2025-03-09T07:00:00Z', '03:00:00'],
+    ['new-york', '2025-11-02T01:30:00-04:00', '01:30:00'],
+    ['new-york', '2025-11-02T01:30:00-05:00', '01:30:00'],
+    ['utc', '2025-11-02T01:30:00-04:00', '05:30:00'],
+    ['utc', '2025-11-02T01:30:00-05:00', '06:30:00'],
+    ['nested-zone', '2025-03-09T07:00:00Z', '03:00:00'],
+    ['utc', '2000-02-29T23:59:59.999999999Z', '23:59:59'],
+    ['utc', '0001-01-01T00:00:00Z', '00:00:00'],
+    ['utc', '9999-12-31T23:59:59Z', '23:59:59'],
+  ]) {
+    assert.equal(t(key, { date }), expected, `${key}: ${date}`);
+  }
+  assert.deepEqual(errors, []);
+  for (const [key, date] of [
+    ['new-york', '2025-03-09T02:30:00'],
+    ['new-york', '2025-11-02T01:30:00'],
+    ['new-york', '2025-01-15T12:00:00'],
+    ['nested-zone', '2025-01-15T12:00:00'],
+    ['utc', '2025-01-15'],
+    ['utc', '1900-02-29T00:00:00Z'],
+    ['utc', '2024-02-29T23:59:60Z'],
+    ['utc', '2025-01-01T00:00:00-00:00'],
+    ['utc', '0001-01-01T00:00:00+00:01'],
+    ['tokyo', '9999-12-31T23:59:59Z'],
+  ]) {
+    const previous = errors.length;
+    assert.equal(t(key, { date }), 'fallback', `${key}: ${date}`);
+    assert.equal(errors.length, previous + 1);
+  }
+  assert.equal(t('utc', { date: 0 }), '00:00:00');
 });
