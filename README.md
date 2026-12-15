@@ -697,11 +697,13 @@ For parity with the Rust RusTok exact dimension formatter, pass decimal strings
 and explicit matching fraction limits (for example four digits for an amount
 of `"9007199254740993.2500"`, or two digits for the ratio `"0.1250"`). The
 Next helpers use Intl's default currency/percent rounding when limits are
-omitted; Rust preserves the caller's decimal scale by default and requires
-explicit uppercase currency codes. Both runtimes now recognize direct CURRENCY and PERCENT calls. Rust also
-supports display-only NUMBER styles and rejects invalid inputs, while these
-Next helpers retain their legacy coercion/fallback behavior.
-Do not treat them as interchangeable money-domain validation or rounding APIs.
+omitted; Rust preserves the caller's decimal scale by default. Both require
+an explicit three-letter uppercase currency code and reject invalid decimal
+strings, arity, unknown options and invalid precision via Fluent's error
+channel. Next still supports finite safe numeric and bigint currency inputs,
+explicit currency rounding and alternate currency display styles as extensions.
+Rust also supports display-only NUMBER styles. Do not treat these helpers as
+interchangeable money-domain validation or rounding APIs.
 
 The library's Fluent `DATETIME` validates Date objects, integral timestamps and
 strict ISO strings using the same parser as `dateTime()`. It accepts an explicit

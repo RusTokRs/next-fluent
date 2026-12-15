@@ -265,3 +265,21 @@ test('active expression frames are bounded across references and reset after exh
     assert.equal(t('at-limit'), 'x');
   }
 });
+
+test('checker diagnoses invalid default CURRENCY and PERCENT calls', async () => {
+  const { checkCatalogs } = await import('../dist/check.js');
+  const source = [
+    'missing-code = { CURRENCY($n) }',
+    'bad-code = { CURRENCY($n, currency: "usd") }',
+    'bad-input = { PERCENT("1e2") }',
+    'bad-option = { PERCENT($n, unknownOption: "x") }',
+    'bad-precision = { PERCENT($n, maximumFractionDigits: "2") }',
+    'bad-arity = { CURRENCY($n, $n, currency: "USD") }',
+    'good-money = { CURRENCY($n, currency: "USD") }',
+    'good-percent = { PERCENT($n, maximumFractionDigits: 2) }',
+  ].join('\n');
+  assert.deepEqual(checkCatalogs({ en: source }).issues
+    .filter(issue => issue.kind === 'invalid-function').map(issue => issue.key).sort(),
+    ['bad-arity', 'bad-code', 'bad-input', 'bad-option', 'bad-precision', 'missing-code']);
+  assert.deepEqual(checkCatalogs({ en: source }, { customFunctions: ['CURRENCY', 'PERCENT'] }).issues, []);
+});

@@ -252,12 +252,13 @@ welcome-title = Welcome to our shop, { $name }!
 });
 
 test('CURRENCY and PERCENT preserve bigint translation arguments', () => {
+  const errors = [];
   const t = createTranslator(createFluentBundle('en', `
 money = { CURRENCY($value, currency: "USD") }
 ratio = { PERCENT($value) }
 money-invalid = { CURRENCY($value, currency: "USD", currencyDisplay: "nope") }
 ratio-invalid = { PERCENT($value, maximumFractionDigits: -1) }
-`));
+`), { onError: error => errors.push(error), getMessageFallback: () => 'fallback' });
   for (const value of [9007199254740993n, -9007199254740993n]) {
     const money = new Intl.NumberFormat('en', { style: 'currency', currency: 'USD' }).format(value);
     const percent = new Intl.NumberFormat('en', { style: 'percent' }).format(value);
@@ -265,36 +266,27 @@ ratio-invalid = { PERCENT($value, maximumFractionDigits: -1) }
     assert.equal(stripBidiIsolates(t('ratio', { value })), percent);
     assert.equal(stripBidiIsolates(t('money', { value: String(value) })), money);
     assert.equal(stripBidiIsolates(t('ratio', { value: String(value) })), percent);
-    const original = console.warn;
-    console.warn = () => {};
-    try {
-      assert.equal(stripBidiIsolates(t('money-invalid', { value })), `${value} USD`);
-      assert.equal(stripBidiIsolates(t('ratio-invalid', { value })), `${value * 100n}%`);
-    } finally {
-      console.warn = original;
-    }
+    assert.equal(t('money-invalid', { value }), 'fallback');
+    assert.equal(t('ratio-invalid', { value }), 'fallback');
   }
+  assert.equal(errors.length, 4);
 });
 
 test('invalid CURRENCY/PERCENT precision cannot reuse a valid cached formatter', () => {
+  const errors = [];
   const t = createTranslator(createFluentBundle('en', `
 money = { CURRENCY($value, currency: "USD") }
 invalid-money = { CURRENCY($value, currency: "USD", maximumFractionDigits: "NaN") }
 ratio = { PERCENT($value) }
 invalid-ratio = { PERCENT($value, maximumFractionDigits: "NaN") }
-`));
+`), { onError: error => errors.push(error), getMessageFallback: () => 'fallback' });
   assert.equal(stripBidiIsolates(t('money', { value: 12.5 })), '$12.50');
   assert.equal(stripBidiIsolates(t('ratio', { value: 0.25 })), '25%');
-  const original = console.warn;
-  const warnings = [];
-  console.warn = (message) => warnings.push(message);
-  try {
-    assert.equal(stripBidiIsolates(t('invalid-money', { value: 12.5 })), '12.5 USD');
-    assert.equal(stripBidiIsolates(t('invalid-ratio', { value: 0.25 })), '25%');
-    assert.equal(warnings.length, 2);
-  } finally {
-    console.warn = original;
-  }
+  assert.equal(t('invalid-money', { value: 12.5 }), 'fallback');
+  assert.equal(t('invalid-ratio', { value: 0.25 }), 'fallback');
+  assert.equal(errors.length, 2);
+  assert.equal(stripBidiIsolates(t('money', { value: 12.5 })), '$12.50');
+  assert.equal(stripBidiIsolates(t('ratio', { value: 0.25 })), '25%');
 });
 
 test('explicit currency and percent precision preserve exact cross-runtime display values', () => {

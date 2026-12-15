@@ -112,7 +112,7 @@ function checkBuiltinCalls(
 
     visitFunctionReference(node: FunctionReference): void {
       const name = node.id.name;
-      if ((name === 'NUMBER' || name === 'DATETIME') && !customFunctions.has(name)) {
+      if (Object.hasOwn(defaults, name) && !customFunctions.has(name)) {
         const { positional, named } = node.arguments;
         if (positional.length !== 1) {
           this.report(name);
@@ -122,13 +122,13 @@ function checkBuiltinCalls(
           // Unspecified dynamic inputs need no probe. Named options on a
           // nested call may depend on inherited state, so check only direct
           // variables or literals here.
-          if (literal || (input.type === 'VariableReference' && named.length > 0)) {
+          if (literal || (input.type === 'VariableReference' && (named.length > 0 || name === 'CURRENCY'))) {
             const toValue = (value: Extract<typeof input, { type: 'NumberLiteral' | 'StringLiteral' }>): FluentValue =>
               value.type === 'NumberLiteral'
                 ? new FluentNumber(Number(value.value), { minimumFractionDigits: value.value.split('.')[1]?.length ?? 0 })
                 : value.parse().value;
-            const args: FluentValue[] = [literal ? toValue(input) : new FluentNumber(name === 'NUMBER' ? 1 : 0)];
-            const options: Record<string, FluentValue> = {};
+            const args: FluentValue[] = [literal ? toValue(input) : name === 'CURRENCY' ? '1.00' : new FluentNumber(name === 'DATETIME' ? 0 : 1)];
+            const options: Record<string, FluentValue> = Object.create(null);
             for (const arg of named) options[arg.name.name] = toValue(arg.value);
             const signature = JSON.stringify([name, literal ? input.value : null, named.map(arg => [arg.name.name, arg.value.type, arg.value.value]), literal ? input.type : null]);
             let valid = probes.get(signature);

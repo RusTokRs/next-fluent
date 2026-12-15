@@ -1250,3 +1250,41 @@ valid = { NUMBER($n) }
   assert.equal(t('valid', { n: 1 }), '1');
   assert.equal(errors.length, 6);
 });
+
+test('CURRENCY and PERCENT fail atomically on invalid domain input or options', async () => {
+  const { createFluentBundle, createTranslator, FluentErrorCode } = await import('../dist/bundle.js');
+  const source = `
+money = Prefix { CURRENCY($n, currency: "USD") } suffix
+percent = Prefix { PERCENT($n) } suffix
+missing-code = { CURRENCY($n) }
+lowercase-code = { CURRENCY($n, currency: "usd") }
+bad-code = { CURRENCY($n, currency: "US1") }
+unknown = { PERCENT($n, unknownOption: "x") }
+wrong-type = { PERCENT($n, maximumFractionDigits: "2") }
+conflict = { PERCENT($n, minimumFractionDigits: 3, maximumFractionDigits: 2) }
+extra = { CURRENCY($n, $n, currency: "USD") }
+bad-grouping = { PERCENT($n, useGrouping: "false") }
+style = { PERCENT($n, style: "decimal") }
+`;
+  const errors = [];
+  const t = createTranslator(createFluentBundle('en-US', source, { useIsolating: false }), {
+    fallbackBundle: createFluentBundle('en', 'money = Other locale\npercent = Other locale'),
+    onError: error => errors.push(error),
+    getMessageFallback: () => 'terminal fallback',
+  });
+  const reject = (key, n) => {
+    const previous = errors.length;
+    assert.equal(t(key, { n }), 'terminal fallback', key);
+    assert.equal(errors.length, previous + 1);
+    assert.equal(errors.at(-1).code, FluentErrorCode.FORMATTING_ERROR);
+  };
+  for (const n of ['', ' ', ' 1', '1 ', '1\n', '1e2', '0x10', '+1', 'NaN', 'Infinity', '1,000', '١٢', '1.', '9'.repeat(257), NaN, Infinity, -Infinity, 2 ** 53]) {
+    reject('money', n);
+    reject('percent', n);
+  }
+  for (const key of ['missing-code', 'lowercase-code', 'bad-code', 'unknown', 'wrong-type', 'conflict', 'extra', 'bad-grouping', 'style']) {
+    reject(key, '0.25');
+  }
+  assert.equal(t('money', { n: '12.50' }), 'Prefix $12.50 suffix');
+  assert.equal(t('percent', { n: '0.25' }), 'Prefix 25% suffix');
+});

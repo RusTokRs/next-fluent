@@ -16,53 +16,10 @@ export function unwrapFluentValue(val: unknown): unknown {
   }
 }
 
-function formatFallbackValue(value: unknown): string {
-  if (typeof value === 'string') return value;
-  if (typeof value === 'number' || typeof value === 'bigint' || typeof value === 'boolean') {
-    return String(value);
-  }
-  if (value instanceof Date) return value.toString();
-  return '';
-}
-
 const numberFormatCache = new LRUCache<Intl.NumberFormat>(200);
-
-/**
- * Argument sets `Intl` refused, already reported.
- *
- * A Fluent function runs inside `formatPattern`, where the pattern's own error
- * channel only sees what Fluent itself rejects — a function that catches its
- * own `Intl` failure reports nothing at all. `CURRENCY($price, currencyDisplay:
- * "nope")` therefore rendered `12.5 USD` in complete silence: a number that
- * looks deliberate, produced by a configuration that was never applied. The
- * formatter reports the same class of failure for `number` and `dateTime`, and
- * this is the FTL-side half of that contract.
- */
-const refusedNumberFormats = new Set<string>();
-const MAX_REFUSED_REPORTS = 200;
-
-function warnRefusedFormat(
-  name: string,
-  locale: string,
-  named: Record<string, FluentValue>,
-  fallback: string
-): void {
-  const key = `${name}::${locale}::${Object.entries(named)
-    .map(([k, v]) => `${k}=${formatFallbackValue(unwrapFluentValue(v))}`)
-    .sort()
-    .join(',')}`;
-  if (refusedNumberFormats.has(key)) return;
-  if (refusedNumberFormats.size >= MAX_REFUSED_REPORTS) refusedNumberFormats.clear();
-  refusedNumberFormats.add(key);
-  console.warn(
-    `[next-fluent] Intl refused the options of ${name}() for "${locale}" ` +
-      `(${key.split('::').slice(2).join('::')}); the value was rendered as ${JSON.stringify(fallback)}.`
-  );
-}
 
 export function clearFunctionsCache(): void {
   numberFormatCache.clear();
-  refusedNumberFormats.clear();
 }
 
 function getCachedNumberFormat(locale: string, options: Intl.NumberFormatOptions): Intl.NumberFormat {
@@ -81,38 +38,28 @@ function getCachedNumberFormat(locale: string, options: Intl.NumberFormatOptions
   return nf;
 }
 
-// FluentNumber can carry exact integer strings from bigint translation
-// arguments. Do not round those back through binary64 in display helpers.
-// Preserve the existing coercion for other legacy CURRENCY/PERCENT inputs.
-function displayNumber(raw: unknown): number | bigint | string {
-  if (typeof raw === 'bigint') return raw;
-  // Intl.NumberFormat in supported Node/Next runtimes accepts exact decimal
-  // strings. Keep the bounded business-decimal input out of binary64.
-  if (typeof raw === 'string' && /^-?\d+\.\d+$/.test(raw)) {
-    if (raw.length > 256) {
-      // Never silently switch an exact business decimal to binary64.
-      throw new RangeError('Decimal display input exceeds the 256-character limit');
+// Exact decimal strings and bigint carriers never pass through binary64.
+// Native numeric inputs remain a compatibility extension for Next consumers.
+function displayNumber(arg: FluentValue): number | bigint | string {
+  if (typeof arg !== 'string' && !(arg instanceof FluentNumber)) {
+    throw new TypeError('Display formatting requires a decimal argument');
+  }
+  const raw = unwrapFluentValue(arg);
+  if (typeof raw === 'string') {
+    if (raw.length > 256 || !/^-?\d+(?:\.\d+)?$/.test(raw) || raw.trim() !== raw) {
+      throw new RangeError('Invalid exact decimal display input');
     }
     return raw;
   }
-  let number: number;
-  try {
-    number = typeof raw === 'number' ? raw : Number(raw);
-  } catch {
-    return Number.NaN;
+  if (typeof raw === 'bigint') {
+    if (String(raw).length > 256) throw new RangeError('Decimal display input exceeds the supported length');
+    return raw;
   }
-  if (typeof raw === 'string' &&
-      /^[+-]?\d+$/.test(raw) && !Number.isSafeInteger(number)) {
-    try {
-      return BigInt(raw);
-    } catch {
-      return number;
-    }
+  if (typeof raw !== 'number' || !Number.isFinite(raw) ||
+      (Number.isInteger(raw) && !Number.isSafeInteger(raw))) {
+    throw new RangeError('Invalid numeric display input');
   }
-  if (!Number.isFinite(number) && !Number.isNaN(number)) {
-    throw new RangeError('Non-finite decimal display input');
-  }
-  return number;
+  return raw;
 }
 
 // Intl's type declarations can lag its exact decimal-string input support.
@@ -120,17 +67,49 @@ function formatDisplayNumber(formatter: Intl.NumberFormat, value: number | bigin
   return formatter.format(value as number | bigint);
 }
 
-function percentFallback(value: number | bigint | string): string {
-  if (typeof value !== 'string') {
-    return `${typeof value === 'bigint' ? value * 100n : value * 100}%`;
-  }
-  const negative = value.startsWith('-');
-  const [integer, fraction] = (negative ? value.slice(1) : value).split('.');
-  const digits = integer + fraction.padEnd(2, '0');
-  const point = integer.length + 2;
-  const whole = digits.slice(0, point).replace(/^0+(?=\d)/, '');
-  const rest = digits.slice(point);
-  return `${negative ? '-' : ''}${whole}${rest ? '.' + rest : ''}%`;
+function createDimensionFunction(locale: string, style: 'currency' | 'percent'): FluentFunction {
+  return (positional, named) => {
+    if (positional.length !== 1) throw new TypeError('Display formatting requires one argument');
+    const value = displayNumber(positional[0]);
+    const options: Intl.NumberFormatOptions = Object.assign(Object.create(null), { style });
+    for (const [key, wrapped] of Object.entries(named)) {
+      const raw = unwrapFluentValue(wrapped);
+      switch (key) {
+        case 'currency':
+          if (style !== 'currency' || typeof raw !== 'string' || raw.length !== 3 || !/^[A-Z]{3}$/.test(raw)) {
+            throw new RangeError('Invalid explicit currency code');
+          }
+          options.currency = raw;
+          break;
+        case 'currencyDisplay':
+          // Keep explicitly requested Intl display styles as a Next extension.
+          if (style !== 'currency' || (raw !== 'symbol' && raw !== 'narrowSymbol' && raw !== 'code' && raw !== 'name')) {
+            throw new TypeError('Invalid currency display option');
+          }
+          options.currencyDisplay = raw;
+          break;
+        case 'minimumFractionDigits':
+        case 'maximumFractionDigits':
+          options[key] = numberOptionInteger(raw, 0, MAX_NUMBER_FRACTION_DIGITS);
+          break;
+        case 'useGrouping':
+          if (raw !== 'true' && raw !== 1 && raw !== true) throw new TypeError('Display formatting requires locale grouping');
+          break;
+        default:
+          throw new TypeError('Unsupported display formatting option');
+      }
+    }
+    if (style === 'currency' && options.currency === undefined) {
+      throw new TypeError('CURRENCY requires an explicit currency code');
+    }
+    if (options.minimumFractionDigits !== undefined && options.maximumFractionDigits !== undefined &&
+        options.minimumFractionDigits > options.maximumFractionDigits) {
+      throw new RangeError('Contradictory display precision');
+    }
+    // Never convert a rejected formatter invocation to successful text.
+    // Fluent's resolver and translator own the terminal error/fallback path.
+    return formatDisplayNumber(getCachedNumberFormat(locale, options), value);
+  };
 }
 
 // Retain Fluent's typed date result (including nested DATETIME/NUMBER calls)
@@ -358,71 +337,7 @@ export function createDefaultFunctions(locale: string, timeZone?: string): Recor
   return {
     DATETIME: createDateTimeFunction(locale, timeZone),
     NUMBER: checkedNumber,
-    CURRENCY: (positional, named) => {
-      const rawVal = unwrapFluentValue(positional[0]);
-      const num = displayNumber(rawVal);
-      if (typeof num === 'number' && Number.isNaN(num)) {
-        return formatFallbackValue(rawVal);
-      }
-
-      const currency = formatFallbackValue(unwrapFluentValue(named.currency)) || 'USD';
-      const rawCurrencyDisplay = unwrapFluentValue(named.currencyDisplay);
-      const currencyDisplay =
-        rawCurrencyDisplay === undefined || rawCurrencyDisplay === null
-          ? undefined
-          : (formatFallbackValue(rawCurrencyDisplay) as Intl.NumberFormatOptions['currencyDisplay']);
-
-      const minFraction =
-        named.minimumFractionDigits !== undefined
-          ? Number(unwrapFluentValue(named.minimumFractionDigits))
-          : undefined;
-      const maxFraction =
-        named.maximumFractionDigits !== undefined
-          ? Number(unwrapFluentValue(named.maximumFractionDigits))
-          : undefined;
-
-      try {
-        return formatDisplayNumber(getCachedNumberFormat(locale, {
-          style: 'currency',
-          currency,
-          currencyDisplay,
-          minimumFractionDigits: minFraction,
-          maximumFractionDigits: maxFraction,
-        }), num);
-      } catch {
-        const fallback = `${num} ${currency}`;
-        warnRefusedFormat('CURRENCY', locale, named, fallback);
-        return fallback;
-      }
-    },
-
-    PERCENT: (positional, named) => {
-      const rawVal = unwrapFluentValue(positional[0]);
-      const num = displayNumber(rawVal);
-      if (typeof num === 'number' && Number.isNaN(num)) {
-        return formatFallbackValue(rawVal);
-      }
-
-      const minFraction =
-        named.minimumFractionDigits !== undefined
-          ? Number(unwrapFluentValue(named.minimumFractionDigits))
-          : undefined;
-      const maxFraction =
-        named.maximumFractionDigits !== undefined
-          ? Number(unwrapFluentValue(named.maximumFractionDigits))
-          : undefined;
-
-      try {
-        return formatDisplayNumber(getCachedNumberFormat(locale, {
-          style: 'percent',
-          minimumFractionDigits: minFraction,
-          maximumFractionDigits: maxFraction,
-        }), num);
-      } catch {
-        const fallback = percentFallback(num);
-        warnRefusedFormat('PERCENT', locale, named, fallback);
-        return fallback;
-      }
-    },
+    CURRENCY: createDimensionFunction(locale, 'currency'),
+    PERCENT: createDimensionFunction(locale, 'percent'),
   };
 }

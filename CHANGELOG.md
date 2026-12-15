@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Formatter parity)
+
+- CURRENCY and PERCENT reject malformed decimal inputs, unknown or contradictory options, unsupported grouping and invalid arity through the terminal Fluent error channel instead of rendering partial fallback text. CURRENCY now requires an explicit uppercase three-letter code. Catalog checking diagnoses invalid direct calls; application overrides remain supported. Valid explicit Intl currency options and native default precision remain unchanged.
+
 ### Fixed (Catalog admission)
 
 - Usage analysis retains all compatible literal targets for translators with unknown namespaces, including dotted attribute paths and aggregate attribute owners, rather than reporting later matches as unused.
