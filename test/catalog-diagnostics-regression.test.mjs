@@ -156,3 +156,41 @@ test('checker diagnoses invalid default NUMBER and DATETIME calls without execut
     ['arity', 'precision', 'contradiction', 'style', 'literal', 'date', 'zone', 'hour']);
   assert.deepEqual(checkCatalogs({ en: source }, { customFunctions: ['NUMBER', 'DATETIME'] }).issues, []);
 });
+
+test('catalog tools distinguish unreadable selected dependencies from unrelated junk', async () => {
+  const { checkCatalogs } = await import('../dist/check.js');
+  const { generateTypeDeclarations } = await import('../dist/typegen.js');
+  const { pickMessages } = await import('../dist/pick-messages.js');
+  for (const [sources, namespace, diagnostic] of [
+    [['app-label = {\n', 'safe-label = Safe\n'], 'app', /app-label/],
+    [['app-label = { shared }\n', 'shared = {\n'], 'app', /shared/],
+    [['app-label = { -brand }\n', '-brand = {\n'], 'app', /-brand/],
+  ]) {
+    assert.ok(checkCatalogs({ en: sources }).issues.some(issue => issue.kind === 'parse-error'));
+    assert.throws(() => generateTypeDeclarations(sources), /Fluent parser cannot read/);
+    assert.throws(() => pickMessages(sources, namespace), diagnostic);
+  }
+  const unrelated = ['app-label = Safe\n', 'other-label = {\n'];
+  assert.ok(checkCatalogs({ en: unrelated }).issues.some(issue => issue.kind === 'parse-error'));
+  assert.throws(() => generateTypeDeclarations(unrelated), /Fluent parser cannot read/);
+  const pruned = pickMessages(unrelated, 'app');
+  assert.deepEqual(checkCatalogs({ en: pruned }).issues, []);
+  assert.match(pruned, /app-label = Safe/);
+  assert.doesNotMatch(pruned, /other-label/);
+});
+
+test('selected parse junk with a valid definition keeps the complete resource when pruning', async () => {
+  const { checkCatalogs } = await import('../dist/check.js');
+  const { generateTypeDeclarations } = await import('../dist/typegen.js');
+  const { pickMessages } = await import('../dist/pick-messages.js');
+  for (const resources of [
+    ['app-label = {\n', 'app-label = Safe\n'],
+    ['app-label = Safe\n', 'app-label = {\n'],
+  ]) {
+    assert.ok(checkCatalogs({ en: resources }).issues.some(issue => issue.kind === 'parse-error'));
+    assert.throws(() => generateTypeDeclarations(resources), /Fluent parser cannot read/);
+    const pruned = pickMessages(resources, 'app');
+    assert.match(pruned, /app-label = Safe/);
+    assert.deepEqual(checkCatalogs({ en: pruned }).issues, []);
+  }
+});

@@ -587,6 +587,16 @@ dependency fails where it is visible instead of shipping a payload with missing
 text. Unrelated malformed namespaces can still be pruned without blocking the
 selected page.
 
+The three tooling APIs intentionally have different scopes: `checkCatalogs`
+reports catalog-wide parse and graph issues; typegen rejects unreadable
+entries anywhere in its input; namespace pruning rejects unreadable selected
+entries and dependencies unless a complete definition of that same ID exists.
+Pruning retains complete owner entries, not just individual referenced
+attributes. Missing targets and cycles that are syntactically readable can
+remain in a pruned catalog; validate the full catalog with the checker before
+shipping, rather than treating successful pruning or type generation as
+evidence of runtime validity.
+
 ### Error handling (`onError` / `getMessageFallback`)
 
 Route missing or unformattable messages into your own monitoring instead of the console:
