@@ -104,6 +104,10 @@ function getCachedFluentBundle(locale, rawSource, options = {}) {
   if (!canonicalLocale) throw new Error("[next-fluent] Invalid Fluent bundle locale.");
   const ftlSource = normalizeSource(rawSource);
   const useIsolating = options.useIsolating ?? true;
+  const timeZone = options.timeZone;
+  if (timeZone !== void 0 && typeof timeZone !== "string") {
+    throw new TypeError("[next-fluent] Bundle timeZone must be a string.");
+  }
   const functionTable = options.functions;
   const disableCache = options.disableCache;
   const customFunctions = functionTable ? { ...functionTable } : void 0;
@@ -112,13 +116,20 @@ function getCachedFluentBundle(locale, rawSource, options = {}) {
   const sourceHash = computeSourceHash(ftlSource);
   const cacheEnabled = !disableCache && functionSignature !== void 0;
   const bucket = cacheEnabled && hasCustomFunctions && functionTable ? getFunctionBundleCache(functionTable) : void 0;
-  const cacheKey = `${bucket?.id ?? 0}:${canonicalLocale}:iso=${useIsolating}:fn=${functionSignature ?? "uncacheable"}:${sourceHash}`;
+  const cacheKey = JSON.stringify([
+    bucket?.id ?? 0,
+    canonicalLocale,
+    useIsolating,
+    functionSignature ?? "uncacheable",
+    timeZone,
+    sourceHash
+  ]);
   const cached = !cacheEnabled ? void 0 : bucket ? bucket.entries.get(cacheKey) : bundleCache.get(cacheKey);
   if (cached && sameSource(cached.source, ftlSource)) {
     if (bucket) touchFunctionCache(bucket, cacheKey);
     return cached.bundle;
   }
-  const defaultFunctions = createDefaultFunctions(canonicalLocale);
+  const defaultFunctions = createDefaultFunctions(canonicalLocale, timeZone);
   const bundle = new FluentBundle(canonicalLocale, {
     useIsolating,
     functions: {

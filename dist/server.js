@@ -526,7 +526,8 @@ async function translateForLocale(locale, options, capturedRead) {
   onError ??= config?.onError ?? requestDefaults?.onError;
   getMessageFallback ??= config?.getMessageFallback ?? requestDefaults?.getMessageFallback;
   const mergedFunctions = mergeFluentFunctions(config?.functions, customFunctions);
-  const bundleOptions = { functions: mergedFunctions, useIsolating };
+  const timeZone = config?.timeZone ?? requestDefaults?.timeZone ?? getSystemTimeZone();
+  const bundleOptions = { functions: mergedFunctions, useIsolating, timeZone };
   const messageSource = explicitMessages !== void 0 ? explicitMessages : config?.messages ?? "";
   const bundle = createServerBundle(effectiveLocale, messageSource, bundleOptions);
   const fallbackBundleList = [];
@@ -551,7 +552,8 @@ async function translateForLocale(locale, options, capturedRead) {
         );
         return createServerBundle(resolvedFallbackLocale, fbConfig.messages, {
           functions: fallbackFunctions,
-          useIsolating
+          useIsolating,
+          timeZone
         });
       })
     );

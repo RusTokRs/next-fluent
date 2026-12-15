@@ -90,11 +90,12 @@ function FluentProvider({
       warnAboutUnreadableEntries(locale, normalizedMessages);
       return createFluentBundle(locale, normalizedMessages, {
         functions: stableFunctions,
-        useIsolating
+        useIsolating,
+        timeZone
       });
     }
     return normalizedMessages;
-  }, [locale, normalizedMessages, stableFunctions, useIsolating]);
+  }, [locale, normalizedMessages, stableFunctions, useIsolating, timeZone]);
   const fallbackBundle = useMemo(() => {
     if (normalizedFallbackMessages === void 0) return null;
     const fLocale = fallbackLocale || "en";
@@ -102,11 +103,12 @@ function FluentProvider({
       warnAboutUnreadableEntries(fLocale, normalizedFallbackMessages);
       return createFluentBundle(fLocale, normalizedFallbackMessages, {
         functions: stableFunctions,
-        useIsolating
+        useIsolating,
+        timeZone
       });
     }
     return normalizedFallbackMessages;
-  }, [fallbackLocale, normalizedFallbackMessages, stableFunctions, useIsolating]);
+  }, [fallbackLocale, normalizedFallbackMessages, stableFunctions, useIsolating, timeZone]);
   const resolvedFallbackBundles = useMemo(() => {
     const resolved = [];
     if (fallbackBundle) resolved.push(fallbackBundle);
@@ -118,7 +120,8 @@ function FluentProvider({
       warnAboutUnreadableEntries(catalog.locale, source);
       resolved.push(createFluentBundle(catalog.locale, source, {
         functions: stableFunctions,
-        useIsolating
+        useIsolating,
+        timeZone
       }));
     }
     if (fallbackBundles) {
@@ -128,7 +131,7 @@ function FluentProvider({
       }
     }
     return resolved.length > 0 ? resolved : void 0;
-  }, [fallbackBundles, fallbackBundle, fallbackCatalogs, stableFunctions, useIsolating]);
+  }, [fallbackBundles, fallbackBundle, fallbackCatalogs, stableFunctions, useIsolating, timeZone]);
   const value = useMemo(
     () => ({
       locale,

@@ -1,6 +1,8 @@
 import { FluentBundle, FluentResource, type FluentFunction } from '@fluent/bundle';
 export interface CreateFluentBundleOptions {
     useIsolating?: boolean;
+    /** Default zone for DATETIME instants in this bundle. */
+    timeZone?: string;
     functions?: Record<string, FluentFunction>;
     disableCache?: boolean;
 }

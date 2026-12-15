@@ -1,28 +1,7 @@
 import { canonicalizeLocale } from "./utils.js";
 import { LRUCache } from "./lru.js";
+import { DATE_TIME_OPTIONS, parseTemporalInput, hasTimeFields, isSupportedDisplayYear } from "./temporal.js";
 const MAX_CACHE_SIZE = 200;
-const DATE_TIME_OPTIONS = [
-  "localeMatcher",
-  "calendar",
-  "numberingSystem",
-  "hour12",
-  "hourCycle",
-  "timeZone",
-  "weekday",
-  "era",
-  "year",
-  "month",
-  "day",
-  "dayPeriod",
-  "hour",
-  "minute",
-  "second",
-  "fractionalSecondDigits",
-  "timeZoneName",
-  "formatMatcher",
-  "dateStyle",
-  "timeStyle"
-];
 const INTL_OPTION_NAMES = /* @__PURE__ */ new Set([
   "calendar",
   "compactDisplay",
@@ -154,41 +133,6 @@ function warnIntlRefusal(kind, locale, options, fallback) {
     `[next-fluent] Intl refused these ${kind} options for "${locale}" (${Object.keys(options ?? {}).join(", ")}); the value was rendered as ${JSON.stringify(fallback)}.`
   );
 }
-function validUtcYear(date) {
-  const year = date.getUTCFullYear();
-  return year >= 1 && year <= 9999;
-}
-function parseTemporalInput(value) {
-  if (typeof value === "string") {
-    if (value.length < 10 || value.length > 35) return void 0;
-    const match = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}:\d{2})?)?$/.exec(value);
-    if (!match || match[0] !== value) return void 0;
-    const [, day, time, fraction, offset] = match;
-    const base = day + "T" + (time ?? "00:00:00");
-    const wall = /* @__PURE__ */ new Date(base + "Z");
-    if (!validUtcYear(wall) || wall.toISOString().slice(0, 19) !== base) return void 0;
-    if (!time) return { date: wall, kind: "date" };
-    const millis2 = Number((fraction ?? "").padEnd(3, "0").slice(0, 3));
-    let offsetMinutes = 0;
-    if (offset && offset !== "Z") {
-      const hours = Number(offset.slice(1, 3));
-      const minutes = Number(offset.slice(4, 6));
-      if (hours > 23 || minutes > 59 || offset === "-00:00") return void 0;
-      offsetMinutes = (hours * 60 + minutes) * (offset[0] === "-" ? -1 : 1);
-    }
-    const date2 = new Date(wall.getTime() + millis2 - offsetMinutes * 6e4);
-    return validUtcYear(date2) ? { date: date2, kind: offset ? "instant" : "wall" } : void 0;
-  }
-  let millis;
-  try {
-    millis = typeof value === "number" ? value : Date.prototype.getTime.call(value);
-  } catch {
-    return void 0;
-  }
-  if (!Number.isSafeInteger(millis)) return void 0;
-  const date = new Date(millis);
-  return validUtcYear(date) ? { date, kind: "instant" } : void 0;
-}
 function createFormatter(optionsOrLocale) {
   const options = typeof optionsOrLocale === "string" ? { locale: optionsOrLocale } : optionsOrLocale;
   const rawLocale = options.locale || "en";
@@ -225,15 +169,7 @@ function createFormatter(optionsOrLocale) {
       }
       if (kind !== "instant") {
         if (mergedOptions.timeZone !== void 0) return String(value);
-        if (kind === "date" && [
-          "timeStyle",
-          "hour",
-          "minute",
-          "second",
-          "dayPeriod",
-          "fractionalSecondDigits",
-          "timeZoneName"
-        ].some((name) => mergedOptions[name] !== void 0)) {
+        if (kind === "date" && hasTimeFields(mergedOptions)) {
           return String(value);
         }
         mergedOptions.timeZone = "UTC";
@@ -298,20 +234,7 @@ function createFormatter(optionsOrLocale) {
         if (reusable) dtfCache.set(cacheKey, formatter);
       }
       try {
-        const year = date.getUTCFullYear();
-        if (year === 1 || year === 9999) {
-          const parts = new Intl.DateTimeFormat("en-US", {
-            calendar: "gregory",
-            numberingSystem: "latn",
-            era: "short",
-            year: "numeric",
-            timeZone: formatter.resolvedOptions().timeZone
-          }).formatToParts(date);
-          const localYear = Number(parts.find((part) => part.type === "year")?.value);
-          if (parts.find((part) => part.type === "era")?.value !== "AD" || !Number.isInteger(localYear) || localYear < 1 || localYear > 9999) {
-            return String(value);
-          }
-        }
+        if (!isSupportedDisplayYear(date, formatter)) return String(value);
         return formatter.format(date);
       } catch {
         return date.toISOString();
