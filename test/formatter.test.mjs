@@ -1972,3 +1972,27 @@ bad-style = { LIST($a, style: "invalid") }
     assert.equal(es('short', { a: 'España', b: 'Italia' }), 'España e Italia');
   }
 });
+
+test('dateTime refuses unreadable options and invalid preference values without poisoning valid calls', () => {
+  const formatter = createFormatter({ locale: 'en-US', timeZone: 'UTC' });
+  const instant = new Date('2026-01-02T16:04:05.123Z');
+  const unreadable = { get timeZone() { throw new Error('unreadable zone'); } };
+  assert.equal(formatter.dateTime(instant, unreadable), instant.toISOString());
+  for (const options of [
+    { calendar: 42 },
+    { numberingSystem: 'x'.repeat(65) },
+    { hourCycle: null },
+  ]) {
+    assert.equal(formatter.dateTime(instant, options), instant.toISOString());
+  }
+  const valid = { year: 'numeric', timeZone: 'UTC' };
+  assert.equal(formatter.dateTime(instant, valid), new Intl.DateTimeFormat('en-US', valid).format(instant));
+});
+
+test('list fallback handles uncoercible items without throwing or retaining failed input', () => {
+  const formatter = createFormatter('en-US');
+  const item = Object.create(null);
+  assert.equal(formatter.list(['first', item, 'last']), '');
+  assert.equal(formatter.list(['first', item], { type: 'invalid' }), '');
+  assert.equal(formatter.list(['first', 'last']), new Intl.ListFormat('en-US').format(['first', 'last']));
+});
