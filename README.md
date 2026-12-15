@@ -641,6 +641,17 @@ An omitted time zone still uses the runtime zone.
 
 `dateTime()` reads inherited and non-enumerable Intl options and snapshots option getters once per call. Formatters with an implicit runtime time zone are not reused across calls, so a change to the runtime zone is respected. Explicit valid time zones remain cached. List formatting snapshots the input iterable once, preserving its items when Intl formatting falls back.
 
+The `dateTime()` facade accepts valid Date objects, integral Unix milliseconds,
+and strict ISO strings with years 0001–9999. Calendar dates (`YYYY-MM-DD`) and
+offset-free wall times (`YYYY-MM-DDTHH:MM:SS`) preserve their civil fields when no
+zone is specified; a calendar date cannot supply time fields. With an explicit
+zone, provide an instant (Date, milliseconds, or ISO timestamp with Z or
+±HH:MM). Offset-free zoned wall times are not resolved by this API; provide an
+explicit offset to disambiguate DST. ISO timestamps accept 1–9 fractional
+digits, with the first three retained for Intl's millisecond precision.
+Invalid inputs return their original string representation without normalization.
+Instants without an explicit zone still use the runtime zone.
+
 ### Custom Fluent functions
 
 The built-in `CURRENCY` and `PERCENT` display helpers preserve exact decimal

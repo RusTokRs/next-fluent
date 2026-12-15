@@ -356,3 +356,59 @@ test('dateTime explicit IANA zone compares case-insensitively across a DST bound
       new Intl.DateTimeFormat('en', { ...options, timeZone: 'America/New_York' }).format(new Date(instant)));
   }
 });
+
+test('dateTime validates civil and instant strings without Date.parse normalization', () => {
+  const formatter = createFormatter('en');
+  const options = { dateStyle: 'long', timeZone: 'UTC' };
+  for (const value of [
+    '2025-02-29', '2025-02-30T12:00:00Z', '2025-04-31T00:00:00Z',
+    '0000-01-01T00:00:00Z', '2025-01-01T24:00:00Z',
+    '2025-01-01T23:59:60Z', '2025-01-01T00:00:00-00:00',
+    '2025-01-01T00:00:00+24:00', '2025-01-01T00:00:00+01:60',
+    '2025-01-01T00:00:00.1234567890Z', '2025-01-01T00:00:00Z\n',
+    '2025-1-1', '2025/01/01', '0001-01-01T00:00:00+01:00',
+    '9999-12-31T23:59:59-01:00',
+  ]) {
+    assert.equal(formatter.dateTime(value, options), value);
+  }
+  for (const value of [0.5, -0.5, NaN, Infinity, 253402300800000, -62135596800001]) {
+    assert.equal(formatter.dateTime(value, options), String(value));
+  }
+  assert.equal(formatter.dateTime('2024-02-29T00:00:00Z', options),
+    new Intl.DateTimeFormat('en', options).format(new Date('2024-02-29T00:00:00Z')));
+  assert.equal(formatter.dateTime('2025-01-01T00:15:00+01:00', options),
+    formatter.dateTime('2024-12-31T23:15:00Z', options));
+  assert.equal(formatter.dateTime('2025-01-01T00:00:00.123456789Z', options),
+    formatter.dateTime('2025-01-01T00:00:00.123Z', options));
+});
+
+test('dateTime keeps civil fields independent of the runtime zone', () => {
+  const previousTZ = process.env.TZ;
+  const formatter = createFormatter('en-GB');
+  const options = { dateStyle: 'long' };
+  const timeOptions = { timeStyle: 'medium', hourCycle: 'h23' };
+  try {
+    for (const zone of ['UTC', 'Pacific/Honolulu', 'Asia/Tokyo']) {
+      process.env.TZ = zone;
+      assert.equal(formatter.dateTime('2025-01-01', options),
+        new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'UTC' })
+          .format(new Date('2025-01-01T00:00:00Z')));
+      assert.equal(formatter.dateTime('2025-01-01T16:09:35', timeOptions), '16:09:35');
+      assert.equal(formatter.dateTime('2025-01-01', timeOptions), '2025-01-01');
+      assert.equal(formatter.dateTime('2025-01-01', { ...options, timeZone: 'UTC' }), '2025-01-01');
+      for (const wall of ['2025-03-09T02:30:00', '2025-11-02T01:30:00']) {
+        assert.equal(formatter.dateTime(wall, { ...timeOptions, timeZone: 'America/New_York' }), wall);
+      }
+    }
+    for (const [instant, zone] of [
+      ['0001-01-01T00:00:00Z', 'Etc/GMT+12'],
+      ['9999-12-31T23:59:59Z', 'Etc/GMT-14'],
+    ]) {
+      assert.equal(formatter.dateTime(instant, { ...options, timeZone: zone }), instant);
+    }
+  } finally {
+    if (previousTZ === undefined) delete process.env.TZ;
+    else process.env.TZ = previousTZ;
+    clearFormatterCache();
+  }
+});

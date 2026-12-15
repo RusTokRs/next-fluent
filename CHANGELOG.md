@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Strict temporal input)
+
+- Validate ISO calendar fields, explicit offsets and integral milliseconds before Intl formatting; reject invalid or out-of-range values, and preserve unzoned civil fields independently of the runtime zone. Require explicit instants for zone conversion instead of guessing a DST mapping.
+
 ### Fixed (DateTime time-zone fallback)
 
 - Report invalid explicit time zones and preserve the instant as an ISO UTC string instead of silently substituting the host time zone. Diagnose zone validity independently of the locale.

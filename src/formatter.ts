@@ -205,6 +205,49 @@ function warnIntlRefusal(
   );
 }
 
+type TemporalInput = { date: Date; kind: 'instant' | 'date' | 'wall' };
+
+function validUtcYear(date: Date): boolean {
+  const year = date.getUTCFullYear();
+  return year >= 1 && year <= 9999;
+}
+
+// Validate the calendar fields before applying an offset. Date.parse alone
+// accepts some impossible dates, and offset-free date-times use the host zone.
+function parseTemporalInput(value: Date | number | string): TemporalInput | undefined {
+  if (typeof value === 'string') {
+    if (value.length < 10 || value.length > 35) return undefined;
+    const match = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}:\d{2})?)?$/.exec(value);
+    if (!match || match[0] !== value) return undefined;
+    const [, day, time, fraction, offset] = match;
+    const base = day + 'T' + (time ?? '00:00:00');
+    const wall = new Date(base + 'Z');
+    if (!validUtcYear(wall) || wall.toISOString().slice(0, 19) !== base) return undefined;
+    if (!time) return { date: wall, kind: 'date' };
+    // Date/Intl display at most millisecond precision. Keep the first three
+    // digits without rounding across a second boundary.
+    const millis = Number((fraction ?? '').padEnd(3, '0').slice(0, 3));
+    let offsetMinutes = 0;
+    if (offset && offset !== 'Z') {
+      const hours = Number(offset.slice(1, 3));
+      const minutes = Number(offset.slice(4, 6));
+      if (hours > 23 || minutes > 59 || offset === '-00:00') return undefined;
+      offsetMinutes = (hours * 60 + minutes) * (offset[0] === '-' ? -1 : 1);
+    }
+    const date = new Date(wall.getTime() + millis - offsetMinutes * 60_000);
+    return validUtcYear(date) ? { date, kind: offset ? 'instant' : 'wall' } : undefined;
+  }
+  let millis: number;
+  try {
+    millis = typeof value === 'number' ? value : Date.prototype.getTime.call(value);
+  } catch {
+    return undefined;
+  }
+  if (!Number.isSafeInteger(millis)) return undefined;
+  const date = new Date(millis);
+  return validUtcYear(date) ? { date, kind: 'instant' } : undefined;
+}
+
 export function createFormatter(optionsOrLocale: string | FormatterOptions): Formatter {
   const options: FormatterOptions =
     typeof optionsOrLocale === 'string' ? { locale: optionsOrLocale } : optionsOrLocale;
@@ -223,14 +266,9 @@ export function createFormatter(optionsOrLocale: string | FormatterOptions): For
       dtfOptionsOrName?: Intl.DateTimeFormatOptions | string
     ): string {
       const dtfOptions = resolveFormat(formats?.dateTime, dtfOptionsOrName, 'dateTime');
-      const date =
-        value instanceof Date
-          ? value
-          : new Date(typeof value === 'number' || typeof value === 'string' ? value : NaN);
-
-      if (Number.isNaN(date.getTime())) {
-        return String(value);
-      }
+      const temporal = parseTemporalInput(value);
+      if (!temporal) return String(value);
+      const { date, kind } = temporal;
 
       // Intl reads dictionary members by property lookup, not by enumeration.
       // Capture inherited and non-enumerable options as well as own getters,
@@ -248,6 +286,22 @@ export function createFormatter(optionsOrLocale: string | FormatterOptions): For
         warnOnce(warnedDateTimes, `options::${locale}::access`,
           `[next-fluent] Could not read dateTime options for "${locale}"; the value was rendered as an ISO string.`);
         return date.toISOString();
+      }
+
+      if (kind !== 'instant') {
+        // Civil dates and wall times do not identify an instant. Never let
+        // Date or Intl silently choose one using a machine's time zone.
+        // With an explicit target zone require an offset-bearing input.
+        if (mergedOptions.timeZone !== undefined) return String(value);
+        if (kind === 'date' && [
+          'timeStyle', 'hour', 'minute', 'second', 'dayPeriod',
+          'fractionalSecondDigits', 'timeZoneName',
+        ].some((name) => mergedOptions[name as keyof Intl.DateTimeFormatOptions] !== undefined)) {
+          return String(value);
+        }
+        // UTC is only a representation of the civil fields, not an inferred
+        // time zone. It prevents a date changing between server and browser.
+        mergedOptions.timeZone = 'UTC';
       }
 
       const cacheKey = formatterCacheKey(locale, mergedOptions);
@@ -323,6 +377,20 @@ export function createFormatter(optionsOrLocale: string | FormatterOptions): For
       }
 
       try {
+        // A UTC instant at either edge of the common 1–9999 domain may
+        // cross the supported civil-year boundary in the display zone.
+        const year = date.getUTCFullYear();
+        if (year === 1 || year === 9999) {
+          const parts = new Intl.DateTimeFormat('en-US', {
+            calendar: 'gregory', numberingSystem: 'latn', era: 'short',
+            year: 'numeric', timeZone: formatter.resolvedOptions().timeZone,
+          }).formatToParts(date);
+          const localYear = Number(parts.find((part) => part.type === 'year')?.value);
+          if (parts.find((part) => part.type === 'era')?.value !== 'AD' ||
+              !Number.isInteger(localYear) || localYear < 1 || localYear > 9999) {
+            return String(value);
+          }
+        }
         return formatter.format(date);
       } catch {
         return date.toISOString();
