@@ -37,13 +37,20 @@ function isPlainObject(value) {
 function isJsonCatalog(value) {
   return isPlainObject(value);
 }
-function isFluentSourceArray(value) {
+function readFluentSourceArray(value, snapshot) {
   if (!Array.isArray(value)) return false;
-  const items = value;
-  for (let index = 0; index < items.length; index++) {
-    if (!Object.hasOwn(items, index) || typeof items[index] !== "string") return false;
+  const length = Object.getOwnPropertyDescriptor(value, "length")?.value;
+  if (typeof length !== "number") return false;
+  for (let index = 0; index < length; index++) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+    const entry = descriptor && "value" in descriptor ? descriptor.value : void 0;
+    if (typeof entry !== "string") return false;
+    snapshot?.push(entry);
   }
   return true;
+}
+function isFluentSourceArray(value) {
+  return readFluentSourceArray(value);
 }
 function invalid(message, key = "<catalog>") {
   return new import_errors.FluentError({
@@ -217,9 +224,12 @@ function jsonToFluent(catalog) {
 }
 function toFluentSource(messages) {
   if (typeof messages === "string") return messages;
-  if (isFluentSourceArray(messages)) return messages;
   if (Array.isArray(messages)) {
-    throw invalid("Catalog arrays must contain only FTL source strings.");
+    const snapshot = [];
+    if (!readFluentSourceArray(messages, snapshot)) {
+      throw invalid("Catalog arrays must contain only own FTL source strings.");
+    }
+    return snapshot;
   }
   if (isPlainObject(messages)) return jsonToFluent(messages);
   throw invalid(

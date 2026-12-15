@@ -2,18 +2,7 @@ import { toFluentSource } from "./catalog.js";
 import { canonicalizeLocale } from "./utils.js";
 function snapshotMessageSource(source) {
   if (source === void 0) return void 0;
-  const normalized = toFluentSource(source);
-  if (!Array.isArray(normalized)) return normalized;
-  const entries = normalized;
-  const snapshot = [];
-  for (let index = 0; index < entries.length; index++) {
-    const entry = entries[index];
-    if (!Object.hasOwn(entries, index) || typeof entry !== "string") {
-      throw new TypeError("[next-fluent] Catalog source arrays must contain only own FTL source strings.");
-    }
-    snapshot.push(entry);
-  }
-  return snapshot;
+  return toFluentSource(source);
 }
 function validateFallbackLocale(value) {
   if (value === void 0) return void 0;

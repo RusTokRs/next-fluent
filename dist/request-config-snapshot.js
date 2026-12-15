@@ -1,4 +1,4 @@
-import { isJsonCatalog } from "./catalog.js";
+import { isJsonCatalog, toFluentSource } from "./catalog.js";
 import { snapshotFallbackLocales, snapshotFluentFunctions, snapshotRichTranslationValues } from "./translation-options.js";
 function isRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -32,7 +32,10 @@ function cloneCatalogValue(value, seen) {
 }
 function snapshotCatalogSource(value) {
   if (typeof value === "string") return value;
-  if (Array.isArray(value) || isJsonCatalog(value)) {
+  if (Array.isArray(value)) {
+    return toFluentSource(value);
+  }
+  if (isJsonCatalog(value)) {
     return cloneCatalogValue(value, /* @__PURE__ */ new WeakMap());
   }
   return value;

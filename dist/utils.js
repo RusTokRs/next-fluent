@@ -222,52 +222,47 @@ function acceptedLanguageRanges(header) {
   }
   return ranges;
 }
-function matchesRejectedLanguageRange(range, locale) {
-  const canonicalLocale = canonicalizeLocale(locale);
-  if (!canonicalLocale) return false;
-  const normalizedRange = range.toLowerCase();
-  const normalizedLocale = canonicalLocale.toLowerCase();
-  return normalizedLocale === normalizedRange || normalizedLocale.startsWith(`${normalizedRange}-`);
-}
-function resolveAcceptLanguage(header, locales, preferred) {
-  let bestLocale;
-  let bestQuality = Number.NEGATIVE_INFINITY;
-  let bestIsWildcard = false;
-  let refused;
-  for (const raw of boundedLanguageRanges(header)) {
-    const candidate = parseAcceptLanguageEntry(raw);
-    if (candidate && candidate.qualityThousandths === 0) {
-      if (candidate.range !== null) {
-        for (const locale of locales) {
-          if (matchesRejectedLanguageRange(candidate.range, locale)) {
-            (refused ??= /* @__PURE__ */ new Set()).add(locale);
-          }
-        }
-      }
-    } else if (candidate && candidate.qualityThousandths > bestQuality) {
-      if (candidate.range === null) {
-        bestIsWildcard = true;
-        bestQuality = candidate.qualityThousandths;
-        bestLocale = void 0;
-      } else {
-        const matched = matchSupportedLocale(candidate.range, locales);
-        if (matched) {
-          bestIsWildcard = false;
-          bestLocale = matched;
-          bestQuality = candidate.qualityThousandths;
-        }
-      }
+function namedLanguageQuality(preferences, canonicalLocale) {
+  let specificity = 0;
+  let quality;
+  for (const preference of preferences) {
+    const range = preference.range;
+    if (range === null || range.length <= specificity) continue;
+    if (canonicalLocale === range || canonicalLocale.startsWith(`${range}-`)) {
+      specificity = range.length;
+      quality = preference.qualityThousandths;
     }
   }
-  if (bestIsWildcard) return wildcardMatch(preferred, locales, refused);
-  return bestLocale;
+  return quality;
 }
-function wildcardMatch(preferred, locales, refused) {
-  const preferredMatch = preferred ? matchSupportedLocale(preferred, locales) : void 0;
-  if (preferredMatch && !refused?.has(preferredMatch)) return preferredMatch;
-  if (!refused) return preferredMatch ?? locales[0];
+function resolveAcceptLanguage(header, locales, preferred) {
+  const preferences = parseAcceptLanguage(header);
+  if (preferences.length === 0) return void 0;
+  const distinct = /* @__PURE__ */ new Map();
+  for (const preference of preferences) {
+    if (!distinct.has(preference.range)) distinct.set(preference.range, preference);
+  }
+  const ranked = [...distinct.values()];
+  const wildcardQuality = distinct.get(null)?.qualityThousandths;
+  const allowed = [];
+  const wildcardLocales = [];
   for (const locale of locales) {
-    if (!refused.has(locale)) return locale;
+    const canonical = canonicalizeLocale(locale);
+    if (!canonical) continue;
+    const quality = namedLanguageQuality(ranked, canonical);
+    if ((quality ?? wildcardQuality) === 0) continue;
+    allowed.push(locale);
+    if (quality === void 0) wildcardLocales.push(locale);
+  }
+  for (const preference of ranked) {
+    if (preference.qualityThousandths === 0) continue;
+    if (preference.range === null) {
+      const matched = matchSupportedLocale(preferred, wildcardLocales) ?? wildcardLocales[0];
+      if (matched !== void 0) return matched;
+    } else {
+      const matched = matchSupportedLocale(preference.range, allowed);
+      if (matched !== void 0) return matched;
+    }
   }
   return void 0;
 }

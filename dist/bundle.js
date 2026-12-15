@@ -15,6 +15,7 @@ import {
   LRUCache
 } from "./cache.js";
 import { clearFunctionsCache } from "./functions.js";
+import { snapshotRichTranslationValues } from "./translation-options.js";
 import {
   FluentErrorCode,
   FluentError,
@@ -148,7 +149,8 @@ function createTranslator(bundle, namespaceOrFallbackOrOpts, maybeNamespace) {
     namespace = maybeNamespace;
   }
   const report = createErrorReporter({ onError, getMessageFallback, debug });
-  const defaults = buildFluentArgs(defaultTranslationValues);
+  const defaults = snapshotRichTranslationValues(defaultTranslationValues);
+  const mergeValues = (values) => defaults || values ? { ...defaults, ...values } : void 0;
   const bundleLocale = (targetBundle) => targetBundle.locales?.[0];
   const formatCandidate = (targetBundle, candidate, args, markup) => {
     const formatter = markup ? Object.create(targetBundle, {
@@ -179,12 +181,11 @@ function createTranslator(bundle, namespaceOrFallbackOrOpts, maybeNamespace) {
     return { kind: "missing" };
   };
   const formatKey = (key, args, rejectedArgs, markup) => {
-    const mergedArgs = markup ? args : Object.keys(defaults.args).length > 0 || Object.keys(args ?? {}).length > 0 ? Object.assign(/* @__PURE__ */ Object.create(null), defaults.args, args) : void 0;
-    const rejected = markup ? rejectedArgs.length ? rejectedArgs : void 0 : defaults.rejected.length > 0 || rejectedArgs.length > 0 ? [...defaults.rejected, ...rejectedArgs] : void 0;
+    const rejected = rejectedArgs.length > 0 ? rejectedArgs : void 0;
     const candidates = buildKeyCandidates(namespace, key, { strictNamespace });
     for (const b of allBundles) {
       for (const candidate of candidates) {
-        const formatted = formatCandidate(b, candidate, mergedArgs, markup);
+        const formatted = formatCandidate(b, candidate, args, markup);
         if (formatted.kind === "error") {
           const details = rejected ? {
             code: FluentErrorCode.INVALID_ARGUMENT,
@@ -207,7 +208,7 @@ function createTranslator(bundle, namespaceOrFallbackOrOpts, maybeNamespace) {
     return report({ code: FluentErrorCode.MISSING_MESSAGE, key, namespace });
   };
   const tFn = ((key, args) => {
-    const built = buildFluentArgs(args);
+    const built = buildFluentArgs(mergeValues(args));
     const formatted = formatKey(key, built.args, built.rejected);
     if (formatted.includes(REACT_ELEMENT_TOKEN_PREFIX)) {
       const fallbackKey = namespace ? `${namespace}.${key}` : key;
@@ -263,27 +264,25 @@ function createTranslator(bundle, namespaceOrFallbackOrOpts, maybeNamespace) {
     return null;
   };
   tFn.raw = ((key, args) => {
-    const built = buildFluentArgs(args);
-    const mergedArgs = Object.keys(defaults.args).length > 0 || Object.keys(built.args).length > 0 ? Object.assign(/* @__PURE__ */ Object.create(null), defaults.args, built.args) : void 0;
+    const built = buildFluentArgs(mergeValues(args));
     const candidates = buildKeyCandidates(namespace, key, { strictNamespace });
     for (const b of allBundles) {
       for (const candidate of candidates) {
-        const res = getRawValue(b, candidate, mergedArgs);
+        const res = getRawValue(b, candidate, built.args);
         if (res !== null && res !== void 0) return res;
       }
     }
     return report({ code: FluentErrorCode.MISSING_MESSAGE, key, namespace });
   });
   tFn.rich = (key, values) => {
-    const mergedValues = defaultTranslationValues || values ? { ...defaultTranslationValues ?? {}, ...values ?? {} } : void 0;
+    const mergedValues = mergeValues(values);
     const markup = createRichMarkupContext();
     const built = buildFluentArgs(mergedValues, markup);
     const formattedText = formatKey(key, built.args, built.rejected, markup);
     return parseRichText(formattedText, mergedValues, markup);
   };
   tFn.attrs = ((key, args) => {
-    const built = buildFluentArgs(args);
-    const mergedArgs = Object.keys(defaults.args).length > 0 || Object.keys(built.args).length > 0 ? Object.assign(/* @__PURE__ */ Object.create(null), defaults.args, built.args) : void 0;
+    const built = buildFluentArgs(mergeValues(args));
     const candidates = buildKeyCandidates(namespace, key, { strictNamespace });
     const seenAttributes = /* @__PURE__ */ new Set();
     const result = [];
@@ -297,7 +296,7 @@ function createTranslator(bundle, namespaceOrFallbackOrOpts, maybeNamespace) {
           if (seenAttributes.has(attrKey)) continue;
           seenAttributes.add(attrKey);
           const attributeErrors = [];
-          const formatted = b.formatPattern(pattern, mergedArgs, attributeErrors);
+          const formatted = b.formatPattern(pattern, built.args, attributeErrors);
           if (attributeErrors.length > 0) {
             errorBundle ??= b;
             errors.push(...attributeErrors);
@@ -316,7 +315,7 @@ function createTranslator(bundle, namespaceOrFallbackOrOpts, maybeNamespace) {
       }
     }
     if (errors.length > 0) {
-      const unsupported = [...defaults.rejected, ...built.rejected];
+      const unsupported = built.rejected;
       report(
         unsupported.length > 0 ? {
           code: FluentErrorCode.INVALID_ARGUMENT,
@@ -342,7 +341,7 @@ function createTranslator(bundle, namespaceOrFallbackOrOpts, maybeNamespace) {
   });
   tFn.plain = ((key, args) => {
     const markup = createRichMarkupContext();
-    const built = buildFluentArgs({ ...defaultTranslationValues, ...args }, markup);
+    const built = buildFluentArgs(mergeValues(args), markup);
     return markup.plain(formatKey(key, built.args, built.rejected, markup));
   });
   tFn.has = (key) => {

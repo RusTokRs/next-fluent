@@ -18,7 +18,6 @@ export type MessageSource = string | readonly string[] | JsonCatalog;
 export type JsonCatalog = Record<string, unknown>;
 /** Type guard distinguishing a JSON catalog from a `FluentBundle` instance. */
 export declare function isJsonCatalog(value: unknown): value is JsonCatalog;
-/** Runtime guard for arrays of FTL source strings, including readonly arrays. */
 export declare function isFluentSourceArray(value: unknown): value is readonly string[];
 /**
  * Removes a leading UTF-8 byte-order mark from catalog text.
@@ -37,6 +36,6 @@ export declare function renderFluentPattern(text: string): string;
 export declare function jsonToFluent(catalog: unknown): string;
 /**
  * Normalizes any accepted catalog shape to what a `FluentBundle` can consume.
- * JSON objects are converted; strings and arrays pass through untouched.
+ * JSON objects are converted; FTL arrays become independent data snapshots.
  */
 export declare function toFluentSource(messages: MessageSource): string | readonly string[];
