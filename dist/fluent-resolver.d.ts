@@ -33,6 +33,10 @@ export declare const SELECT_GUARD = "#next-fluent-numeric-selector";
 export declare const VALUE_GUARD = "#next-fluent-required-value";
 /** Only library-created bundles use this pinned resolver patch. */
 export declare class ScopedFluentBundle extends FluentBundle {
+    private sharedCatalog;
+    /** @internal Published source-aware snapshots must not be modified. */
+    sealSharedCatalog(): void;
+    addResource(...args: Parameters<FluentBundle['addResource']>): ReturnType<FluentBundle['addResource']>;
     formatPattern(pattern: Pattern, args?: Record<string, FluentVariable> | null, errors?: Error[] | null): string;
 }
 export {};

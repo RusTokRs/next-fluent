@@ -162,8 +162,8 @@ function resolveMessageReference(scope, { name, attr }) {
     return new FluentNone(name);
   }
   if (attr) {
-    const attribute = message.attributes[attr];
-    if (attribute) {
+    const attribute = Object.hasOwn(message.attributes, attr) ? message.attributes[attr] : void 0;
+    if (attribute !== void 0) {
       return resolvePattern(scope, attribute);
     }
     scope.reportError(new ReferenceError(`Unknown attribute: ${attr}`));
@@ -182,7 +182,7 @@ function resolveTermReference(scope, { name, attr, args }) {
     scope.reportError(new ReferenceError(`Unknown term: ${id}`));
     return new FluentNone(id);
   }
-  const pattern = attr ? term.attributes[attr] : term.value;
+  const pattern = attr ? Object.hasOwn(term.attributes, attr) ? term.attributes[attr] : void 0 : term.value;
   if (pattern === void 0) {
     scope.reportError(new ReferenceError(`Unknown attribute: ${attr}`));
     return new FluentNone(`${id}.${attr}`);
@@ -198,7 +198,7 @@ function resolveTermReference(scope, { name, attr, args }) {
   }
 }
 function resolveFunctionReference(scope, { name, args }) {
-  const func = scope.bundle._functions[name];
+  const func = Object.hasOwn(scope.bundle._functions, name) ? scope.bundle._functions[name] : void 0;
   if (!func) {
     scope.reportError(new ReferenceError(`Unknown function: ${name}()`));
     return new FluentNone(`${name}()`);
@@ -352,6 +352,20 @@ class Scope {
 const SELECT_GUARD = "#next-fluent-numeric-selector";
 const VALUE_GUARD = "#next-fluent-required-value";
 class ScopedFluentBundle extends FluentBundle {
+  sharedCatalog = false;
+  /** @internal Published source-aware snapshots must not be modified. */
+  sealSharedCatalog() {
+    this.sharedCatalog = true;
+    Object.freeze(this.locales);
+    Object.freeze(this._functions);
+    Object.freeze(this);
+  }
+  addResource(...args) {
+    if (this.sharedCatalog) {
+      throw new TypeError("[next-fluent] Shared Fluent bundles are read-only; use disableCache: true to add resources.");
+    }
+    return super.addResource(...args);
+  }
   formatPattern(pattern, args = null, errors = null) {
     const scope = new Scope(this, errors, args);
     try {

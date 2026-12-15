@@ -1,6 +1,6 @@
 import { canonicalizeLocale } from "./utils.js";
 import { LRUCache } from "./lru.js";
-import { DATE_TIME_OPTIONS, parseTemporalInput, hasTimeFields, isSupportedDisplayYear, honorsDateTimePreferences } from "./temporal.js";
+import { DATE_TIME_OPTIONS, parseTemporalInput, hasTimeFields, isSupportedDisplayYear, honorsDateTimePreferences, validateDateTimeOptionBounds } from "./temporal.js";
 const MAX_CACHE_SIZE = 200;
 const INTL_OPTION_NAMES = /* @__PURE__ */ new Set([
   "calendar",
@@ -173,6 +173,16 @@ function createFormatter(optionsOrLocale) {
           return String(value);
         }
         mergedOptions.timeZone = "UTC";
+      }
+      try {
+        validateDateTimeOptionBounds(mergedOptions);
+      } catch {
+        warnOnce(
+          warnedDateTimes,
+          `bounds::${locale}`,
+          "[next-fluent] Invalid dateTime option bounds; the value was rendered as an ISO string."
+        );
+        return date.toISOString();
       }
       const cacheKey = formatterCacheKey(locale, mergedOptions);
       const reusable = cacheKey !== void 0 && mergedOptions.timeZone !== void 0;

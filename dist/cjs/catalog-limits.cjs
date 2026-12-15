@@ -48,8 +48,7 @@ function resourceBytes(source) {
 }
 function checkSourceEnvelope(source) {
   if (typeof source === "string") {
-    resourceBytes(source);
-    return;
+    return resourceBytes(source);
   }
   if (source.length > MAX_FTL_RESOURCES) {
     throw new RangeError("[next-fluent] FTL catalog exceeds the 512-resource limit.");
@@ -61,6 +60,7 @@ function checkSourceEnvelope(source) {
       throw new RangeError("[next-fluent] FTL catalog exceeds the 33554432-byte limit.");
     }
   }
+  return total;
 }
 function checkFtlDepth(source) {
   const stack = [];

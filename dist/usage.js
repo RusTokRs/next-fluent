@@ -1111,22 +1111,24 @@ function indexCatalog(source) {
   return { keys, withAttributes, withValue, attributeOnly, dependencies };
 }
 function findInAnyNamespace(index, key, accept) {
+  const matches = [];
+  const kebab = withKebabKey(key);
+  const matchesSuffix = (candidate, suffix) => candidate === suffix || candidate.endsWith("-" + suffix);
   const consider = (candidate) => {
-    if (!accept(candidate)) return void 0;
-    if (candidate === key || candidate.endsWith(`.${key}`) || candidate.endsWith(`-${key}`)) {
-      return candidate;
+    if (!accept(candidate)) return;
+    const dot = candidate.lastIndexOf(".");
+    if (dot === -1) {
+      if (matchesSuffix(candidate, kebab)) matches.push(candidate);
+      return;
     }
-    return void 0;
+    const keyDot = key.lastIndexOf(".");
+    if (keyDot === -1 ? candidate.slice(dot + 1) === key : candidate.slice(dot + 1) === key.slice(keyDot + 1) && matchesSuffix(candidate.slice(0, dot), withKebabKey(key.slice(0, keyDot)))) {
+      matches.push(candidate);
+    }
   };
-  for (const candidate of index.keys) {
-    const hit = consider(candidate);
-    if (hit) return hit;
-  }
-  for (const candidate of index.attributeOnly) {
-    const hit = consider(candidate);
-    if (hit) return hit;
-  }
-  return void 0;
+  for (const candidate of index.keys) consider(candidate);
+  for (const candidate of index.attributeOnly) consider(candidate);
+  return matches;
 }
 function isIgnored(key, ignore) {
   return ignore.some((prefix) => key === prefix || key.startsWith(`${prefix}.`) || key.startsWith(`${prefix}-`));
@@ -1206,7 +1208,25 @@ function analyzeUsage(catalogs, sources, options = {}) {
           continue;
         }
       }
-      const resolved = site.namespaceKnown ? candidates.map(resolveCandidate).find((candidate) => candidate !== void 0) : findInAnyNamespace(index, key, accept);
+      if (!site.namespaceKnown) {
+        const matches = findInAnyNamespace(
+          index,
+          key,
+          site.method === "attrs" ? (candidate) => index.withAttributes.has(candidate) : accept
+        );
+        if (matches.length > 0) {
+          for (const resolved2 of matches) {
+            if (index.keys.has(resolved2)) usedKeys.add(resolved2);
+            if (site.method === "attrs" || site.method === "raw" && index.attributeOnly.has(resolved2)) {
+              for (const candidate of index.keys) {
+                if (candidate.startsWith(resolved2 + ".")) usedKeys.add(candidate);
+              }
+            }
+          }
+          continue;
+        }
+      }
+      const resolved = site.namespaceKnown ? candidates.map(resolveCandidate).find((candidate) => candidate !== void 0) : findInAnyNamespace(index, key, accept)[0];
       if (resolved) {
         if (index.keys.has(resolved)) usedKeys.add(resolved);
         if (site.method === "attrs" || site.method === "raw" && !index.withValue.has(resolved)) {
@@ -1226,7 +1246,7 @@ function analyzeUsage(catalogs, sources, options = {}) {
         continue;
       }
       if (site.ignored) continue;
-      const attributeOnlyHit = site.namespaceKnown ? buildKeyCandidates(site.namespace, key).find((candidate) => index.attributeOnly.has(candidate)) : findInAnyNamespace(index, key, (candidate) => index.attributeOnly.has(candidate));
+      const attributeOnlyHit = site.namespaceKnown ? buildKeyCandidates(site.namespace, key).find((candidate) => index.attributeOnly.has(candidate)) : findInAnyNamespace(index, key, (candidate) => index.attributeOnly.has(candidate))[0];
       if (attributeOnlyHit !== void 0) {
         issues.push({
           kind: "missing-attributes",

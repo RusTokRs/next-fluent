@@ -32,23 +32,26 @@ type AppFluentMessages = FluentMessages;
 export type { AppFluentMessages as FluentMessages };
 type FluentMessageKeys = Extract<keyof FluentMessages, string>;
 export type DefaultKey = FluentMessageKeys extends never ? string : FluentMessageKeys;
-export type NamespaceKeys<Namespace extends string> = FluentMessageKeys extends never ? string : {
-    [K in FluentMessageKeys]: K extends `${Namespace}.${infer Rest}` ? Rest : K extends `${Namespace}-${infer Rest}` ? Rest : never;
-}[FluentMessageKeys];
+type DottedNamespace<N extends string> = N extends `${infer Head}-${infer Tail}` ? `${Head}.${DottedNamespace<Tail>}` : N;
+type DashedNamespace<N extends string> = N extends `${infer Head}.${infer Tail}` ? `${Head}-${DashedNamespace<Tail>}` : N;
+type NamespaceSuffix<K extends string, N extends string> = N extends unknown ? K extends `${N}.${infer Rest}` ? Rest : K extends `${N}-${infer Rest}` ? Rest : never : never;
+type NamespaceKey<K extends string, N extends string> = NamespaceSuffix<K, N | DottedNamespace<N> | DashedNamespace<N>>;
+export type NamespaceKeys<Namespace extends string> = FluentMessageKeys extends never ? string : NamespaceKey<FluentMessageKeys, Namespace>;
 export type NamespaceArgs<Namespace extends string> = FluentMessageKeys extends never ? FluentArgs : {
-    [K in FluentMessageKeys as K extends `${Namespace}.${infer Rest}` ? Rest : K extends `${Namespace}-${infer Rest}` ? Rest : never]: FluentMessages[K];
+    [K in FluentMessageKeys as NamespaceKey<K, Namespace>]: FluentMessages[K];
 };
 export type MessageArgsFor<K extends string, ArgsMap extends object> = K extends keyof ArgsMap ? ArgsMap[K] extends Record<string, never> | undefined ? [args?: never] : [args: ArgsMap[K]] : [args?: FluentArgs];
 type AttributeMap = keyof FluentMessageAttributes extends never ? undefined : FluentMessageAttributes;
 export type NamespaceAttributeArgs<Namespace extends string> = AttributeMap extends undefined ? undefined : {
-    [K in Extract<keyof FluentMessageAttributes, string> as K extends `${Namespace}.${infer Rest}` ? Rest : K extends `${Namespace}-${infer Rest}` ? Rest : never]: FluentMessageAttributes[K];
+    [K in Extract<keyof FluentMessageAttributes, string> as NamespaceKey<K, Namespace>]: FluentMessageAttributes[K];
 };
 type RichArgsFor<K extends string, ArgsMap extends object> = K extends keyof ArgsMap ? ArgsMap[K] extends Record<string, never> | undefined ? [values?: RichTranslationValues] : [values: {
     [P in keyof ArgsMap[K]]: ArgsMap[K][P] | React.ReactElement;
 } & RichTranslationValues] : [values?: RichTranslationValues];
 export interface TranslationFn<Key extends string = DefaultKey, ArgsMap extends object = AppFluentMessages, AttrMap extends object | undefined = AttributeMap> {
     <K extends Key>(key: K, ...args: MessageArgsFor<K, ArgsMap>): string;
-    raw<K extends Key>(key: K, ...args: MessageArgsFor<K, ArgsMap>): string[] | string;
+    /** Raw values, or all declared attributes when a message has no value. */
+    raw<K extends Key | (AttrMap extends object ? Extract<keyof AttrMap, string> : never)>(key: K, ...args: K extends Key ? MessageArgsFor<K, ArgsMap> : MessageArgsFor<K, AttrMap extends object ? AttrMap : ArgsMap>): string[] | string;
     rich<K extends Key>(key: K, ...values: RichArgsFor<K, ArgsMap>): React.ReactNode;
     /** Every attribute of a message, in declaration order. */
     attrs<K extends AttrMap extends object ? Extract<keyof AttrMap, string> : Key>(key: K, ...args: MessageArgsFor<K, AttrMap extends object ? AttrMap : ArgsMap>): Record<string, string>;

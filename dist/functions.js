@@ -1,5 +1,5 @@
 import { FluentDateTime, FluentNumber } from "@fluent/bundle";
-import { DATE_TIME_OPTIONS, parseTemporalInput, hasTimeFields, isSupportedDisplayYear, honorsDateTimePreferences } from "./temporal.js";
+import { DATE_TIME_OPTIONS, parseTemporalInput, hasTimeFields, isSupportedDisplayYear, honorsDateTimePreferences, validateDateTimeOptionBounds } from "./temporal.js";
 import { LRUCache } from "./lru.js";
 function unwrapFluentValue(val) {
   if (typeof val !== "object" || val === null) return val;
@@ -53,7 +53,10 @@ function getCachedNumberFormat(locale, options) {
 }
 function displayNumber(raw) {
   if (typeof raw === "bigint") return raw;
-  if (typeof raw === "string" && raw.length <= 256 && /^-?\d+\.\d+$/.test(raw)) {
+  if (typeof raw === "string" && /^-?\d+\.\d+$/.test(raw)) {
+    if (raw.length > 256) {
+      throw new RangeError("Decimal display input exceeds the 256-character limit");
+    }
     return raw;
   }
   let number;
@@ -68,6 +71,9 @@ function displayNumber(raw) {
     } catch {
       return number;
     }
+  }
+  if (!Number.isFinite(number) && !Number.isNaN(number)) {
+    throw new RangeError("Non-finite decimal display input");
   }
   return number;
 }
@@ -107,26 +113,24 @@ function createDateTimeFunction(locale, timeZone) {
       if (!DATE_TIME_OPTIONS.some((name) => name === key)) {
         throw new TypeError("Unsupported DATETIME option");
       }
-      let option = unwrapFluentValue(value);
-      if (key === "hour12") {
-        if (option === "true" || option === 1 || option === true) option = true;
-        else if (option === "false" || option === 0 || option === false) option = false;
-        else throw new TypeError("DATETIME hour12 must be true, false, 1 or 0");
-      } else if (key === "calendar" || key === "numberingSystem" || key === "hourCycle") {
-        if (typeof option !== "string") {
-          throw new TypeError("DATETIME calendar, numberingSystem and hourCycle must be strings");
-        }
-      }
       Object.defineProperty(options, key, {
-        value: option,
+        value: unwrapFluentValue(value),
         enumerable: true,
         configurable: true,
         writable: true
       });
     }
+    const hour12 = options.hour12;
+    if (hour12 !== void 0) {
+      if (hour12 === "true" || hour12 === 1 || hour12 === true) options.hour12 = true;
+      else if (hour12 === "false" || hour12 === 0 || hour12 === false) options.hour12 = false;
+      else throw new TypeError("DATETIME hour12 must be true, false, 1 or 0");
+    }
+    validateDateTimeOptionBounds(options);
     if (typeof raw !== "string" && typeof raw !== "number" && !(raw instanceof Date)) {
       if (arg instanceof FluentDateTime && raw && typeof raw === "object") {
         options.timeZone ??= timeZone;
+        validateDateTimeOptionBounds(options);
         const formatter2 = new Intl.DateTimeFormat(locale, options);
         if (!honorsDateTimePreferences(locale, options, formatter2)) {
           throw new RangeError("Unsupported DATETIME formatting preference");
@@ -147,6 +151,7 @@ function createDateTimeFunction(locale, timeZone) {
     } else {
       options.timeZone ??= timeZone ?? "UTC";
     }
+    validateDateTimeOptionBounds(options);
     const formatter = new Intl.DateTimeFormat(locale, options);
     if (!honorsDateTimePreferences(locale, options, formatter)) {
       throw new RangeError("Unsupported DATETIME formatting preference");
@@ -173,12 +178,30 @@ function checkedNumber(positional, named) {
     throw new TypeError("NUMBER requires one numeric argument");
   }
   const raw = arg instanceof FluentDateTime ? arg.toNumber() : arg.valueOf();
-  const input = typeof raw === "string" ? Number(raw) : raw;
-  if (!Number.isFinite(input) || Number.isInteger(input) && !Number.isSafeInteger(input)) {
+  if (typeof raw === "string" && (raw.length > 17 || !/^-?(?:0|[1-9]\d*)$/.test(raw))) {
     throw new RangeError("NUMBER input is outside the safe numeric selector range");
+  }
+  const input = typeof raw === "string" ? Number(raw) : raw;
+  if (typeof input !== "number" || !Number.isFinite(input) || Number.isInteger(input) && !Number.isSafeInteger(input)) {
+    throw new RangeError("NUMBER input is outside the safe numeric selector range");
+  }
+  const [mantissa, exponent = "0"] = String(input).split("e");
+  if (Math.max(0, (mantissa.split(".")[1]?.length ?? 0) - Number(exponent)) > MAX_NUMBER_FRACTION_DIGITS) {
+    throw new RangeError("NUMBER input is outside the supported decimal range");
   }
   const opts = { ...arg instanceof FluentNumber ? arg.opts : void 0 };
   Object.setPrototypeOf(opts, null);
+  if (opts.minimumIntegerDigits !== void 0) numberOptionInteger(opts.minimumIntegerDigits, 1, 21);
+  if (opts.minimumFractionDigits !== void 0) numberOptionInteger(opts.minimumFractionDigits, 0, MAX_NUMBER_FRACTION_DIGITS);
+  if (opts.maximumFractionDigits !== void 0) numberOptionInteger(opts.maximumFractionDigits, 0, MAX_NUMBER_FRACTION_DIGITS);
+  if (opts.minimumSignificantDigits !== void 0) numberOptionInteger(opts.minimumSignificantDigits, 1, MAX_NUMBER_SIGNIFICANT_DIGITS);
+  if (opts.maximumSignificantDigits !== void 0) numberOptionInteger(opts.maximumSignificantDigits, 1, MAX_NUMBER_SIGNIFICANT_DIGITS);
+  if (opts.minimumFractionDigits !== void 0 && opts.maximumFractionDigits !== void 0 && opts.minimumFractionDigits > opts.maximumFractionDigits) {
+    throw new RangeError("Contradictory inherited NUMBER fraction precision");
+  }
+  if (opts.minimumSignificantDigits !== void 0 && opts.maximumSignificantDigits !== void 0 && opts.minimumSignificantDigits > opts.maximumSignificantDigits) {
+    throw new RangeError("Contradictory inherited NUMBER significant precision");
+  }
   const inherited = opts.minimumFractionDigits ?? 0;
   if (arg instanceof NormalizedFluentNumber) delete opts.maximumFractionDigits;
   for (const [key, wrapped] of Object.entries(named)) {

@@ -47,16 +47,28 @@ function createFluentBundle(locale, ftlSource, options = {}) {
 function isFluentBundleArray(value) {
   return Array.isArray(value);
 }
+function findAttributePattern(bundle, candidate) {
+  const lastDot = candidate.lastIndexOf(".");
+  if (lastDot === -1) return void 0;
+  const msgId = candidate.slice(0, lastDot);
+  const attrName = candidate.slice(lastDot + 1);
+  const message = bundle.getMessage(msgId) ?? bundle.getMessage(withKebabKey(msgId));
+  if (!message?.attributes) return void 0;
+  for (const name of [attrName, withKebabKey(attrName)]) {
+    if (Object.hasOwn(message.attributes, name)) return message.attributes[name];
+  }
+  return void 0;
+}
 function stripBidiIsolates(value) {
   return value.replace(/[\u2068\u2069]/g, "");
 }
 function unwrapFluentValueObject(value) {
-  if (!("value" in value)) return void 0;
-  const valueOf = Reflect.get(value, "valueOf");
-  if (typeof valueOf !== "function" || valueOf === Object.prototype.valueOf) {
-    return void 0;
-  }
   try {
+    if (!("value" in value)) return void 0;
+    const valueOf = Reflect.get(value, "valueOf");
+    if (typeof valueOf !== "function" || valueOf === Object.prototype.valueOf) {
+      return void 0;
+    }
     return Reflect.apply(valueOf, value, []);
   } catch {
     return void 0;
@@ -171,21 +183,11 @@ function createTranslator(bundle, namespaceOrFallbackOrOpts, maybeNamespace) {
       _transform: { value: (text) => markup.markCatalogText(targetBundle._transform(text)) }
     }) : targetBundle;
     const msg = targetBundle.getMessage(candidate);
-    if (msg?.value) {
+    if (msg?.value != null) {
       return formatStrictPattern(formatter, msg.value, args);
     }
-    const lastDot = candidate.lastIndexOf(".");
-    if (lastDot !== -1) {
-      const msgId = candidate.slice(0, lastDot);
-      const attrName = candidate.slice(lastDot + 1);
-      const parentMsg = targetBundle.getMessage(msgId) ?? targetBundle.getMessage(withKebabKey(msgId));
-      if (parentMsg?.attributes) {
-        const pattern = parentMsg.attributes[attrName] ?? parentMsg.attributes[withKebabKey(attrName)];
-        if (pattern) {
-          return formatStrictPattern(formatter, pattern, args);
-        }
-      }
-    }
+    const pattern = findAttributePattern(targetBundle, candidate);
+    if (pattern !== void 0) return formatStrictPattern(formatter, pattern, args);
     return { kind: "missing" };
   };
   const formatKey = (key, args, rejectedArgs, markup) => {
@@ -236,21 +238,10 @@ function createTranslator(bundle, namespaceOrFallbackOrOpts, maybeNamespace) {
   const getRawValue = (targetBundle, candidate, args) => {
     const msg = targetBundle.getMessage(candidate);
     if (!msg) {
-      const lastDot = candidate.lastIndexOf(".");
-      if (lastDot !== -1) {
-        const msgId = candidate.slice(0, lastDot);
-        const attrName = candidate.slice(lastDot + 1);
-        const parentMsg = targetBundle.getMessage(msgId) ?? targetBundle.getMessage(withKebabKey(msgId));
-        if (parentMsg?.attributes) {
-          const pattern = parentMsg.attributes[attrName] ?? parentMsg.attributes[withKebabKey(attrName)];
-          if (pattern) {
-            return formatRawPattern(targetBundle, pattern, args);
-          }
-        }
-      }
-      return null;
+      const pattern = findAttributePattern(targetBundle, candidate);
+      return pattern === void 0 ? null : formatRawPattern(targetBundle, pattern, args);
     }
-    if (msg.value) {
+    if (msg.value != null) {
       const rawText = formatRawPattern(targetBundle, msg.value, args);
       const trimmed = rawText.trim();
       if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
@@ -358,15 +349,7 @@ function createTranslator(bundle, namespaceOrFallbackOrOpts, maybeNamespace) {
       for (const b of allBundles) {
         const message = b.getMessage(candidate);
         if (message?.value != null) return true;
-        const lastDot = candidate.lastIndexOf(".");
-        if (lastDot !== -1) {
-          const msgId = candidate.slice(0, lastDot);
-          const attrName = candidate.slice(lastDot + 1);
-          const parentMsg = b.getMessage(msgId) ?? b.getMessage(withKebabKey(msgId));
-          if (parentMsg?.attributes && (parentMsg.attributes[attrName] || parentMsg.attributes[withKebabKey(attrName)])) {
-            return true;
-          }
-        }
+        if (findAttributePattern(b, candidate) !== void 0) return true;
       }
     }
     return false;

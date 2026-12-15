@@ -4,9 +4,11 @@ import { ScopedFluentBundle, SELECT_GUARD, VALUE_GUARD } from "./fluent-resolver
 import { stripCatalogBom } from "./catalog.js";
 import { checkFtlDepth, checkSourceEnvelope, MAX_FTL_RESOURCES, resourceBytes } from "./catalog-limits.js";
 import { canonicalizeLocale } from "./utils.js";
+import { isBoundedTimeZone } from "./temporal.js";
 import { LRUCache } from "./lru.js";
 const MAX_RESOURCE_CACHE = 1e3;
 const MAX_BUNDLE_CACHE = 500;
+const MAX_CACHED_SOURCE_BYTES = 32 * 1024 * 1024;
 function fnv1a32(input) {
   let hash = 2166136261;
   for (let i = 0; i < input.length; i++) {
@@ -33,16 +35,22 @@ function computeSourceHash(source) {
   }
   return `${source.length}:${totalLen}:${(combinedHash >>> 0).toString(16).padStart(8, "0")}`;
 }
-const resourceCache = new LRUCache(MAX_RESOURCE_CACHE);
-const bundleCache = new LRUCache(MAX_BUNDLE_CACHE);
+const resourceCache = new LRUCache(MAX_RESOURCE_CACHE, MAX_CACHED_SOURCE_BYTES);
+const bundleCache = new LRUCache(MAX_BUNDLE_CACHE, MAX_CACHED_SOURCE_BYTES);
 let functionBundleCaches = /* @__PURE__ */ new WeakMap();
 const functionCacheIndex = /* @__PURE__ */ new Map();
+let functionCacheBytes = 0;
 let nextBucketIdentity = 0;
 const functionIdentities = /* @__PURE__ */ new WeakMap();
 let nextFunctionIdentity = 0;
 function getFunctionSignature(functions) {
   const entries = [];
-  for (const name of Object.keys(functions).sort()) {
+  const names = Object.keys(functions);
+  if (names.length > 64) return void 0;
+  let keyLength = 0;
+  for (const name of names.sort()) {
+    keyLength += name.length;
+    if (keyLength > 4096) return void 0;
     const fn = functions[name];
     if (typeof fn !== "function") return void 0;
     let identity = functionIdentities.get(fn);
@@ -52,7 +60,8 @@ function getFunctionSignature(functions) {
     }
     entries.push([name, identity]);
   }
-  return JSON.stringify(entries);
+  const signature = JSON.stringify(entries);
+  return signature.length <= 4096 ? signature : void 0;
 }
 function getFunctionBundleCache(functions) {
   let bucket = functionBundleCaches.get(functions);
@@ -62,15 +71,19 @@ function getFunctionBundleCache(functions) {
   }
   return bucket;
 }
-function touchFunctionCache(bucket, key) {
+function touchFunctionCache(bucket, key, sourceBytes) {
+  const previous = functionCacheIndex.get(key);
+  if (previous) functionCacheBytes -= previous.sourceBytes;
   functionCacheIndex.delete(key);
-  functionCacheIndex.set(key, new WeakRef(bucket));
-  if (functionCacheIndex.size > MAX_BUNDLE_CACHE) {
+  functionCacheIndex.set(key, { bucket: new WeakRef(bucket), sourceBytes });
+  functionCacheBytes += sourceBytes;
+  while (functionCacheIndex.size > MAX_BUNDLE_CACHE || functionCacheBytes > MAX_CACHED_SOURCE_BYTES) {
     const oldest = functionCacheIndex.keys().next().value;
-    if (oldest !== void 0) {
-      functionCacheIndex.get(oldest)?.deref()?.entries.delete(oldest);
-      functionCacheIndex.delete(oldest);
-    }
+    if (oldest === void 0) break;
+    const entry = functionCacheIndex.get(oldest);
+    entry.bucket.deref()?.entries.delete(oldest);
+    functionCacheBytes -= entry.sourceBytes;
+    functionCacheIndex.delete(oldest);
   }
 }
 function normalizeSource(raw) {
@@ -178,25 +191,40 @@ function validatedResource(source) {
   }
   return resource;
 }
+function freezeCachedResource(resource) {
+  const pending = [resource];
+  while (pending.length > 0) {
+    const node = pending.pop();
+    if (Object.isFrozen(node)) continue;
+    for (const child of Object.values(node)) {
+      if (child !== null && typeof child === "object") pending.push(child);
+    }
+    Object.freeze(node);
+  }
+}
 function getOrCreateResource(source) {
   const normalized = stripCatalogBom(source);
-  resourceBytes(normalized);
+  const sourceBytes = resourceBytes(normalized);
   const hash = `${normalized.length}:${fnv1a32(normalized)}`;
   const cached = resourceCache.get(hash);
   if (cached?.source === normalized) return cached.resource;
   const res = validatedResource(normalized);
-  resourceCache.set(hash, { source: normalized, resource: res });
+  freezeCachedResource(res);
+  resourceCache.set(hash, { source: normalized, resource: res }, sourceBytes);
   return res;
 }
 function getCachedFluentBundle(locale, rawSource, options = {}) {
   const canonicalLocale = canonicalizeLocale(locale);
   if (!canonicalLocale) throw new Error("[next-fluent] Invalid Fluent bundle locale.");
   const ftlSource = normalizeSource(rawSource);
-  checkSourceEnvelope(ftlSource);
+  const sourceBytes = checkSourceEnvelope(ftlSource);
   const useIsolating = options.useIsolating ?? true;
   const timeZone = options.timeZone;
   if (timeZone !== void 0 && typeof timeZone !== "string") {
     throw new TypeError("[next-fluent] Bundle timeZone must be a string.");
+  }
+  if (timeZone !== void 0 && !isBoundedTimeZone(timeZone)) {
+    throw new RangeError("[next-fluent] Bundle timeZone must be a nonempty ASCII identifier of at most 128 bytes.");
   }
   const functionTable = options.functions;
   const disableCache = options.disableCache;
@@ -216,7 +244,7 @@ function getCachedFluentBundle(locale, rawSource, options = {}) {
   ]);
   const cached = !cacheEnabled ? void 0 : bucket ? bucket.entries.get(cacheKey) : bundleCache.get(cacheKey);
   if (cached && sameSource(cached.source, ftlSource)) {
-    if (bucket) touchFunctionCache(bucket, cacheKey);
+    if (bucket) touchFunctionCache(bucket, cacheKey, sourceBytes);
     return cached.bundle;
   }
   const defaultFunctions = createDefaultFunctions(canonicalLocale, timeZone);
@@ -235,13 +263,14 @@ function getCachedFluentBundle(locale, rawSource, options = {}) {
     const resource = disableCache ? validatedResource(src) : getOrCreateResource(src);
     bundle.addResource(resource, { allowOverrides: true });
   }
+  if (!disableCache) bundle.sealSharedCatalog();
   if (cacheEnabled) {
-    const entry = { source: ftlSource, bundle };
+    const entry = { source: ftlSource, bundle, sourceBytes };
     if (bucket) {
       bucket.entries.set(cacheKey, entry);
-      touchFunctionCache(bucket, cacheKey);
+      touchFunctionCache(bucket, cacheKey, sourceBytes);
     } else {
-      bundleCache.set(cacheKey, entry);
+      bundleCache.set(cacheKey, entry, sourceBytes);
     }
   }
   return bundle;
@@ -249,6 +278,7 @@ function getCachedFluentBundle(locale, rawSource, options = {}) {
 function clearBundleCache() {
   functionBundleCaches = /* @__PURE__ */ new WeakMap();
   functionCacheIndex.clear();
+  functionCacheBytes = 0;
   resourceCache.clear();
   bundleCache.clear();
 }

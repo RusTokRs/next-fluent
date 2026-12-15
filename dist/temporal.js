@@ -20,6 +20,24 @@ const DATE_TIME_OPTIONS = [
   "dateStyle",
   "timeStyle"
 ];
+function isBoundedTimeZone(value) {
+  return typeof value === "string" && value.length > 0 && value.length <= 128 && /^[\x21-\x7e]+$/.test(value);
+}
+function validateDateTimeOptionBounds(options) {
+  if (options.timeZone !== void 0 && !isBoundedTimeZone(options.timeZone)) {
+    throw new RangeError("Invalid time zone identifier");
+  }
+  const fraction = options.fractionalSecondDigits;
+  if (fraction !== void 0 && (typeof fraction !== "number" || !Number.isInteger(fraction) || fraction < 1 || fraction > 3)) {
+    throw new RangeError("fractionalSecondDigits must be an integer from 1 to 3");
+  }
+  for (const name of ["calendar", "numberingSystem", "hourCycle"]) {
+    const value = options[name];
+    if (value !== void 0 && (typeof value !== "string" || value.length > 64)) {
+      throw new TypeError("Invalid date-time preference");
+    }
+  }
+}
 function validUtcYear(date) {
   const year = date.getUTCFullYear();
   return year >= 1 && year <= 9999;
@@ -97,6 +115,8 @@ export {
   DATE_TIME_OPTIONS,
   hasTimeFields,
   honorsDateTimePreferences,
+  isBoundedTimeZone,
   isSupportedDisplayYear,
-  parseTemporalInput
+  parseTemporalInput,
+  validateDateTimeOptionBounds
 };

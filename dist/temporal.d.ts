@@ -1,4 +1,7 @@
 export declare const DATE_TIME_OPTIONS: readonly ['localeMatcher', 'calendar', 'numberingSystem', 'hour12', 'hourCycle', 'timeZone', 'weekday', 'era', 'year', 'month', 'day', 'dayPeriod', 'hour', 'minute', 'second', 'fractionalSecondDigits', 'timeZoneName', 'formatMatcher', 'dateStyle', 'timeStyle'];
+export declare function isBoundedTimeZone(value: unknown): value is string;
+/** Check options which Intl otherwise coerces or can retain as oversized keys. */
+export declare function validateDateTimeOptionBounds(options: Intl.DateTimeFormatOptions): void;
 export type TemporalInput = {
     date: Date;
     kind: 'instant' | 'date' | 'wall';
