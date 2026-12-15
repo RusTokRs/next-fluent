@@ -140,9 +140,9 @@ function resolveFormat(presets, options, kind) {
   }
   return preset;
 }
-function usableTimeZone(locale, timeZone) {
+function usableTimeZone(timeZone) {
   try {
-    return Boolean(new Intl.DateTimeFormat(locale, { timeZone }));
+    return Boolean(new Intl.DateTimeFormat("en", { timeZone }));
   } catch {
     return false;
   }
@@ -153,6 +153,41 @@ function warnIntlRefusal(kind, locale, options, fallback) {
     `${kind}::${formatterCacheKey(locale, options) ?? "<uncacheable>"}`,
     `[next-fluent] Intl refused these ${kind} options for "${locale}" (${Object.keys(options ?? {}).join(", ")}); the value was rendered as ${JSON.stringify(fallback)}.`
   );
+}
+function validUtcYear(date) {
+  const year = date.getUTCFullYear();
+  return year >= 1 && year <= 9999;
+}
+function parseTemporalInput(value) {
+  if (typeof value === "string") {
+    if (value.length < 10 || value.length > 35) return void 0;
+    const match = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}:\d{2})?)?$/.exec(value);
+    if (!match || match[0] !== value) return void 0;
+    const [, day, time, fraction, offset] = match;
+    const base = day + "T" + (time ?? "00:00:00");
+    const wall = /* @__PURE__ */ new Date(base + "Z");
+    if (!validUtcYear(wall) || wall.toISOString().slice(0, 19) !== base) return void 0;
+    if (!time) return { date: wall, kind: "date" };
+    const millis2 = Number((fraction ?? "").padEnd(3, "0").slice(0, 3));
+    let offsetMinutes = 0;
+    if (offset && offset !== "Z") {
+      const hours = Number(offset.slice(1, 3));
+      const minutes = Number(offset.slice(4, 6));
+      if (hours > 23 || minutes > 59 || offset === "-00:00") return void 0;
+      offsetMinutes = (hours * 60 + minutes) * (offset[0] === "-" ? -1 : 1);
+    }
+    const date2 = new Date(wall.getTime() + millis2 - offsetMinutes * 6e4);
+    return validUtcYear(date2) ? { date: date2, kind: offset ? "instant" : "wall" } : void 0;
+  }
+  let millis;
+  try {
+    millis = typeof value === "number" ? value : Date.prototype.getTime.call(value);
+  } catch {
+    return void 0;
+  }
+  if (!Number.isSafeInteger(millis)) return void 0;
+  const date = new Date(millis);
+  return validUtcYear(date) ? { date, kind: "instant" } : void 0;
 }
 function createFormatter(optionsOrLocale) {
   const options = typeof optionsOrLocale === "string" ? { locale: optionsOrLocale } : optionsOrLocale;
@@ -165,10 +200,9 @@ function createFormatter(optionsOrLocale) {
     timeZone,
     dateTime(value, dtfOptionsOrName) {
       const dtfOptions = resolveFormat(formats?.dateTime, dtfOptionsOrName, "dateTime");
-      const date = value instanceof Date ? value : new Date(typeof value === "number" || typeof value === "string" ? value : NaN);
-      if (Number.isNaN(date.getTime())) {
-        return String(value);
-      }
+      const temporal = parseTemporalInput(value);
+      if (!temporal) return String(value);
+      const { date, kind } = temporal;
       const mergedOptions = /* @__PURE__ */ Object.create(null);
       try {
         for (const name of DATE_TIME_OPTIONS) {
@@ -189,17 +223,31 @@ function createFormatter(optionsOrLocale) {
         );
         return date.toISOString();
       }
+      if (kind !== "instant") {
+        if (mergedOptions.timeZone !== void 0) return String(value);
+        if (kind === "date" && [
+          "timeStyle",
+          "hour",
+          "minute",
+          "second",
+          "dayPeriod",
+          "fractionalSecondDigits",
+          "timeZoneName"
+        ].some((name) => mergedOptions[name] !== void 0)) {
+          return String(value);
+        }
+        mergedOptions.timeZone = "UTC";
+      }
       const cacheKey = formatterCacheKey(locale, mergedOptions);
       const reusable = cacheKey !== void 0 && mergedOptions.timeZone !== void 0;
       let formatter = reusable ? dtfCache.get(cacheKey) : void 0;
       if (!formatter) {
         let candidate;
-        let usedRuntimeZone = false;
         try {
           candidate = new Intl.DateTimeFormat(locale, mergedOptions);
         } catch {
           const requestedTimeZone = mergedOptions.timeZone;
-          if (requestedTimeZone === void 0 || usableTimeZone(locale, requestedTimeZone)) {
+          if (requestedTimeZone === void 0 || usableTimeZone(requestedTimeZone)) {
             const { dateStyle, timeStyle, ...components } = mergedOptions;
             const hasComponent = [
               "weekday",
@@ -241,21 +289,29 @@ function createFormatter(optionsOrLocale) {
             warnOnce(
               warnedDateTimes,
               `timeZone::${locale}::${requestedTimeZone}`,
-              `[next-fluent] Unknown time zone "${requestedTimeZone}" (see \`requestConfig.timeZone\`); using the runtime zone.`
+              `[next-fluent] Unknown time zone "${requestedTimeZone}" (see \`requestConfig.timeZone\`); the value was rendered as an ISO string.`
             );
-            const { timeZone: _ignored, ...withoutZone } = mergedOptions;
-            usedRuntimeZone = true;
-            try {
-              candidate = new Intl.DateTimeFormat(locale, withoutZone);
-            } catch {
-              return date.toISOString();
-            }
+            return date.toISOString();
           }
         }
         formatter = candidate;
-        if (reusable && !usedRuntimeZone) dtfCache.set(cacheKey, formatter);
+        if (reusable) dtfCache.set(cacheKey, formatter);
       }
       try {
+        const year = date.getUTCFullYear();
+        if (year === 1 || year === 9999) {
+          const parts = new Intl.DateTimeFormat("en-US", {
+            calendar: "gregory",
+            numberingSystem: "latn",
+            era: "short",
+            year: "numeric",
+            timeZone: formatter.resolvedOptions().timeZone
+          }).formatToParts(date);
+          const localYear = Number(parts.find((part) => part.type === "year")?.value);
+          if (parts.find((part) => part.type === "era")?.value !== "AD" || !Number.isInteger(localYear) || localYear < 1 || localYear > 9999) {
+            return String(value);
+          }
+        }
         return formatter.format(date);
       } catch {
         return date.toISOString();
