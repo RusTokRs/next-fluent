@@ -252,3 +252,31 @@ test('request-config and explicit translator catalogs reject FTL accessors befor
     server.setRequestConfig(previous ?? undefined);
   }
 });
+
+
+test('loaded fallback functions use their own catalog implementation, with call overrides last', async () => {
+  const createLoader = (marker) => ({ locale }) => locale === 'ru'
+    ? {
+        locale, messages: 'primary = { MARKER() }',
+        fallbackLocale: 'en',
+        functions: { MARKER: () => marker + '-ru', SHARED: () => marker + '-shared' },
+      }
+    : {
+        locale, messages: ['fallback = { MARKER() }', 'shared = { SHARED() }'],
+        functions: { MARKER: () => marker + '-en' },
+      };
+  const [a, b] = await Promise.all(['A', 'B'].map((marker) =>
+    server.forLocale('ru', { requestConfig: createLoader(marker), useIsolating: false })));
+  for (const [t, marker] of [[a, 'A'], [b, 'B']]) {
+    assert.equal(t('primary'), marker + '-ru');
+    assert.equal(t('fallback'), marker + '-en');
+    assert.equal(t('shared'), marker + '-shared');
+  }
+  const overridden = await server.forLocale('ru', {
+    requestConfig: createLoader('A'), useIsolating: false,
+    functions: { MARKER: () => 'explicit' },
+  });
+  assert.equal(overridden('primary'), 'explicit');
+  assert.equal(overridden('fallback'), 'explicit');
+  assert.equal(overridden('shared'), 'A-shared');
+});

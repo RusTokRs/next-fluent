@@ -1,9 +1,13 @@
-import { setRequestConfig } from '@rustokrs/next-fluent/server';
+import { getRequestStore, setRequestConfig } from '@rustokrs/next-fluent/server';
 
 export default setRequestConfig(({ locale }) => {
   const resolvedLocale = locale ?? 'en';
   const isRussian = resolvedLocale === 'ru';
 
+  if (resolvedLocale === 'en-x-aba') {
+    const revision = getRequestStore().localeRevision ?? 0;
+    return { locale: resolvedLocale, messages: ['hello = Revision ' + revision] };
+  }
   if (resolvedLocale === 'en-x-snap') {
     return {
       locale: 'fr',

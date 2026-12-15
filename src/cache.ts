@@ -168,14 +168,16 @@ export function getCachedFluentBundle(
   const useIsolating = options.useIsolating ?? true;
   // Snapshot the function table once: its object identity can stay stable while
   // callers replace entries, so cache identity must include each current value.
-  const customFunctions = options.functions ? { ...options.functions } : undefined;
+  const functionTable = options.functions;
+  const disableCache = options.disableCache;
+  const customFunctions = functionTable ? { ...functionTable } : undefined;
   const hasCustomFunctions = customFunctions && Object.keys(customFunctions).length > 0;
   const functionSignature = hasCustomFunctions ? getFunctionSignature(customFunctions) : '';
 
   const sourceHash = computeSourceHash(ftlSource);
-  const cacheEnabled = !options.disableCache && functionSignature !== undefined;
-  const bucket = cacheEnabled && hasCustomFunctions && options.functions
-    ? getFunctionBundleCache(options.functions)
+  const cacheEnabled = !disableCache && functionSignature !== undefined;
+  const bucket = cacheEnabled && hasCustomFunctions && functionTable
+    ? getFunctionBundleCache(functionTable)
     : undefined;
   const cacheKey = `${bucket?.id ?? 0}:${canonicalLocale}:iso=${useIsolating}:fn=${functionSignature ?? 'uncacheable'}:${sourceHash}`;
   const cached = !cacheEnabled
@@ -198,7 +200,7 @@ export function getCachedFluentBundle(
   const sources = Array.isArray(ftlSource) ? ftlSource : [ftlSource];
   for (const src of sources) {
     if (!src || typeof src !== 'string') continue;
-    const resource = options.disableCache
+    const resource = disableCache
       ? new FluentResource(src)
       : getOrCreateResource(src);
     // `addResource` returns errors only for overrides it *refused*, and

@@ -429,6 +429,7 @@ function captureConfigRead(override?: RequestConfigFn) {
   return {
     instanceScoped,
     revision: instanceScoped ? 0 : revision,
+    localeRevision,
     locales,
     defaultLocale,
     hadLoader,
@@ -452,11 +453,18 @@ type ConfigRead = ReturnType<typeof captureConfigRead>;
 /**
  * Request-scoped dedupe of config loader invocations. `cache()` memoizes within
  * a React request/render scope, so repeated `getTranslations()` calls in one
- * request run `loadMessages` once per (loader, locale, namespace selection) — including the
- * instance-scoped loaders used by `createI18n`.
+ * request run `loadMessages` once per loader, locale, namespace and revision.
+ * A locale switch starts a new generation even if the request later returns
+ * to the same locale; an old pending or resolved config cannot seed it.
  */
 const runConfigFn = cache(
-  (fn: RequestConfigFn, locale: string, namespaceKey: string, _revision: number): Promise<RequestConfigResult> => {
+  (
+    fn: RequestConfigFn,
+    locale: string,
+    namespaceKey: string,
+    _revision: number,
+    _localeRevision: number
+  ): Promise<RequestConfigResult> => {
     const namespace = namespaceSelectionFromCacheKey(namespaceKey);
     return Promise.resolve()
       .then(() => fn({ locale, namespace }))
@@ -500,7 +508,7 @@ async function loadConfig(
   // getRequestConfigSnapshot() return caller-visible data, while later
   // translations in this render must continue to see the original config.
   const result = snapshotRequestConfigResult(
-    await runConfigFn(configFn, locale, namespaceKey, read.revision)
+    await runConfigFn(configFn, locale, namespaceKey, read.revision, read.localeRevision)
   ) as RequestConfigResult;
   if (
     !result ||
@@ -865,7 +873,13 @@ async function translateForLocale(
       fallbacksToLoad.map(async (fbLocale) => {
         const fbConfig = await loadConfig(fbLocale, read, namespace, false, false);
         const resolvedFallbackLocale = fbConfig.locale ?? fbLocale;
-        const fallbackFunctions = mergeFluentFunctions(fbConfig.functions, mergedFunctions);
+        // Inherit shared primary functions, but let the catalog's own loader
+        // override locale-specific implementations. Explicit per-call
+        // functions remain the highest-priority overrides on every bundle.
+        const fallbackFunctions = mergeFluentFunctions(
+          mergeFluentFunctions(config?.functions, fbConfig.functions),
+          customFunctions
+        );
         return createServerBundle(resolvedFallbackLocale, fbConfig.messages, {
           functions: fallbackFunctions,
           useIsolating,

@@ -219,3 +219,22 @@ test('public catalog normalization rejects FTL accessors without invoking them',
   source[0] = 'title = Changed';
   assert.deepEqual(snapshot, ['title = Original']);
 });
+
+
+test('bundle cache captures function-table ownership and cache options once', () => {
+  clearBundleCache();
+  const firstTable = { MARKER: () => 'first' };
+  const secondTable = { MARKER: () => 'second' };
+  let tableReads = 0;
+  let cacheReads = 0;
+  const source = 'marker = { MARKER() }';
+  const options = {
+    get functions() { return ++tableReads === 1 ? firstTable : secondTable; },
+    get disableCache() { cacheReads++; return false; },
+  };
+  const first = getCachedFluentBundle('en', source, options);
+  assert.equal(tableReads, 1);
+  assert.equal(cacheReads, 1);
+  assert.equal(getCachedFluentBundle('en', source, { functions: firstTable }), first);
+  assert.notEqual(getCachedFluentBundle('en', source, { functions: secondTable }), first);
+});

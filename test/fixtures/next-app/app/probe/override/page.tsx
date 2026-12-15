@@ -69,6 +69,20 @@ export default async function ResolvedLocaleProbe() {
     );
   }
 
+  if (probe === 'locale-aba') {
+    const locales = ['en-x-aba', 'ru'];
+    setRequestLocale('en-x-aba', locales);
+    const before = (await getTranslations())('hello');
+    setRequestLocale('EN-x-aba', locales);
+    const alias = (await getTranslations())('hello');
+    setRequestLocale('ru', locales);
+    setRequestLocale('en-x-aba', locales);
+    const after = (await getTranslations())('hello');
+    const expected = 'Revision ' + (getRequestStore().localeRevision ?? 0);
+    return <main data-aba-alias={String(before === alias)}
+      data-aba-fresh={String(before !== after && after === expected)}>locale ABA isolation</main>;
+  }
+
   if (probe === 'locale-change') {
     setRequestLocale('en', ['en', 'ru']);
     await getTranslations();

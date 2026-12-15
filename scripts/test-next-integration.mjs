@@ -358,6 +358,16 @@ async function checkLocaleDetection(base, output) {
     throw new Error(`Locale change retained stale request defaults.\n${changeHtml.slice(0, 1000)}\n${output}`);
   }
 
+  const abaProbe = await fetch(`${base}/probe/override`, {
+    redirect: 'manual',
+    headers: { 'x-probe-resolved-locale': 'locale-aba' },
+  });
+  const abaHtml = await abaProbe.text();
+  if (abaProbe.status !== 200 || !abaHtml.includes('data-aba-alias="true"') ||
+      !abaHtml.includes('data-aba-fresh="true"')) {
+    throw new Error(`Locale ABA reused a previous request-config generation.\n${abaHtml.slice(0, 1000)}\n${output}`);
+  }
+
   const cacheProbe = await fetch(`${base}/probe`, {
     redirect: 'manual',
     headers: { 'accept-language': 'ru', 'x-probe-cache-mutation': '1' },

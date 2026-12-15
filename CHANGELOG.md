@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (SSR configuration generations and function ownership)
+
+- Include the request locale revision in React request-config memoization, so a locale ABA switch cannot reuse a previous generation's catalog snapshot. Keep loaded fallback functions locale-local unless explicitly overridden per call, and capture the bundle cache's function table and bypass option once.
+
 ### Fixed (Fluent catalog and translation snapshots)
 
 - Reject accessor-backed FTL source arrays before executing caller code across catalog normalization, explicit translation options and request-config results. Snapshot the same translator defaults for plain, rich, raw and attribute rendering; explicit invalid arguments no longer silently reuse defaults.
