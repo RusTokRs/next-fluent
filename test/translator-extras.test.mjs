@@ -109,17 +109,25 @@ test('t.attrs keeps stripping marks, matching t.plain', () => {
   assert.deepEqual(attrs, { 'aria-label': 'Label John' });
 });
 
-test('a bigint argument keeps every digit', () => {
-  // Number(v) rounds past 2^53, so a 64-bit id lost its last digit, and it
-  // overflowed to Infinity beyond the double range. Both were silent.
+test('a bigint argument keeps every digit without bypassing NUMBER selector admission', () => {
+  // Exact display and numeric selection have different contracts.
   const bundle = createFluentBundle('en', 'id = Order { $id }\nfmt = Total { NUMBER($n) }\n');
-  const t = createTranslator(bundle, silent);
+  const errors = [];
+  const t = createTranslator(bundle, {
+    onError: error => errors.push(error),
+    getMessageFallback: () => 'fallback',
+  });
 
   assert.equal(t('id', { id: 9007199254740993n }), 'Order \u20689,007,199,254,740,993\u2069');
-  // Small bigints still format as numbers.
+  assert.equal(t('id', { id: -9007199254740993n }), 'Order \u2068-9,007,199,254,740,993\u2069');
   assert.equal(t('id', { id: 42n }), 'Order \u206842\u2069');
-  // NUMBER() sees the exact value too.
-  assert.equal(t('fmt', { n: 9007199254740993n }), 'Total \u20689,007,199,254,740,993\u2069');
+  assert.equal(t('fmt', { n: 42n }), 'Total \u206842\u2069');
+  assert.equal(t('fmt', { n: 9007199254740991n }), 'Total \u20689,007,199,254,740,991\u2069');
+  for (const n of [9007199254740992n, 9007199254740993n, -9007199254740993n]) {
+    assert.equal(t('fmt', { n }), 'fallback');
+  }
+  assert.equal(errors.length, 3);
+  assert.ok(errors.every(error => error.code === FluentErrorCode.FORMATTING_ERROR));
 });
 
 test('a bigint beyond the double range renders digits, not infinity', () => {

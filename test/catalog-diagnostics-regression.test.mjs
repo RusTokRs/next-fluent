@@ -99,7 +99,8 @@ test('BOM and CRLF preserve first entries, schemas and empty resource boundaries
   const crlf = '\uFEFF' + lf.replaceAll('\n', '\r\n');
   const sources = ['', crlf, '\uFEFF', '\uFEFF# Comment\r\n'];
   assert.deepEqual(checkCatalogs({ en: lf, fr: sources }).issues, []);
-  assert.equal(checkCatalogs({ en: lf, fr: sources }).keyCount, 3);
+  // The value keys and field.label are counted separately.
+  assert.equal(checkCatalogs({ en: lf, fr: sources }).keyCount, 4);
   assert.deepEqual(extractMessagesFromFtl(sources), extractMessagesFromFtl(lf));
 
   for (const disableCache of [true, false]) {
