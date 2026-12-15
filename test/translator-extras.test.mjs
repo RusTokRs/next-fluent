@@ -276,3 +276,50 @@ test('null arguments are terminal across aliases and attribute fallback without 
   assert.equal(scoped('title.label', { name: null }), 'fallback');
   assert.equal(scoped('title.hint'), 'Hint');
 });
+
+test('direct attributes and nested references ignore inherited properties, but keep own attributes', () => {
+  const primary = createFluentBundle('fr', [
+    'field = Champ\n    .label = Libellé',
+    'reference = { field.constructor }',
+    'empty = { "" }',
+  ], { useIsolating: false, disableCache: true });
+  // Caller-provided bundles need not use the upstream null-prototype map.
+  Object.setPrototypeOf(primary.getMessage('field').attributes, { constructor: 'Inherited', toString: 'Inherited' });
+  const fallback = createFluentBundle('en', [
+    'field = Field\n    .constructor = Own constructor',
+    'reference = Fallback reference',
+    'empty = Nonempty',
+  ], { useIsolating: false });
+  const errors = [];
+  const t = createTranslator(primary, {
+    fallbackBundle: fallback,
+    onError: error => errors.push(error),
+    getMessageFallback: () => 'fallback',
+  });
+  assert.equal(t.has('field.constructor'), true);
+  assert.equal(t('field.constructor'), 'Own constructor');
+  assert.equal(t.raw('field.constructor'), 'Own constructor');
+  assert.equal(t.plain('field.constructor'), 'Own constructor');
+  assert.equal(t.has('field.toString'), false);
+  assert.equal(t('field.toString'), 'fallback');
+  assert.equal(errors.at(-1).code, FluentErrorCode.MISSING_MESSAGE);
+  assert.deepEqual(t.attrs('field'), { label: 'Libellé', constructor: 'Own constructor' });
+  assert.equal(t('reference'), 'fallback');
+  assert.equal(errors.at(-1).code, FluentErrorCode.FORMATTING_ERROR);
+  assert.equal(errors.at(-1).locale, 'fr');
+  assert.equal(t.has('empty'), true);
+  assert.equal(t('empty'), '');
+  assert.equal(t.raw('empty'), '');
+});
+
+test('throwing valueOf getters are diagnosed through the ordinary translation error path', () => {
+  const errors = [];
+  const t = createTranslator(createFluentBundle('en', 'value = { $item }\nunused = Safe'), {
+    onError: error => errors.push(error),
+    getMessageFallback: () => 'fallback',
+  });
+  const item = { value: 1, get valueOf() { throw new Error('getter failed'); } };
+  assert.equal(t('value', { item }), 'fallback');
+  assert.equal(errors.at(-1).code, FluentErrorCode.INVALID_ARGUMENT);
+  assert.equal(t('unused', { item }), 'Safe');
+});

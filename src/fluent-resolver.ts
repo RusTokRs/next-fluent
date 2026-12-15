@@ -267,8 +267,8 @@ function resolveMessageReference(
   }
 
   if (attr) {
-    const attribute = message.attributes[attr];
-    if (attribute) {
+    const attribute = Object.hasOwn(message.attributes, attr) ? message.attributes[attr] : undefined;
+    if (attribute !== undefined) {
       return resolvePattern(scope, attribute);
     }
     scope.reportError(new ReferenceError(`Unknown attribute: ${attr}`));
@@ -297,7 +297,9 @@ function resolveTermReference(
 
   // Local patch: resolve the target before evaluating arguments, and
   // restore the previous term frame instead of resetting it to null.
-  const pattern = attr ? term.attributes[attr] : term.value;
+  const pattern = attr
+    ? (Object.hasOwn(term.attributes, attr) ? term.attributes[attr] : undefined)
+    : term.value;
   if (pattern === undefined) {
     scope.reportError(new ReferenceError(`Unknown attribute: ${attr}`));
     return new FluentNone(`${id}.${attr}`);
@@ -320,7 +322,7 @@ function resolveFunctionReference(
 ): FluentValue {
   // Some functions are built-in. Others may be provided by the runtime via
   // the `FluentBundle` constructor.
-  const func = scope.bundle._functions[name];
+  const func = Object.hasOwn(scope.bundle._functions, name) ? scope.bundle._functions[name] : undefined;
   if (!func) {
     scope.reportError(new ReferenceError(`Unknown function: ${name}()`));
     return new FluentNone(`${name}()`);

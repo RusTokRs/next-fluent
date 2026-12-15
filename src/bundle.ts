@@ -97,6 +97,20 @@ function isFluentBundleArray(value: FluentBundle | readonly FluentBundle[]): val
   return Array.isArray(value);
 }
 
+/** Direct attribute paths only resolve declared attributes, never prototypes. */
+function findAttributePattern(bundle: FluentBundle, candidate: string) {
+  const lastDot = candidate.lastIndexOf('.');
+  if (lastDot === -1) return undefined;
+  const msgId = candidate.slice(0, lastDot);
+  const attrName = candidate.slice(lastDot + 1);
+  const message = bundle.getMessage(msgId) ?? bundle.getMessage(withKebabKey(msgId));
+  if (!message?.attributes) return undefined;
+  for (const name of [attrName, withKebabKey(attrName)]) {
+    if (Object.hasOwn(message.attributes, name)) return message.attributes[name];
+  }
+  return undefined;
+}
+
 function stripBidiIsolates(value: string): string {
   return value.replace(/[\u2068\u2069]/g, '');
 }
@@ -121,12 +135,12 @@ interface BuiltArgs {
  * useful than handing Fluent an opaque object.
  */
 function unwrapFluentValueObject(value: object): unknown {
-  if (!('value' in value)) return undefined;
-  const valueOf: unknown = Reflect.get(value, 'valueOf');
-  if (typeof valueOf !== 'function' || valueOf === Object.prototype.valueOf) {
-    return undefined;
-  }
   try {
+    if (!('value' in value)) return undefined;
+    const valueOf: unknown = Reflect.get(value, 'valueOf');
+    if (typeof valueOf !== 'function' || valueOf === Object.prototype.valueOf) {
+      return undefined;
+    }
     return Reflect.apply(valueOf, value, []);
   } catch {
     return undefined;
@@ -311,29 +325,12 @@ export function createTranslator(
         }) as FluentBundle
       : targetBundle;
     const msg = targetBundle.getMessage(candidate);
-    if (msg?.value) {
+    if (msg?.value != null) {
       return formatStrictPattern(formatter, msg.value, args);
     }
 
-    // Direct attribute access: e.g. 'dialog.confirm' or 'login-button.label'
-    const lastDot = candidate.lastIndexOf('.');
-    if (lastDot !== -1) {
-      const msgId = candidate.slice(0, lastDot);
-      const attrName = candidate.slice(lastDot + 1);
-      const parentMsg =
-        targetBundle.getMessage(msgId) ??
-        targetBundle.getMessage(withKebabKey(msgId));
-
-      if (parentMsg?.attributes) {
-        const pattern =
-          parentMsg.attributes[attrName] ??
-          parentMsg.attributes[withKebabKey(attrName)];
-
-        if (pattern) {
-          return formatStrictPattern(formatter, pattern, args);
-        }
-      }
-    }
+    const pattern = findAttributePattern(targetBundle, candidate);
+    if (pattern !== undefined) return formatStrictPattern(formatter, pattern, args);
 
     return { kind: 'missing' };
   };
@@ -425,30 +422,13 @@ export function createTranslator(
     const msg = targetBundle.getMessage(candidate);
 
     if (!msg) {
-      const lastDot = candidate.lastIndexOf('.');
-      if (lastDot !== -1) {
-        const msgId = candidate.slice(0, lastDot);
-        const attrName = candidate.slice(lastDot + 1);
-        const parentMsg =
-          targetBundle.getMessage(msgId) ??
-          targetBundle.getMessage(withKebabKey(msgId));
-
-        if (parentMsg?.attributes) {
-          const pattern =
-            parentMsg.attributes[attrName] ??
-            parentMsg.attributes[withKebabKey(attrName)];
-
-          if (pattern) {
-            return formatRawPattern(targetBundle, pattern, args);
-          }
-        }
-      }
-      return null;
+      const pattern = findAttributePattern(targetBundle, candidate);
+      return pattern === undefined ? null : formatRawPattern(targetBundle, pattern, args);
     }
 
     // The message value is the primary content; attributes are available via
     // `key.attr` or by reading a message that has attributes only.
-    if (msg.value) {
+    if (msg.value != null) {
       const rawText = formatRawPattern(targetBundle, msg.value, args);
       const trimmed = rawText.trim();
       if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
@@ -612,19 +592,7 @@ export function createTranslator(
         // `value` is null for a message that only carries attributes; every
         // alias `t()` would try is already enumerated by buildKeyCandidates.
         if (message?.value != null) return true;
-        const lastDot = candidate.lastIndexOf('.');
-        if (lastDot !== -1) {
-          const msgId = candidate.slice(0, lastDot);
-          const attrName = candidate.slice(lastDot + 1);
-          const parentMsg =
-            b.getMessage(msgId) ?? b.getMessage(withKebabKey(msgId));
-          if (
-            parentMsg?.attributes &&
-            (parentMsg.attributes[attrName] || parentMsg.attributes[withKebabKey(attrName)])
-          ) {
-            return true;
-          }
-        }
+        if (findAttributePattern(b, candidate) !== undefined) return true;
       }
     }
     return false;
