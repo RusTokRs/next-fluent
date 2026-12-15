@@ -45,10 +45,12 @@ export function checkSourceEnvelope(source: string | readonly string[]): void {
 export function checkFtlDepth(source: string): void {
   const stack: ('expression' | 'arguments' | 'variants')[] = [];
   let quoted = false;
+  const entryStart = /-?[A-Za-z][\w-]* *=/y;
   for (let i = 0; i < source.length; i++) {
     const c = source[i];
     const lineStart = i === 0 || source[i - 1] === '\n';
-    if (lineStart && (c === '#' || /^-?[A-Za-z]/.test(source.slice(i, i + 2)))) {
+    if (lineStart) entryStart.lastIndex = i;
+    if (lineStart && (c === '#' || entryStart.test(source))) {
       // Upstream recovers at column-zero entries, even after malformed input.
       stack.length = 0;
       quoted = false;

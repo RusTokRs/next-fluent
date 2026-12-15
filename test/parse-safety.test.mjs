@@ -48,7 +48,8 @@ test('ordinary nesting depth is unaffected', () => {
 test('runtime and reference parser reject over-deep FTL before recursive descent', async () => {
   const { createFluentBundle } = await import('../dist/bundle.js');
   const deepCall = 'a = { ' + 'IDENTITY('.repeat(65) + '"x"' + ')'.repeat(65) + ' }';
-  for (const source of [deepCall, 'a = ' + deepBraces]) {
+  const multiline = 'a = {\n' + 'IDENTITY(\n'.repeat(65) + '"x"' + ')'.repeat(65) + ' }';
+  for (const source of [deepCall, multiline, 'a = ' + deepBraces]) {
     assert.throws(() => parseFtl(source, 'test'), /nested too deeply/);
     for (const disableCache of [true, false]) {
       assert.throws(() => createFluentBundle('en', source, { disableCache }), /nested too deeply/);

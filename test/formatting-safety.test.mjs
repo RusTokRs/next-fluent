@@ -201,7 +201,11 @@ test('fatal resolver budgets stop nested callbacks even in diagnostic mode', () 
     + 'wide = ' + '{ LEAF() }'.repeat(101) + '\n'
     + 'exact = ' + '{ LEAF() }'.repeat(100) + '\n'
     + 'choice = { $kind ->\n' + variants + '\n   *[other] default\n}\n'
-    + 'deep = { ' + 'IDENTITY('.repeat(101) + '"x"' + ')'.repeat(101) + ' }\n'
+    // Each resource expression is shallow, but the reference chain is not.
+    + 'deep-0 = x\n'
+    + Array.from({ length: 51 }, (_, i) =>
+      'deep-' + (i + 1) + ' = { IDENTITY(deep-' + i + ') }\n').join('')
+    + 'deep = { deep-51 }\n'
     + 'safe = { OUTER("ok") }\n';
   const bundle = createFluentBundle('en', source, { functions, useIsolating: false });
   const resolve = (key, args, expected) => {
