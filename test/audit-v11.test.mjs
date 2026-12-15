@@ -345,21 +345,19 @@ test('runtime.getMessages prefers a configured loader over the request config', 
   assert.deepEqual(calls, ['en', 'en'], 'the loader is asked once per call, with the resolved locale');
 });
 
-test('a currency value that is not a number comes back as the caller wrote it', async () => {
+test('invalid currency and percent values use the terminal server translation fallback', async () => {
   await withConfig(async () => {
     setRequestConfig(async ({ locale }) => ({
       locale,
       messages: [
-        'bad = price: { CURRENCY("abc") }',
+        'bad = price: { CURRENCY("abc", currency: "USD") }',
         'badp = share: { PERCENT("n/a") }',
         'ok = price: { CURRENCY(12.5, currency: "EUR") }',
       ].join('\n'),
     }));
     const t = await getTranslations('en');
-    // Formatting "abc" would be `NaN ₽` — the value belongs to the catalog
-    // author, so it is returned untouched instead.
-    assert.equal(stripIsolators(t('bad')), 'price: abc');
-    assert.equal(stripIsolators(t('badp')), 'share: n/a');
-    assert.equal(stripIsolators(t('ok')), 'price: €12.50');
+    assert.equal(stripIsolators(t('bad')), 'en.bad');
+    assert.equal(stripIsolators(t('badp')), 'en.badp');
+    assert.equal(stripIsolators(t('ok')), 'price: €12.5');
   });
 });

@@ -94,16 +94,17 @@ test('formatter has deterministic fallbacks when Intl refuses values after const
   assert.equal(formatter.relativeTime(2, 'invalid-unit'), '2 invalid-unit');
 });
 
-test('Fluent helpers tolerate hostile valueOf access and invalid numeric coercion', () => {
+test('Fluent helpers reject invalid operands without coercing hostile valueOf objects', () => {
   const hostile = Object.defineProperty({}, 'valueOf', {
     get() { throw new Error('valueOf getter'); },
   });
   assert.equal(unwrapFluentValue(hostile), hostile);
   const { CURRENCY, PERCENT } = createDefaultFunctions('en');
-  assert.equal(CURRENCY([Symbol('amount')], {}), '');
-  assert.equal(PERCENT([Symbol('ratio')], {}), '');
+  assert.throws(() => CURRENCY([Symbol('amount')], {}), TypeError);
+  assert.throws(() => PERCENT([Symbol('ratio')], {}), TypeError);
   const invalidDate = { valueOf: () => new Date(NaN) };
-  assert.equal(PERCENT([invalidDate], {}), 'Invalid Date');
+  assert.throws(() => PERCENT([invalidDate], {}), TypeError);
+  assert.throws(() => PERCENT([hostile], {}), TypeError);
 });
 
 test('catalog conversion rejects unsupported nested and top-level input without silently dropping entries', () => {

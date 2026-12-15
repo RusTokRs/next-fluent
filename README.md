@@ -702,6 +702,9 @@ an explicit three-letter uppercase currency code and reject invalid decimal
 strings, arity, unknown options and invalid precision via Fluent's error
 channel. Next still supports finite safe numeric and bigint currency inputs,
 explicit currency rounding and alternate currency display styles as extensions.
+Exact bigint operands retain their wider integer domain (including values
+beyond binary64 magnitude); the 256-character limit applies to plain decimal
+strings, not exact integer-string FluentNumber carriers.
 Rust also supports display-only NUMBER styles. Do not treat these helpers as
 interchangeable money-domain validation or rounding APIs.
 

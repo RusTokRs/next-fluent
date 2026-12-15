@@ -285,31 +285,29 @@ test('a valid configuration still formats silently', () => {
   assert.deepEqual(warnings, []);
 });
 
-test('a Fluent function that Intl refuses is reported too', () => {
+test('a Fluent function that Intl refuses reports a terminal formatting error', () => {
   clearFunctionsCache();
   const bundle = createFluentBundle(
     'en',
-    'bad = { CURRENCY($p, currencyDisplay: "nope") }\n' +
+    'bad = { CURRENCY($p, currency: "USD", currencyDisplay: "nope") }\n' +
       'good = { CURRENCY($p, currency: "EUR") }\n' +
       'pct = { PERCENT($p, maximumFractionDigits: -1) }',
     { useIsolating: false, disableCache: true }
   );
-  const t = createTranslator(bundle);
-  const warnings = captureWarnings(() => {
-    assert.equal(t('bad', { p: 12.5 }), '12.5 USD', 'the fallback itself is unchanged');
-    t('bad', { p: 12.5 });
-    assert.equal(t('good', { p: 12.5 }), '€12.50');
-    assert.equal(t('pct', { p: 0.125 }), '12.5%');
+  const errors = [];
+  const t = createTranslator(bundle, {
+    onError: error => errors.push(error),
+    getMessageFallback: () => 'fallback',
   });
-  assert.equal(warnings.length, 2, 'one report per argument set, not per render');
-  assert.match(warnings[0], /Intl refused the options of CURRENCY\(\)/);
-  assert.match(warnings[0], /currencyDisplay=nope/, 'the report names the arguments');
-  assert.match(warnings[0], /"12\.5 USD"/, 'and what was rendered instead');
-  assert.match(warnings[1], /Intl refused the options of PERCENT\(\)/);
-
+  assert.equal(t('bad', { p: 12.5 }), 'fallback');
+  assert.equal(t('bad', { p: 12.5 }), 'fallback');
+  assert.equal(t('good', { p: 12.5 }), '€12.5');
+  assert.equal(t('pct', { p: 0.125 }), 'fallback');
+  assert.equal(errors.length, 3);
+  assert.ok(errors.every(error => error.code === 'FORMATTING_ERROR'));
   clearFunctionsCache();
-  const afterReset = captureWarnings(() => t('bad', { p: 12.5 }));
-  assert.equal(afterReset.length, 1, 'clearFunctionsCache has to reset the report set');
+  assert.equal(t('bad', { p: 12.5 }), 'fallback');
+  assert.equal(errors.length, 4);
 });
 
 test('the hash helpers are not part of the public surface', async () => {

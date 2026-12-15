@@ -174,7 +174,7 @@ test('CURRENCY and PERCENT retain huge bigint values instead of rounding or rend
   ], { useIsolating: false }));
   for (const value of [10n ** 270n + 1n, 10n ** 400n + 7n]) {
     assert.equal(t('currency', { n: value }), new Intl.NumberFormat('en', {
-      style: 'currency', currency: 'USD',
+      style: 'currency', currency: 'USD', minimumFractionDigits: 0, maximumFractionDigits: 0,
     }).format(value));
     assert.equal(t('percent', { n: value }), new Intl.NumberFormat('en', {
       style: 'percent',
@@ -342,7 +342,7 @@ test('dimension helpers do not coerce oversized exact fractional strings or infi
   const boundary = '1.' + '0'.repeat(253) + '1';
   assert.equal(boundary.length, 256);
   assert.equal(t('currency', { n: boundary }), new Intl.NumberFormat('en', {
-    style: 'currency', currency: 'USD', maximumFractionDigits: 19,
+    style: 'currency', currency: 'USD', minimumFractionDigits: 19, maximumFractionDigits: 19,
   }).format(boundary));
   const integer = 10n ** 270n + 1n;
   assert.equal(t('percent', { n: integer }), new Intl.NumberFormat('en', {

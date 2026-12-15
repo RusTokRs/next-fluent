@@ -61,6 +61,13 @@ function displayNumber(arg: FluentValue): DisplayNumber {
     if (opts.minimumIntegerDigits !== undefined) numberOptionInteger(opts.minimumIntegerDigits, 1, 21);
   }
   const raw = unwrapFluentValue(arg);
+  // Bigint translation arguments use exact integer-string FluentNumber
+  // carriers. Keep their existing wider domain and give Intl an actual
+  // bigint, including values beyond binary64's finite magnitude range.
+  // Plain decimal strings still obey the shared 256-character input limit.
+  if (arg instanceof FluentNumber && typeof raw === 'string' && /^-?(?:0|[1-9]\d*)$/.test(raw)) {
+    return { value: BigInt(raw), scale: arg.opts.minimumFractionDigits ?? 0 };
+  }
   if (typeof raw === 'string') {
     if (raw.length > 256 || !/^-?\d+(?:\.\d+)?$/.test(raw) || raw.trim() !== raw) {
       throw new RangeError('Invalid exact decimal display input');
@@ -68,8 +75,7 @@ function displayNumber(arg: FluentValue): DisplayNumber {
     return { value: raw, scale: raw.split('.')[1]?.length ?? 0 };
   }
   if (typeof raw === 'bigint') {
-    if (String(raw).length > 256) throw new RangeError('Decimal display input exceeds the supported length');
-    return { value: raw, scale: 0 };
+    return { value: raw, scale: arg instanceof FluentNumber ? arg.opts.minimumFractionDigits ?? 0 : 0 };
   }
   if (typeof raw !== 'number' || !Number.isFinite(raw) ||
       (Number.isInteger(raw) && !Number.isSafeInteger(raw))) {
