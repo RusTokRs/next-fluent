@@ -1,43 +1,6 @@
-import { effectiveMessages, parseFtlSources } from "./ftl-parse.js";
+import { effectiveMessages, parseFtlSources, buildReferenceGraph, resolveCallerSchemas } from "./ftl-parse.js";
 import { Visitor } from "@fluent/syntax";
 import { toFluentSource } from "./catalog.js";
-class PatternReferences extends Visitor {
-  references = /* @__PURE__ */ new Set();
-  variables = /* @__PURE__ */ new Set();
-  visitMessageReference(node) {
-    this.references.add(node.id.name + (node.attribute ? "." + node.attribute.name : ""));
-    this.genericVisit(node);
-  }
-  visitTermReference(node) {
-    this.references.add("-" + node.id.name + (node.attribute ? "." + node.attribute.name : ""));
-    this.genericVisit(node);
-  }
-  visitVariableReference(node) {
-    this.variables.add(node.id.name);
-    this.genericVisit(node);
-  }
-}
-function buildReferenceGraph(resource) {
-  const graph = /* @__PURE__ */ new Map();
-  const add = (key, pattern) => {
-    const refs = new PatternReferences();
-    refs.visit(pattern);
-    graph.set(key, refs);
-  };
-  const terms = /* @__PURE__ */ new Map();
-  for (const entry of resource.body) {
-    if (entry.type === "Term") terms.set(entry.id.name, entry);
-  }
-  for (const entry of effectiveMessages(resource).values()) {
-    if (entry.value) add(entry.id.name, entry.value);
-    for (const attr of entry.attributes) add(entry.id.name + "." + attr.id.name, attr.value);
-  }
-  for (const [id, term] of terms) {
-    add("-" + id, term.value);
-    for (const attr of term.attributes) add("-" + id + "." + attr.id.name, attr.value);
-  }
-  return graph;
-}
 function checkReferences(graph, locale) {
   const issues = [];
   for (const [key, refs] of graph) {
@@ -84,22 +47,6 @@ function checkReferences(graph, locale) {
     }
   }
   return issues;
-}
-function callerVariables(graph, key) {
-  const variables = /* @__PURE__ */ new Set();
-  const visited = /* @__PURE__ */ new Set([key]);
-  const queue = [key];
-  for (let cursor = 0; cursor < queue.length; cursor++) {
-    const node = graph.get(queue[cursor]);
-    if (!node) continue;
-    for (const variable of node.variables) variables.add(variable);
-    for (const target of node.references) {
-      if (target.startsWith("-") || visited.has(target)) continue;
-      visited.add(target);
-      queue.push(target);
-    }
-  }
-  return variables;
 }
 function decimalIdentity(raw) {
   const negative = raw.startsWith("-");
@@ -197,18 +144,13 @@ function checkCatalogs(catalogs, options = {}) {
       `[next-fluent] Reference locale "${referenceLocale}" is not part of the checked catalogs (${locales.join(", ")}).`
     );
   }
-  const parsed = /* @__PURE__ */ new Map();
-  for (const locale of locales) {
-    const source = toFluentSource(catalogs[locale]);
-    parsed.set(
-      locale,
-      collectKeys(source)
-    );
-  }
-  const reference = parsed.get(referenceLocale);
+  const reference = collectKeys(toFluentSource(catalogs[referenceLocale]));
+  const referenceSchemas = resolveCallerSchemas(reference.graph, referenceLocale);
+  const referenceKeys = [...reference.keys].sort();
   const issues = [];
   for (const locale of locales) {
-    const current = parsed.get(locale);
+    const current = locale === referenceLocale ? reference : collectKeys(toFluentSource(catalogs[locale]));
+    const currentSchemas = locale === referenceLocale ? referenceSchemas : resolveCallerSchemas(current.graph, locale);
     for (const error of current.parseErrors) {
       issues.push({
         kind: "parse-error",
@@ -231,13 +173,13 @@ function checkCatalogs(catalogs, options = {}) {
     for (const issue of current.numericIssues) issues.push({ ...issue, locale });
     issues.push(...checkReferences(current.graph, locale));
     if (locale === referenceLocale) continue;
-    for (const key of [...reference.keys].sort()) {
+    for (const key of referenceKeys) {
       if (!current.keys.has(key)) {
         issues.push({ kind: "missing", locale, key, message: `"${key}" is missing.` });
         continue;
       }
-      const expected = callerVariables(reference.graph, key);
-      const added = [...callerVariables(current.graph, key)].filter((name) => !expected.has(name)).sort();
+      const expected = referenceSchemas.get(key);
+      const added = [...currentSchemas.get(key)].filter((name) => !expected.has(name)).sort();
       if (added.length > 0) {
         issues.push({
           kind: "argument-mismatch",

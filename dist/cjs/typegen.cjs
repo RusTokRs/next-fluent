@@ -26,20 +26,6 @@ var import_syntax = require("@fluent/syntax");
 var import_ftl_parse = require("./ftl-parse.cjs");
 var import_catalog = require("./catalog.cjs");
 var import_utils = require("./utils.cjs");
-class VariableExtractor extends import_syntax.Visitor {
-  variables = /* @__PURE__ */ new Set();
-  references = [];
-  visitMessageReference(node) {
-    this.references.push(node);
-    this.genericVisit(node);
-  }
-  visitVariableReference(node) {
-    if (node.id?.name) {
-      this.variables.add(node.id.name);
-    }
-    this.genericVisit(node);
-  }
-}
 function parseTypegenCatalog(ftlContent) {
   const source = (0, import_catalog.toFluentSource)(ftlContent);
   const resource = (0, import_ftl_parse.parseFtlSources)(source, "The catalog");
@@ -51,47 +37,20 @@ function parseTypegenCatalog(ftlContent) {
 }
 function extractResourceMessages(resource) {
   const effective = (0, import_ftl_parse.effectiveMessages)(resource);
-  const direct = /* @__PURE__ */ new Map();
-  const resolved = /* @__PURE__ */ new Map();
-  function variablesFor(root) {
-    const cached = resolved.get(root);
-    if (cached) return cached;
-    const variables = /* @__PURE__ */ new Set();
-    const visited = /* @__PURE__ */ new Set();
-    const queue = [root];
-    for (let index = 0; index < queue.length; index++) {
-      const pattern = queue[index];
-      if (visited.has(pattern)) continue;
-      visited.add(pattern);
-      let extractor = direct.get(pattern);
-      if (!extractor) {
-        extractor = new VariableExtractor();
-        extractor.visit(pattern);
-        direct.set(pattern, extractor);
-      }
-      for (const name of extractor.variables) variables.add(name);
-      for (const reference of extractor.references) {
-        const message = effective.get(reference.id.name);
-        const target = reference.attribute ? message?.attributes.find((attr) => attr.id.name === reference.attribute?.name)?.value : message?.value;
-        if (target && !visited.has(target)) queue.push(target);
-      }
-    }
-    const result = [...variables].sort();
-    resolved.set(root, result);
-    return result;
-  }
+  const schemas = (0, import_ftl_parse.resolveCallerSchemas)((0, import_ftl_parse.buildReferenceGraph)(resource));
+  const variablesFor = (key) => [...schemas.get(key) ?? []].sort();
   const messages = [];
   for (const msg of effective.values()) {
     const id = msg.id.name;
     const dotId = id.replace(/-/g, ".");
-    const valueVariables = msg.value ? variablesFor(msg.value) : [];
+    const valueVariables = msg.value ? variablesFor(id) : [];
     const allVariables = new Set(valueVariables);
     const attributes = [];
     const attributeVariables = {};
     if (msg.attributes) {
       for (const attr of msg.attributes) {
         attributes.push(attr.id.name);
-        const variables = variablesFor(attr.value);
+        const variables = variablesFor(id + "." + attr.id.name);
         attributeVariables[attr.id.name] = [...variables];
         for (const name of variables) allVariables.add(name);
       }

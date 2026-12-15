@@ -1,4 +1,4 @@
-import { Resource, type Message } from '@fluent/syntax';
+import { Resource, Visitor, type Message, type MessageReference, type TermReference, type VariableReference } from '@fluent/syntax';
 import { FluentError } from './errors.js';
 /**
  * Parses FTL, turning the parser's stack overflow into an actionable error.
@@ -42,3 +42,17 @@ export interface JunkEntry {
 export declare function junkEntries(resource: Resource): JunkEntry[];
 /** Error describing unreadable catalog entries, with their first lines. */
 export declare function unparsableCatalogError(entries: readonly JunkEntry[], context: string): FluentError;
+export declare class PatternReferences extends Visitor {
+    readonly references: Set<string>;
+    readonly variables: Set<string>;
+    visitMessageReference(node: MessageReference): void;
+    visitTermReference(node: TermReference): void;
+    visitVariableReference(node: VariableReference): void;
+}
+export declare function buildReferenceGraph(resource: Resource): Map<string, PatternReferences>;
+/**
+ * Compute the caller schema once per strongly connected component (SCC).
+ * Terms have their own local scope, so only public message edges propagate
+ * variables. Missing targets and cycles remain separate checker diagnostics.
+ */
+export declare function resolveCallerSchemas(graph: ReadonlyMap<string, PatternReferences>, locale?: string): Map<string, ReadonlySet<string>>;

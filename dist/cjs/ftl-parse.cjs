@@ -18,10 +18,13 @@ var __copyProps = (to, from, except, desc) => {
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 var ftl_parse_exports = {};
 __export(ftl_parse_exports, {
+  PatternReferences: () => PatternReferences,
+  buildReferenceGraph: () => buildReferenceGraph,
   effectiveMessages: () => effectiveMessages,
   junkEntries: () => junkEntries,
   parseFtl: () => parseFtl,
   parseFtlSources: () => parseFtlSources,
+  resolveCallerSchemas: () => resolveCallerSchemas,
   unparsableCatalogError: () => unparsableCatalogError
 });
 module.exports = __toCommonJS(ftl_parse_exports);
@@ -77,11 +80,142 @@ function unparsableCatalogError(entries, context) {
     message: `[next-fluent] ${context} contains ${entries.length} entr${entries.length === 1 ? "y" : "ies"} the Fluent parser cannot read: ${details}`
   });
 }
+class PatternReferences extends import_syntax.Visitor {
+  references = /* @__PURE__ */ new Set();
+  variables = /* @__PURE__ */ new Set();
+  visitMessageReference(node) {
+    this.references.add(node.id.name + (node.attribute ? "." + node.attribute.name : ""));
+    this.genericVisit(node);
+  }
+  visitTermReference(node) {
+    this.references.add("-" + node.id.name + (node.attribute ? "." + node.attribute.name : ""));
+    this.genericVisit(node);
+  }
+  visitVariableReference(node) {
+    this.variables.add(node.id.name);
+    this.genericVisit(node);
+  }
+}
+function buildReferenceGraph(resource) {
+  const graph = /* @__PURE__ */ new Map();
+  const add = (key, pattern) => {
+    const refs = new PatternReferences();
+    refs.visit(pattern);
+    graph.set(key, refs);
+  };
+  const terms = /* @__PURE__ */ new Map();
+  for (const entry of resource.body) {
+    if (entry.type === "Term") terms.set(entry.id.name, entry);
+  }
+  for (const entry of effectiveMessages(resource).values()) {
+    if (entry.value) add(entry.id.name, entry.value);
+    for (const attr of entry.attributes) add(entry.id.name + "." + attr.id.name, attr.value);
+  }
+  for (const [id, term] of terms) {
+    add("-" + id, term.value);
+    for (const attr of term.attributes) add("-" + id + "." + attr.id.name, attr.value);
+  }
+  return graph;
+}
+const MAX_SCHEMA_EXPANSION_UNITS = 16 * 1024 * 1024;
+function resolveCallerSchemas(graph, locale) {
+  const edges = /* @__PURE__ */ new Map();
+  const reverse = /* @__PURE__ */ new Map();
+  for (const key of graph.keys()) {
+    if (!key.startsWith("-")) reverse.set(key, []);
+  }
+  for (const key of reverse.keys()) {
+    const targets = [...graph.get(key).references].filter((target) => reverse.has(target));
+    edges.set(key, targets);
+    for (const target of targets) reverse.get(target).push(key);
+  }
+  const seen = /* @__PURE__ */ new Set();
+  const finished = [];
+  for (const key of edges.keys()) {
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const stack = [{ key, cursor: 0 }];
+    while (stack.length > 0) {
+      const frame = stack[stack.length - 1];
+      const targets = edges.get(frame.key);
+      if (frame.cursor === targets.length) {
+        finished.push(frame.key);
+        stack.pop();
+        continue;
+      }
+      const target = targets[frame.cursor++];
+      if (seen.has(target)) continue;
+      seen.add(target);
+      stack.push({ key: target, cursor: 0 });
+    }
+  }
+  const componentOf = /* @__PURE__ */ new Map();
+  const components = [];
+  for (let i = finished.length - 1; i >= 0; i--) {
+    const key = finished[i];
+    if (componentOf.has(key)) continue;
+    const id = components.length;
+    const members = [key];
+    componentOf.set(key, id);
+    for (let cursor = 0; cursor < members.length; cursor++) {
+      for (const parent of reverse.get(members[cursor])) {
+        if (componentOf.has(parent)) continue;
+        componentOf.set(parent, id);
+        members.push(parent);
+      }
+    }
+    components.push(members);
+  }
+  let remaining = MAX_SCHEMA_EXPANSION_UNITS;
+  const charge = (variable) => {
+    remaining -= 64 + variable.length;
+    if (remaining < 0) {
+      throw new import_errors.FluentError({
+        code: import_errors.FluentErrorCode.INVALID_ARGUMENT,
+        key: "<catalog>",
+        locale,
+        message: "[next-fluent] Fluent schema expansion exceeds the 16777216-unit budget."
+      });
+    }
+  };
+  const result = /* @__PURE__ */ new Map();
+  const resolved = /* @__PURE__ */ new Map();
+  for (let id = components.length - 1; id >= 0; id--) {
+    const members = components[id];
+    const variables = /* @__PURE__ */ new Set();
+    const dependencies = /* @__PURE__ */ new Set();
+    for (const key of members) {
+      for (const variable of graph.get(key).variables) {
+        charge(variable);
+        variables.add(variable);
+      }
+      for (const target of edges.get(key)) {
+        const dependency = componentOf.get(target);
+        if (dependency !== id) dependencies.add(dependency);
+      }
+    }
+    for (const dependency of dependencies) {
+      for (const variable of resolved.get(dependency)) {
+        charge(variable);
+        variables.add(variable);
+      }
+    }
+    for (const key of members) {
+      for (const variable of variables) charge(variable);
+      result.set(key, variables);
+    }
+    resolved.set(id, variables);
+  }
+  return result;
+}
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
+  PatternReferences,
+  buildReferenceGraph,
   effectiveMessages,
   junkEntries,
   parseFtl,
   parseFtlSources,
+  resolveCallerSchemas,
   unparsableCatalogError
 });
