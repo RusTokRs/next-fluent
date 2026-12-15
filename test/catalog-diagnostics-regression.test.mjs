@@ -209,3 +209,26 @@ test('shared FTL envelope counts UTF-8 bytes and all declared resources', async 
   assert.equal(checkSourceEnvelope(Array(8).fill(ascii)), 32 * 1024 * 1024);
   assert.throws(() => checkSourceEnvelope([...Array(8).fill(ascii), 'a']), /33554432-byte limit/);
 });
+
+test('active expression depth across calls and references fails without poisoning the next lookup', async () => {
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const source = Array.from({ length: 70 }, (_, index) =>
+    'depth-' + index + ' = { IDENTITY(depth-' + (index + 1) + ') }'
+  ).concat('depth-70 = End', 'safe = { IDENTITY("Safe") }').join('\n');
+  for (const disableCache of [true, false]) {
+    const bundle = createFluentBundle('en', source, {
+      disableCache, useIsolating: false,
+      functions: { IDENTITY: args => args[0] },
+    });
+    const errors = [];
+    const pattern = bundle.getMessage('depth-0').value;
+    assert.equal(bundle.formatPattern(pattern, undefined, errors), '');
+    assert.equal(errors.length, 1);
+    assert.match(errors[0].message, /expression depth exceeds 100/);
+    assert.throws(() => bundle.formatPattern(pattern), /expression depth exceeds 100/);
+    const t = createTranslator(bundle, { onError: () => {}, getMessageFallback: () => 'fallback' });
+    assert.equal(t('depth-0'), 'fallback');
+    assert.equal(t('depth-50'), 'End');
+    assert.equal(t('safe'), 'Safe');
+  }
+});
