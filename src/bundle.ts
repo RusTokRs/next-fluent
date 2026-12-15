@@ -281,6 +281,21 @@ export function createTranslator(
   const bundleLocale = (targetBundle: FluentBundle): string | undefined =>
     targetBundle.locales?.[0];
 
+  // Upstream's error-collection mode attempts recovery and may invoke outer
+  // callbacks after a failed inner expression. Ordinary translation is
+  // terminal on error; use its throwing mode and preserve our diagnostics.
+  const formatStrictPattern = (
+    bundle: FluentBundle,
+    pattern: Parameters<FluentBundle['formatPattern']>[0],
+    args?: FluentArgs
+  ): { kind: 'ok'; value: string } | { kind: 'error'; errors: Error[] } => {
+    try {
+      return { kind: 'ok', value: bundle.formatPattern(pattern, args, null) };
+    } catch (cause) {
+      return { kind: 'error', errors: [cause instanceof Error ? cause : new Error('Fluent resolution failed', { cause })] };
+    }
+  };
+
   const formatCandidate = (
     targetBundle: FluentBundle,
     candidate: string,
@@ -297,10 +312,7 @@ export function createTranslator(
       : targetBundle;
     const msg = targetBundle.getMessage(candidate);
     if (msg?.value) {
-      const errors: Error[] = [];
-      const formatted = formatter.formatPattern(msg.value, args, errors);
-      if (errors.length > 0) return { kind: 'error', errors };
-      return { kind: 'ok', value: formatted };
+      return formatStrictPattern(formatter, msg.value, args);
     }
 
     // Direct attribute access: e.g. 'dialog.confirm' or 'login-button.label'
@@ -318,10 +330,7 @@ export function createTranslator(
           parentMsg.attributes[withKebabKey(attrName)];
 
         if (pattern) {
-          const errors: Error[] = [];
-          const formatted = formatter.formatPattern(pattern, args, errors);
-          if (errors.length > 0) return { kind: 'error', errors };
-          return { kind: 'ok', value: formatted };
+          return formatStrictPattern(formatter, pattern, args);
         }
       }
     }
@@ -510,7 +519,7 @@ export function createTranslator(
     // Resolve each attribute independently, just like t("message.attribute"):
     // the primary locale wins when present; missing attributes continue through
     // the ordered fallback catalogs. Keep insertion order across those catalogs.
-    for (const b of allBundles) {
+    attributeScan: for (const b of allBundles) {
       for (const candidate of candidates) {
         const msg = b.getMessage(candidate) ?? b.getMessage(withKebabKey(candidate));
         if (!msg?.attributes) continue;
@@ -519,12 +528,12 @@ export function createTranslator(
           if (seenAttributes.has(attrKey)) continue;
           seenAttributes.add(attrKey);
 
-          const attributeErrors: Error[] = [];
-          const formatted = b.formatPattern(pattern, built.args, attributeErrors);
-          if (attributeErrors.length > 0) {
-            errorBundle ??= b;
-            errors.push(...attributeErrors);
-          } else if (formatted.includes(REACT_ELEMENT_TOKEN_PREFIX)) {
+          const formatted = formatStrictPattern(b, pattern, built.args);
+          if (formatted.kind === 'error') {
+            errorBundle = b;
+            errors.push(...formatted.errors);
+            break attributeScan;
+          } else if (formatted.value.includes(REACT_ELEMENT_TOKEN_PREFIX)) {
             // Attribute results are strings, never rich React content.
             report({
               code: FluentErrorCode.UNSUPPORTED_VALUE,
@@ -534,7 +543,7 @@ export function createTranslator(
             });
             return {};
           } else {
-            result.push([attrKey, stripBidiIsolates(formatted)]);
+            result.push([attrKey, stripBidiIsolates(formatted.value)]);
           }
         }
       }

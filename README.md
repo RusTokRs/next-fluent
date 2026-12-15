@@ -1049,3 +1049,14 @@ numeric selectors reject non-finite or unsafe numbers and exact bigint display
 carriers. The lightweight browser parser has already lost the original literal
 spelling, so source-level precision checking requires the CLI. Prebuilt
 caller-supplied Fluent bundles retain their own validation policy.
+
+#### Resolver failures
+
+Ordinary translations (including attribute, rich and plain lookups) stop at the
+first upstream resolver exception. A failed nested expression cannot trigger an
+outer function or a default branch through Fluent's error-recovery mode. For
+library-created bundles, functions reject unresolved arguments and missing
+term-local interpolations are diagnosed; omitted term-local selectors still
+choose their default. `raw()` remains a permissive preview API for unresolved
+placeholders, not a successful-translation validator. Upstream nested term
+scope restoration and full evaluation budgets are separate follow-ups.

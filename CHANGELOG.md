@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Resolver integrity)
+
+- Stop ordinary translation resolution on the first Fluent error instead of executing outer functions or default branches after failed expressions. Reject unresolved callback arguments and missing term-local interpolations while keeping raw previews and omitted term selectors compatible.
+
 ### Fixed (Exact numeric admission)
 
 - Report lossy numeric FTL literals and duplicate select variants in catalog checks, reject unsafe parsed numeric literals and duplicate runtime variants, and guard numeric selection without converting exact bigint display values to rounded numbers.

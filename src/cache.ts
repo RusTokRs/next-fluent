@@ -1,4 +1,4 @@
-import { FluentBundle, FluentResource, FluentNumber, type FluentFunction } from '@fluent/bundle';
+import { FluentBundle, FluentResource, FluentNumber, FluentNone, FluentType, type FluentFunction } from '@fluent/bundle';
 import { createDefaultFunctions } from './functions';
 import { stripCatalogBom } from './catalog';
 import { canonicalizeLocale } from './utils';
@@ -152,6 +152,7 @@ function sameSource(a: string | readonly string[], b: string | readonly string[]
 // guard selection (including nested/term/custom function selectors) without
 // adding the full reference parser to browser bundles.
 const SELECT_GUARD = '#next-fluent-numeric-selector';
+const VALUE_GUARD = '#next-fluent-required-value';
 type RuntimePattern = NonNullable<FluentResource['body'][number]['value']>;
 type RuntimeExpression = Exclude<Extract<RuntimePattern, unknown[]>[number], string>;
 
@@ -174,12 +175,46 @@ const guardSelector: FluentFunction = ([value]) => {
   return value;
 };
 
+// Missing term parameters are allowed as selectors, but not as
+// interpolated values or as inputs to arbitrary callbacks. In raw preview
+// mode report the error and keep the original placeholder spelling.
+class RequiredFluentValue extends FluentNone {
+  toString(scope: Parameters<FluentNone['toString']>[0]): string {
+    scope.reportError(new ReferenceError('Missing Fluent interpolation value'));
+    return super.toString(scope);
+  }
+}
+const guardValue: FluentFunction = ([value]) =>
+  value instanceof FluentNone ? new RequiredFluentValue(value.value) : value;
+
+function guardFunction(fn: FluentFunction): FluentFunction {
+  return (positional, named) => {
+    if (positional.some(value => value instanceof FluentNone) ||
+        Object.values(named).some(value => value instanceof FluentNone)) {
+      throw new ReferenceError('Unresolved Fluent function argument');
+    }
+    const result = fn(positional, named);
+    if (result instanceof FluentNone ||
+        (typeof result !== 'string' && !(result instanceof FluentType))) {
+      throw new TypeError('Fluent function did not return a valid value');
+    }
+    return result;
+  };
+}
+
 function validatedResource(source: string): FluentResource {
   const resource = new FluentResource(source);
   const pending: RuntimeExpression[] = [];
   const pushPattern = (pattern: RuntimePattern | null) => {
     if (Array.isArray(pattern)) {
-      for (const element of pattern) if (typeof element !== 'string') pending.push(element);
+      for (let i = 0; i < pattern.length; i++) {
+        const element = pattern[i];
+        if (typeof element === 'string') continue;
+        pending.push(element);
+        if (element.type === 'var') {
+          pattern[i] = { type: 'func', name: VALUE_GUARD, args: [element] };
+        }
+      }
     }
   };
   for (const entry of resource.body) {
@@ -263,14 +298,16 @@ export function getCachedFluentBundle(
   }
 
   const defaultFunctions = createDefaultFunctions(canonicalLocale, timeZone);
-  const bundle = new FluentBundle(canonicalLocale, {
-    useIsolating,
-    functions: {
-      ...defaultFunctions,
-      ...customFunctions,
-      [SELECT_GUARD]: guardSelector,
-    },
-  });
+  const functions: Record<string, FluentFunction> = Object.create(null);
+  for (const [name, fn] of Object.entries({ ...defaultFunctions, ...customFunctions })) {
+    functions[name] = guardFunction(fn);
+  }
+  functions[SELECT_GUARD] = guardSelector;
+  functions[VALUE_GUARD] = guardValue;
+  const bundle = new FluentBundle(canonicalLocale, { useIsolating, functions });
+  // Upstream spreads functions into a regular object. Inherited properties
+  // are not registered functions.
+  Object.setPrototypeOf(bundle._functions, null);
 
   const sources = Array.isArray(ftlSource) ? ftlSource : [ftlSource];
   for (const src of sources) {
