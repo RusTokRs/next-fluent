@@ -1739,3 +1739,36 @@ invalid = { DATETIME($date, hour: "2-digit", minute: "2-digit", timeZoneName: "i
     assert.equal(t('invalid', { date: '2025-01-15T04:00:00Z' }), 'fallback');
   }
 });
+
+
+test('Fluent specific and generic zone names match portable Rust vectors', async () => {
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const source = `
+short = { DATETIME($date, hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/New_York", timeZoneName: "short") }
+long = { DATETIME($date, hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/New_York", timeZoneName: "long") }
+short-generic = { DATETIME($date, hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/New_York", timeZoneName: "shortGeneric") }
+long-generic = { DATETIME($date, hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/New_York", timeZoneName: "longGeneric") }
+nested = { DATETIME(DATETIME($date, hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/New_York", timeZoneName: "short"), timeZone: "America/Los_Angeles", timeZoneName: "long") }
+`;
+  for (const disableCache of [false, true]) {
+    const t = createTranslator(createFluentBundle('en-US', source, { disableCache }), {
+      onError: () => {},
+      getMessageFallback: () => 'fallback',
+    });
+    for (const [key, date, expected] of [
+      ['short', '2025-01-15T12:00:00Z', '07:00 EST'],
+      ['short', '2025-07-15T12:00:00Z', '08:00 EDT'],
+      ['long', '2025-01-15T12:00:00Z', '07:00 Eastern Standard Time'],
+      ['long', '2025-07-15T12:00:00Z', '08:00 Eastern Daylight Time'],
+      ['short-generic', '2025-01-15T12:00:00Z', '07:00 ET'],
+      ['long-generic', '2025-07-15T12:00:00Z', '08:00 Eastern Time'],
+      ['short', '2025-11-02T01:30:00-04:00', '01:30 EDT'],
+      ['short', '2025-11-02T01:30:00-05:00', '01:30 EST'],
+      ['nested', '2025-07-15T12:00:00Z', '05:00 Pacific Daylight Time'],
+    ]) {
+      const actual = t(key, { date }).replace(/[\u2068\u2069]/g, '')
+        .replace(/[\u00a0\u202f]/g, ' ');
+      assert.equal(actual, expected, key);
+    }
+  }
+});

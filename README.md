@@ -750,9 +750,12 @@ may change the displayed date. The portable time-only subset also supports
 `timeZoneName: "shortOffset"` and `"longOffset"` with an instant; a civil date
 or offset-free wall time cannot request a zone name, even when the zone would
 otherwise default to UTC. Nested calls retain display options and recalculate
-the offset when the zone changes. Other Intl combinations (including mixed
-date/time components, additional field widths and specific/generic zone names)
-remain Next extensions. Locale data can differ between ICU4X and Intl; these shared options
+the offset when the zone changes. The same portable time-only subset also
+supports `short`, `long`, `shortGeneric` and `longGeneric` zone names.
+Name selection and fallback depend on each engine's CLDR data; ICU4X cannot
+represent metazone name changes before 1970. Other Intl combinations
+(including mixed date/time components and additional field widths) remain
+Next extensions. Locale data can differ between ICU4X and Intl; these shared options
 do not guarantee identical punctuation or spacing in every locale.
 For instant inputs specify the intended zone when portable output is required.
 Civil inputs cannot be zoned in either Fluent runtime; the direct Rust
