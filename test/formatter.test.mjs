@@ -601,3 +601,42 @@ invalid = { NUMBER($n, type: "invalid") }
   assert.equal(t('rounded', { n: 9007199254740993n }), 'fallback');
   assert.equal(errors.length, 2);
 });
+
+test('decimal NUMBER numeric grouping flags preserve nested formatting and exact selection', async () => {
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const source = `
+off = { NUMBER($n, useGrouping: 0) }
+on = { NUMBER($n, useGrouping: 1) }
+signed-off = { NUMBER($n, useGrouping: -0) }
+text-off = { NUMBER($n, useGrouping: "false") }
+text-on = { NUMBER($n, useGrouping: "true") }
+nested = { NUMBER(NUMBER($n, useGrouping: 0), useGrouping: 1) }
+inherited = { NUMBER(NUMBER($n, useGrouping: 0)) }
+selected = { NUMBER($n, useGrouping: 0) ->
+    [1234] exact
+   *[other] other
+}
+`;
+  for (const [locale, grouped] of [['en', '1,234'], ['de', '1.234']]) {
+    for (const disableCache of [true, false]) {
+      const t = createTranslator(createFluentBundle(locale, source, { disableCache }));
+      for (const [key, expected] of [
+        ['off', '1234'], ['on', grouped], ['signed-off', '1234'],
+        ['text-off', '1234'], ['text-on', grouped], ['nested', grouped],
+        ['inherited', '1234'], ['selected', 'exact'],
+      ]) {
+        assert.equal(t(key, { n: 1234 }), expected, locale + ' ' + key);
+      }
+    }
+  }
+  for (const option of ['2', '-1', '0.5', '"0"', '"1"']) {
+    const errors = [];
+    const t = createTranslator(createFluentBundle('en',
+      'value = { NUMBER($n, useGrouping: ' + option + ') }'), {
+      onError: error => errors.push(error),
+      getMessageFallback: () => 'fallback',
+    });
+    assert.equal(t('value', { n: 1234 }), 'fallback', option);
+    assert.equal(errors.length, 1, option);
+  }
+});
