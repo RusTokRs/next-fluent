@@ -1,5 +1,6 @@
 import { getOrCreateResource } from "./cache.js";
 import { stripCatalogBom } from "./catalog.js";
+import { checkSourceEnvelope } from "./catalog-limits.js";
 const ENTRY_DECLARATION = /^(-?[a-zA-Z][\w-]*) *=/gm;
 function droppedEntryIds(source, resource) {
   const parsed = /* @__PURE__ */ new Map();
@@ -8,18 +9,18 @@ function droppedEntryIds(source, resource) {
       parsed.set(entry.id, (parsed.get(entry.id) ?? 0) + 1);
     }
   }
-  const dropped = [];
+  const dropped = /* @__PURE__ */ new Set();
   ENTRY_DECLARATION.lastIndex = 0;
   let match;
   while ((match = ENTRY_DECLARATION.exec(source)) !== null) {
     const remaining = parsed.get(match[1]) ?? 0;
     if (remaining > 0) {
       parsed.set(match[1], remaining - 1);
-    } else if (!dropped.includes(match[1])) {
-      dropped.push(match[1]);
+    } else {
+      dropped.add(match[1]);
     }
   }
-  return dropped;
+  return [...dropped];
 }
 const warnedCatalogs = /* @__PURE__ */ new Set();
 const MAX_WARNED_CATALOGS = 200;
@@ -35,6 +36,7 @@ function warnDroppedEntries(locale, ids) {
   );
 }
 function warnAboutDroppedEntries(locale, source) {
+  checkSourceEnvelope(source);
   const sources = typeof source === "string" ? [source] : source;
   for (const src of sources) {
     if (typeof src !== "string" || src.trim() === "") continue;

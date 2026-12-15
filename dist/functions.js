@@ -177,7 +177,8 @@ function checkedNumber(positional, named) {
   if (!Number.isFinite(input) || Number.isInteger(input) && !Number.isSafeInteger(input)) {
     throw new RangeError("NUMBER input is outside the safe numeric selector range");
   }
-  const opts = Object.assign(/* @__PURE__ */ Object.create(null), arg instanceof FluentNumber ? arg.opts : void 0);
+  const opts = { ...arg instanceof FluentNumber ? arg.opts : void 0 };
+  Object.setPrototypeOf(opts, null);
   const inherited = opts.minimumFractionDigits ?? 0;
   if (arg instanceof NormalizedFluentNumber) delete opts.maximumFractionDigits;
   for (const [key, wrapped] of Object.entries(named)) {

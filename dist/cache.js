@@ -1,6 +1,8 @@
-import { FluentBundle, FluentResource, FluentNumber, FluentNone, FluentType } from "@fluent/bundle";
+import { FluentResource, FluentNumber, FluentNone, FluentType } from "@fluent/bundle";
 import { createDefaultFunctions } from "./functions.js";
+import { ScopedFluentBundle } from "./fluent-resolver.js";
 import { stripCatalogBom } from "./catalog.js";
+import { checkFtlDepth, checkSourceEnvelope, MAX_FTL_RESOURCES, resourceBytes } from "./catalog-limits.js";
 import { canonicalizeLocale } from "./utils.js";
 import { LRUCache } from "./lru.js";
 const MAX_RESOURCE_CACHE = 1e3;
@@ -76,6 +78,7 @@ function normalizeSource(raw) {
   if (!Array.isArray(raw)) {
     throw new TypeError("[next-fluent] Bundle sources must be FTL text or arrays of FTL strings.");
   }
+  if (raw.length > MAX_FTL_RESOURCES) throw new RangeError("[next-fluent] FTL catalog exceeds the 512-resource limit.");
   const sources = [];
   for (let index = 0; index < raw.length; index++) {
     const descriptor = Object.getOwnPropertyDescriptor(raw, index);
@@ -123,6 +126,7 @@ function guardFunction(fn) {
   };
 }
 function validatedResource(source) {
+  checkFtlDepth(source);
   const resource = new FluentResource(source);
   const pending = [];
   const pushPattern = (pattern) => {
@@ -160,13 +164,25 @@ function validatedResource(source) {
       pending.push(original);
       node.selector = { type: "func", name: SELECT_GUARD, args: [original] };
     } else if (node.type === "func" || node.type === "term") {
-      for (const arg of node.args) pending.push(arg.type === "narg" ? arg.value : arg);
+      if (node.args.length > 64) throw new RangeError("[next-fluent] FTL call exceeds the 64-argument limit.");
+      const names = /* @__PURE__ */ new Set();
+      for (const arg of node.args) {
+        if (arg.type === "narg") {
+          if (names.has(arg.name)) throw new RangeError("[next-fluent] Duplicate FTL named argument.");
+          names.add(arg.name);
+          pending.push(arg.value);
+        } else {
+          if (names.size > 0) throw new RangeError("[next-fluent] Positional FTL arguments must precede named arguments.");
+          pending.push(arg);
+        }
+      }
     }
   }
   return resource;
 }
 function getOrCreateResource(source) {
   const normalized = stripCatalogBom(source);
+  resourceBytes(normalized);
   const hash = `${normalized.length}:${fnv1a32(normalized)}`;
   const cached = resourceCache.get(hash);
   if (cached?.source === normalized) return cached.resource;
@@ -178,6 +194,7 @@ function getCachedFluentBundle(locale, rawSource, options = {}) {
   const canonicalLocale = canonicalizeLocale(locale);
   if (!canonicalLocale) throw new Error("[next-fluent] Invalid Fluent bundle locale.");
   const ftlSource = normalizeSource(rawSource);
+  checkSourceEnvelope(ftlSource);
   const useIsolating = options.useIsolating ?? true;
   const timeZone = options.timeZone;
   if (timeZone !== void 0 && typeof timeZone !== "string") {
@@ -205,13 +222,14 @@ function getCachedFluentBundle(locale, rawSource, options = {}) {
     return cached.bundle;
   }
   const defaultFunctions = createDefaultFunctions(canonicalLocale, timeZone);
-  const functions = /* @__PURE__ */ Object.create(null);
+  const functions = {};
+  Object.setPrototypeOf(functions, null);
   for (const [name, fn] of Object.entries({ ...defaultFunctions, ...customFunctions })) {
     functions[name] = guardFunction(fn);
   }
   functions[SELECT_GUARD] = guardSelector;
   functions[VALUE_GUARD] = guardValue;
-  const bundle = new FluentBundle(canonicalLocale, { useIsolating, functions });
+  const bundle = new ScopedFluentBundle(canonicalLocale, { useIsolating, functions });
   Object.setPrototypeOf(bundle._functions, null);
   const sources = Array.isArray(ftlSource) ? ftlSource : [ftlSource];
   for (const src of sources) {

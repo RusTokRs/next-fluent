@@ -1,9 +1,13 @@
 import { parse, Resource } from "@fluent/syntax";
 import { FluentError, FluentErrorCode } from "./errors.js";
 import { stripCatalogBom } from "./catalog.js";
+import { checkFtlDepth, checkSourceEnvelope } from "./catalog-limits.js";
 function parseFtl(source, context) {
+  const normalized = stripCatalogBom(source);
+  checkSourceEnvelope(normalized);
   try {
-    return parse(stripCatalogBom(source), { withSpans: false });
+    checkFtlDepth(normalized);
+    return parse(normalized, { withSpans: false });
   } catch (error) {
     if (error instanceof RangeError) {
       throw new FluentError({
@@ -18,6 +22,7 @@ function parseFtl(source, context) {
 }
 function parseFtlSources(source, context) {
   if (typeof source === "string") return parseFtl(source, context);
+  checkSourceEnvelope(source);
   return new Resource(source.flatMap((part) => parseFtl(part, context).body));
 }
 function effectiveMessages(resource) {

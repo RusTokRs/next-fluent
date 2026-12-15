@@ -28,9 +28,13 @@ module.exports = __toCommonJS(ftl_parse_exports);
 var import_syntax = require("@fluent/syntax");
 var import_errors = require("./errors.cjs");
 var import_catalog = require("./catalog.cjs");
+var import_catalog_limits = require("./catalog-limits.cjs");
 function parseFtl(source, context) {
+  const normalized = (0, import_catalog.stripCatalogBom)(source);
+  (0, import_catalog_limits.checkSourceEnvelope)(normalized);
   try {
-    return (0, import_syntax.parse)((0, import_catalog.stripCatalogBom)(source), { withSpans: false });
+    (0, import_catalog_limits.checkFtlDepth)(normalized);
+    return (0, import_syntax.parse)(normalized, { withSpans: false });
   } catch (error) {
     if (error instanceof RangeError) {
       throw new import_errors.FluentError({
@@ -45,6 +49,7 @@ function parseFtl(source, context) {
 }
 function parseFtlSources(source, context) {
   if (typeof source === "string") return parseFtl(source, context);
+  (0, import_catalog_limits.checkSourceEnvelope)(source);
   return new import_syntax.Resource(source.flatMap((part) => parseFtl(part, context).body));
 }
 function effectiveMessages(resource) {
