@@ -322,12 +322,18 @@ declare global {
   interface FluentMessages {
     'app-field': { text: string };
     'app.field': { text: string };
+    'app-settings-save-button': { name: string };
+    'app.settings.save.button': { name: string };
   }
   interface FluentMessageAttributes {
     'app-field': { label: string };
     'app.field': { label: string };
     'app-only': Record<string, never>;
     'app.only': Record<string, never>;
+    'app-list': { label: string };
+    'app.list': { label: string };
+    'app-settings-only-field': { hint: string };
+    'app.settings.only.field': { hint: string };
   }
 }
 t.attrs('field', { label: 'Save' });
@@ -360,3 +366,39 @@ createElement(FormattedMessage, { id: 'app-hello', values: { name: createElement
 createElement(FormattedMessage, { id: 'app-hello', values: { name: 'Ada', link: (children: ReactNode) => children } });
 // @ts-expect-error Values must contain the required variable when args are omitted
 createElement(FormattedMessage, { id: 'app-hello', values: { link: (children: ReactNode) => children } });
+
+// Raw lookup has a wider structural key space than strict value lookup,
+// but it must still enforce the corresponding required arguments.
+t.raw('only');
+t.raw('list', { label: 'Save' });
+t.raw('field', { text: 'Value' });
+// @ts-expect-error Raw attribute-only lookup requires all attribute variables
+t.raw('list');
+// @ts-expect-error Raw lookup of a value uses the value schema
+t.raw('field', { label: 'Wrong' });
+// @ts-expect-error Raw lookup rejects unknown keys
+t.raw('unknown');
+// @ts-expect-error Raw-only owner is not a value key
+t('list');
+const nestedDot = useTranslations('app.settings');
+const nestedDash = useTranslations('app-settings');
+nestedDot('save-button', { name: 'Ada' });
+nestedDot('save.button', { name: 'Ada' });
+nestedDash('save-button', { name: 'Ada' });
+nestedDash('save.button', { name: 'Ada' });
+nestedDot.raw('only-field', { hint: 'Hint' });
+nestedDash.attrs('only.field', { hint: 'Hint' });
+// @ts-expect-error Canonical namespace aliases still require variables
+nestedDash('save.button');
+// @ts-expect-error Canonical namespace aliases reject unknown keys
+nestedDot('unknown');
+// @ts-expect-error Attribute-only raw keys are not value keys
+nestedDash('only.field');
+async function rawServerConsumer() {
+  const translate = await getTranslations('app-settings');
+  translate('save.button', { name: 'Ada' });
+  translate.raw('only.field', { hint: 'Hint' });
+  // @ts-expect-error Server raw lookup requires attribute variables
+  translate.raw('only.field');
+}
+void rawServerConsumer;

@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed (Catalog admission)
 
+- Align typed raw lookup with attribute-only runtime messages and normalize nested dotted/dashed namespace aliases in generated message and attribute argument maps without admitting unknown keys.
+
 - Freeze shared parsed-resource ASTs and seal published bundle configuration. Reject adding resources to shared bundles while retaining the mutable, cache-disabled construction path.
 
 - Bound parsed-resource, ordinary-bundle and weak custom-function bundle caches by retained UTF-8 source bytes as well as entry counts. Bypass caching for oversized function signatures and account for replacements, eviction and clearing.

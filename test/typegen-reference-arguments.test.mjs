@@ -91,3 +91,24 @@ test('typegen reuses long dependency chains and bounds expanded variable sets', 
   ).join('\n');
   assert.throws(() => extractMessagesFromFtl(wide), /schema expansion exceeds the 16777216-unit budget/);
 });
+
+test('nested namespace spellings and raw attribute-only owners agree with generated metadata', () => {
+  const source = 'app-settings-save-button = Hello { $name }\n'
+    + 'app-settings-only-field =\n    .label = { $hint }\n';
+  const declarations = generateTypeDeclarations(source);
+  assert.match(declarations, /'app-settings-save-button': \{ 'name': string \| number \| Date \};/);
+  assert.match(declarations, /'app\.settings\.save\.button': \{ 'name': string \| number \| Date \};/);
+  assert.match(declarations, /'app\.settings\.only\.field': \{ 'hint': string \| number \| Date \};/);
+  const bundle = createFluentBundle('en', source, { useIsolating: false });
+  for (const namespace of ['app.settings', 'app-settings']) {
+    const t = createTranslator(bundle, { namespace, strictNamespace: true });
+    for (const key of ['save-button', 'save.button']) {
+      assert.equal(t(key, { name: 'Ada' }), 'Hello Ada');
+    }
+    for (const key of ['only-field', 'only.field']) {
+      assert.deepEqual(t.raw(key, { hint: 'Hint' }), ['Hint']);
+      assert.deepEqual(t.attrs(key, { hint: 'Hint' }), { label: 'Hint' });
+      assert.equal(t.has(key), false);
+    }
+  }
+});
