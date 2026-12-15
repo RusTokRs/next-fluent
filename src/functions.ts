@@ -152,7 +152,9 @@ function createDimensionFunction(locale: string, style: 'currency' | 'percent' |
           if (raw !== 'auto' && raw !== 'always' && raw !== 'never' && raw !== 'exceptZero' && raw !== 'negative') {
             throw new TypeError('Invalid display sign option');
           }
-          options.signDisplay = raw;
+          // The supported Node runtimes implement negative even when the
+          // TypeScript Intl declaration predates this ECMA-402 option.
+          options.signDisplay = raw as Intl.NumberFormatOptions['signDisplay'];
           break;
         default:
           throw new TypeError('Unsupported display formatting option');
