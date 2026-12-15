@@ -69,6 +69,8 @@ function toFluentArgument(value) {
   if (typeof value === "boolean") return String(value);
   if (typeof value === "bigint") {
     const digits = value.toString();
+    const safe = Number(value);
+    if (Number.isSafeInteger(safe)) return safe;
     return Number.isFinite(Number(digits)) ? new FluentNumber(digits) : digits;
   }
   return void 0;

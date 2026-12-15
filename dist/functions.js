@@ -157,9 +157,107 @@ function createDateTimeFunction(locale, timeZone) {
     return new ValidatedFluentDateTime(temporal.date, options, kind);
   };
 }
+class NormalizedFluentNumber extends FluentNumber {
+}
+const MAX_NUMBER_FRACTION_DIGITS = 19;
+const MAX_NUMBER_SIGNIFICANT_DIGITS = 21;
+function numberOptionInteger(value, min, max) {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < min || value > max) {
+    throw new RangeError("Invalid NUMBER precision");
+  }
+  return value;
+}
+function checkedNumber(positional, named) {
+  const [arg] = positional;
+  if (positional.length !== 1 || !(arg instanceof FluentNumber || arg instanceof FluentDateTime)) {
+    throw new TypeError("NUMBER requires one numeric argument");
+  }
+  const raw = arg instanceof FluentDateTime ? arg.toNumber() : arg.valueOf();
+  const input = typeof raw === "string" ? Number(raw) : raw;
+  if (!Number.isFinite(input) || Number.isInteger(input) && !Number.isSafeInteger(input)) {
+    throw new RangeError("NUMBER input is outside the safe numeric selector range");
+  }
+  const opts = Object.assign(/* @__PURE__ */ Object.create(null), arg instanceof FluentNumber ? arg.opts : void 0);
+  const inherited = opts.minimumFractionDigits ?? 0;
+  if (arg instanceof NormalizedFluentNumber) delete opts.maximumFractionDigits;
+  for (const [key, wrapped] of Object.entries(named)) {
+    const value2 = unwrapFluentValue(wrapped);
+    switch (key) {
+      case "type":
+        if (value2 !== "cardinal" && value2 !== "ordinal") throw new TypeError("Invalid NUMBER type");
+        opts.type = value2;
+        break;
+      case "style":
+        if (value2 !== "decimal") throw new TypeError("NUMBER supports decimal style; use CURRENCY or PERCENT for display");
+        opts.style = value2;
+        break;
+      case "useGrouping":
+        if (value2 === "true" || value2 === 1 || value2 === true) opts.useGrouping = true;
+        else if (value2 === "false" || value2 === 0 || value2 === false) opts.useGrouping = false;
+        else throw new TypeError("Invalid NUMBER grouping");
+        break;
+      case "minimumIntegerDigits":
+        opts.minimumIntegerDigits = numberOptionInteger(value2, 1, 21);
+        break;
+      case "minimumFractionDigits":
+      case "maximumFractionDigits":
+        opts[key] = numberOptionInteger(value2, 0, MAX_NUMBER_FRACTION_DIGITS);
+        break;
+      case "minimumSignificantDigits":
+      case "maximumSignificantDigits":
+        opts[key] = numberOptionInteger(value2, 1, MAX_NUMBER_SIGNIFICANT_DIGITS);
+        break;
+      case "currencyDisplay":
+      case "unitDisplay":
+        break;
+      default:
+        throw new TypeError("Unsupported NUMBER option");
+    }
+  }
+  if (opts.style !== void 0 && opts.style !== "decimal") {
+    throw new TypeError("NUMBER requires decimal style");
+  }
+  const explicitMin = opts.minimumFractionDigits;
+  const max = opts.maximumFractionDigits;
+  const significant = opts.minimumSignificantDigits !== void 0 || opts.maximumSignificantDigits !== void 0;
+  if ((Object.hasOwn(named, "minimumFractionDigits") || Object.hasOwn(named, "maximumFractionDigits")) && significant && (Object.hasOwn(named, "minimumSignificantDigits") || Object.hasOwn(named, "maximumSignificantDigits"))) {
+    throw new RangeError("NUMBER cannot mix fraction and significant precision");
+  }
+  if (Object.hasOwn(named, "minimumFractionDigits") && max !== void 0 && explicitMin !== void 0 && explicitMin > max) {
+    throw new RangeError("Contradictory NUMBER fraction precision");
+  }
+  const minimum = Math.max(explicitMin ?? 0, inherited);
+  const precision = significant ? {
+    minimumSignificantDigits: opts.minimumSignificantDigits ?? 1,
+    maximumSignificantDigits: opts.maximumSignificantDigits ?? MAX_NUMBER_SIGNIFICANT_DIGITS
+  } : {
+    minimumFractionDigits: Math.min(minimum, max ?? MAX_NUMBER_FRACTION_DIGITS),
+    maximumFractionDigits: max ?? MAX_NUMBER_FRACTION_DIGITS
+  };
+  const normalizer = new Intl.NumberFormat("en-US-u-nu-latn", {
+    ...precision,
+    useGrouping: false,
+    notation: "standard"
+  });
+  const parts = normalizer.formatToParts(input);
+  const canonical = parts.map((part) => part.value).join("");
+  const value = Number(canonical);
+  const scale = parts.find((part) => part.type === "fraction")?.value.length ?? 0;
+  if (!Number.isFinite(value) || Number.isInteger(value) && !Number.isSafeInteger(value) || scale > MAX_NUMBER_FRACTION_DIGITS || !significant && max === void 0 && value !== input || normalizer.format(value) !== canonical) {
+    throw new RangeError("NUMBER result is outside the supported decimal range");
+  }
+  return new NormalizedFluentNumber(value, {
+    type: opts.type ?? "cardinal",
+    useGrouping: opts.useGrouping,
+    minimumIntegerDigits: opts.minimumIntegerDigits,
+    minimumFractionDigits: scale,
+    maximumFractionDigits: scale
+  });
+}
 function createDefaultFunctions(locale, timeZone) {
   return {
     DATETIME: createDateTimeFunction(locale, timeZone),
+    NUMBER: checkedNumber,
     CURRENCY: (positional, named) => {
       const rawVal = unwrapFluentValue(positional[0]);
       const num = displayNumber(rawVal);
