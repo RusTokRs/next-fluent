@@ -46,6 +46,20 @@ function displayNumber(arg: FluentValue): DisplayNumber {
   if (typeof arg !== 'string' && !(arg instanceof FluentNumber)) {
     throw new TypeError('Display formatting requires a decimal argument');
   }
+  if (arg instanceof FluentNumber) {
+    const opts = arg.opts;
+    validateNumberMetadata(opts);
+    // A normalized NUMBER already applied its precision; a caller-owned
+    // wrapper with pending rounding is not a normalized display operand.
+    if (!(arg instanceof NormalizedFluentNumber) &&
+        (opts.maximumFractionDigits !== undefined ||
+         opts.minimumSignificantDigits !== undefined ||
+         opts.maximumSignificantDigits !== undefined)) {
+      throw new TypeError('Display operand has unapplied rounding options');
+    }
+    if (opts.minimumFractionDigits !== undefined) numberOptionInteger(opts.minimumFractionDigits, 0, MAX_NUMBER_FRACTION_DIGITS);
+    if (opts.minimumIntegerDigits !== undefined) numberOptionInteger(opts.minimumIntegerDigits, 1, 21);
+  }
   const raw = unwrapFluentValue(arg);
   if (typeof raw === 'string') {
     if (raw.length > 256 || !/^-?\d+(?:\.\d+)?$/.test(raw) || raw.trim() !== raw) {
@@ -225,6 +239,29 @@ type NumberOptions = Intl.NumberFormatOptions & { type?: 'cardinal' | 'ordinal' 
 
 class NormalizedFluentNumber extends FluentNumber {}
 
+const supportedNumberMetadata = new Set([
+  'type', 'style', 'useGrouping', 'minimumIntegerDigits',
+  'minimumFractionDigits', 'maximumFractionDigits',
+  'minimumSignificantDigits', 'maximumSignificantDigits',
+]);
+
+function validateNumberMetadata(options: NumberOptions): void {
+  for (const [key, value] of Object.entries(options)) {
+    if (value !== undefined && !supportedNumberMetadata.has(key)) {
+      throw new TypeError('Unsupported inherited numeric option');
+    }
+  }
+  if (options.style !== undefined && options.style !== 'decimal') {
+    throw new TypeError('Numeric operand requires decimal style');
+  }
+  if (options.type !== undefined && options.type !== 'cardinal' && options.type !== 'ordinal') {
+    throw new TypeError('Invalid inherited NUMBER type');
+  }
+  if (options.useGrouping !== undefined && typeof options.useGrouping !== 'boolean') {
+    throw new TypeError('Invalid inherited NUMBER grouping');
+  }
+}
+
 const MAX_NUMBER_FRACTION_DIGITS = 19;
 const MAX_NUMBER_SIGNIFICANT_DIGITS = 21;
 
@@ -261,6 +298,7 @@ function checkedNumber(positional: FluentValue[], named: Record<string, FluentVa
   }
   const opts: NumberOptions = { ...arg.opts };
   Object.setPrototypeOf(opts, null);
+  validateNumberMetadata(opts);
   // Inherited options from external FluentNumber instances must satisfy the
   // same bounds as authored arguments, before any rounding or coercion.
   if (opts.minimumIntegerDigits !== undefined) numberOptionInteger(opts.minimumIntegerDigits, 1, 21);

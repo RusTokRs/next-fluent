@@ -1383,3 +1383,76 @@ test('PERCENT shares the safe numeric input boundary with Rust without limiting 
   }
   assert.equal(errors.length, 3);
 });
+
+test('typed numeric operands reject unsupported metadata before formatting', async () => {
+  const { FluentNumber } = await import('@fluent/bundle');
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const errors = [];
+  const t = createTranslator(createFluentBundle('en-US', `
+number = { NUMBER($n) }
+percent = { PERCENT($n) }
+money = { CURRENCY($n, currency: "USD") }
+nested = { PERCENT(NUMBER($n, minimumFractionDigits: 4)) }
+`, { useIsolating: false }), {
+    onError: error => errors.push(error),
+    getMessageFallback: () => 'fallback',
+  });
+  for (const opts of [
+    { style: 'currency', currency: 'USD' },
+    { currency: 'USD' },
+    { notation: 'compact' },
+    { type: 'invalid' },
+    { useGrouping: 'invalid' },
+    { minimumIntegerDigits: 22 },
+    { minimumFractionDigits: 20 },
+  ]) {
+    for (const key of ['number', 'percent', 'money']) {
+      assert.equal(t(key, { n: new FluentNumber(0.125, opts) }), 'fallback', key);
+    }
+  }
+  for (const opts of [{ maximumFractionDigits: 2 }, { minimumSignificantDigits: 3 }]) {
+    for (const key of ['percent', 'money']) {
+      assert.equal(t(key, { n: new FluentNumber(0.125, opts) }), 'fallback', key);
+    }
+  }
+  assert.equal(errors.length, 25);
+  assert.equal(t('percent', { n: new FluentNumber(0.125, { minimumFractionDigits: 4 }) }), '12.50%');
+  assert.equal(t('nested', { n: 0.125 }), '12.50%');
+});
+
+test('rounded cardinal categories agree across Russian and Arabic shared vectors', async () => {
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const source = `
+rounded = { NUMBER($n, maximumFractionDigits: 0) ->
+    [zero] zero
+    [one] one
+    [two] two
+    [few] few
+    [many] many
+   *[other] other
+}
+scaled = { NUMBER($n, minimumFractionDigits: 2) ->
+    [zero] zero
+    [one] one
+    [two] two
+    [few] few
+    [many] many
+   *[other] other
+}
+`;
+  for (const [locale, key, n, expected] of [
+    ['ru', 'rounded', 1.49, 'one'],
+    ['ru', 'rounded', 1.5, 'few'],
+    ['ru', 'rounded', 4.5, 'many'],
+    ['ru', 'rounded', -21.4, 'one'],
+    ['ru', 'scaled', 1, 'other'],
+    ['ar', 'rounded', 0.49, 'zero'],
+    ['ar', 'rounded', 1.5, 'two'],
+    ['ar', 'rounded', 2.5, 'few'],
+    ['ar', 'rounded', 10.5, 'many'],
+    ['ar', 'scaled', 1.25, 'other'],
+  ]) {
+    const t = createTranslator(createFluentBundle(locale, source));
+    assert.equal(t(key, { n }), expected, locale + ' ' + key + ' ' + n);
+  }
+});

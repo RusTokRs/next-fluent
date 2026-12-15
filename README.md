@@ -737,7 +737,9 @@ fraction digits preserve inherited scale unless capped by a maximum.
 Numeric NUMBER inputs/results must fit the safe JS selector domain, including
 the input's 19-digit fractional limit before rounding. Inherited precision
 options from caller-owned FluentNumber instances are checked against the same
-bounds as authored options; noncanonical numeric-string wrappers are rejected. Exact
+bounds as authored options; unsupported inherited metadata and noncanonical
+numeric-string wrappers are rejected. Display helpers reject pending rounding
+options on external numeric wrappers; normalize with NUMBER first. Exact
 large-integer display remains available via plain interpolation or CURRENCY/
 PERCENT. Use a separate safe count for grammatical selection of larger values.
 
