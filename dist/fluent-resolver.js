@@ -62,13 +62,13 @@ function getDefault(scope, variants, star) {
   scope.reportError(new RangeError("No default"));
   return new FluentNone();
 }
-function getArguments(scope, args) {
+function getArguments(scope, args, chargeStrings = true) {
   const positional = [];
   const named = /* @__PURE__ */ Object.create(null);
   for (const arg of args) {
     scope.consumeStep();
     const value = resolveExpression(scope, arg.type === "narg" ? arg.value : arg);
-    if (typeof value === "string") scope.chargeArgument(value);
+    if (chargeStrings && typeof value === "string") scope.chargeArgument(value);
     if (arg.type === "narg") named[arg.name] = value;
     else positional.push(value);
   }
@@ -195,9 +195,11 @@ function resolveFunctionReference(scope, { name, args }) {
     return new FluentNone(`${name}()`);
   }
   try {
-    const resolved = getArguments(scope, args);
+    const interpolationGuard = name === VALUE_GUARD;
+    const internalGuard = interpolationGuard || name === SELECT_GUARD;
+    const resolved = getArguments(scope, args, !interpolationGuard);
     const value = func(resolved.positional, resolved.named);
-    if (typeof value === "string") scope.chargeArgument(value);
+    if (!internalGuard && typeof value === "string") scope.chargeArgument(value);
     return value;
   } catch (err) {
     scope.reportError(err);
@@ -323,6 +325,8 @@ class Scope {
     return cache[id];
   }
 }
+const SELECT_GUARD = "#next-fluent-numeric-selector";
+const VALUE_GUARD = "#next-fluent-required-value";
 class ScopedFluentBundle extends FluentBundle {
   formatPattern(pattern, args = null, errors = null) {
     const scope = new Scope(this, errors, args);
@@ -340,5 +344,7 @@ class ScopedFluentBundle extends FluentBundle {
   }
 }
 export {
-  ScopedFluentBundle
+  SELECT_GUARD,
+  ScopedFluentBundle,
+  VALUE_GUARD
 };

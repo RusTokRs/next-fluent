@@ -29,6 +29,8 @@
  */
 import { FluentBundle, type FluentVariable, type FluentResource } from '@fluent/bundle';
 type Pattern = NonNullable<FluentResource['body'][number]['value']>;
+export declare const SELECT_GUARD = "#next-fluent-numeric-selector";
+export declare const VALUE_GUARD = "#next-fluent-required-value";
 /** Only library-created bundles use this pinned resolver patch. */
 export declare class ScopedFluentBundle extends FluentBundle {
     formatPattern(pattern: Pattern, args?: Record<string, FluentVariable> | null, errors?: Error[] | null): string;

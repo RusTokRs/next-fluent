@@ -57,33 +57,30 @@ function extractResourceMessages(resource) {
     return result;
   }
   const messages = [];
-  for (const entry of resource.body) {
-    if (entry.type === "Message") {
-      const msg = entry;
-      const id = msg.id.name;
-      const dotId = id.replace(/-/g, ".");
-      const valueVariables = msg.value ? variablesFor(msg.value) : [];
-      const allVariables = new Set(valueVariables);
-      const attributes = [];
-      const attributeVariables = {};
-      if (msg.attributes) {
-        for (const attr of msg.attributes) {
-          attributes.push(attr.id.name);
-          const variables = variablesFor(attr.value);
-          attributeVariables[attr.id.name] = [...variables];
-          for (const name of variables) allVariables.add(name);
-        }
+  for (const msg of effective.values()) {
+    const id = msg.id.name;
+    const dotId = id.replace(/-/g, ".");
+    const valueVariables = msg.value ? variablesFor(msg.value) : [];
+    const allVariables = new Set(valueVariables);
+    const attributes = [];
+    const attributeVariables = {};
+    if (msg.attributes) {
+      for (const attr of msg.attributes) {
+        attributes.push(attr.id.name);
+        const variables = variablesFor(attr.value);
+        attributeVariables[attr.id.name] = [...variables];
+        for (const name of variables) allVariables.add(name);
       }
-      messages.push({
-        id,
-        dotId,
-        hasValue: Boolean(msg.value),
-        attributes,
-        variables: [...allVariables].sort(),
-        valueVariables: [...valueVariables],
-        attributeVariables
-      });
     }
+    messages.push({
+      id,
+      dotId,
+      hasValue: Boolean(msg.value),
+      attributes,
+      variables: [...allVariables].sort(),
+      valueVariables: [...valueVariables],
+      attributeVariables
+    });
   }
   return messages;
 }

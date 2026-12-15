@@ -1,6 +1,6 @@
 import { FluentResource, FluentNumber, FluentNone, FluentType } from "@fluent/bundle";
 import { createDefaultFunctions } from "./functions.js";
-import { ScopedFluentBundle } from "./fluent-resolver.js";
+import { ScopedFluentBundle, SELECT_GUARD, VALUE_GUARD } from "./fluent-resolver.js";
 import { stripCatalogBom } from "./catalog.js";
 import { checkFtlDepth, checkSourceEnvelope, MAX_FTL_RESOURCES, resourceBytes } from "./catalog-limits.js";
 import { canonicalizeLocale } from "./utils.js";
@@ -93,8 +93,6 @@ function sameSource(a, b) {
   if (typeof a === "string" || typeof b === "string") return a === b;
   return a.length === b.length && a.every((item, index) => item === b[index]);
 }
-const SELECT_GUARD = "#next-fluent-numeric-selector";
-const VALUE_GUARD = "#next-fluent-required-value";
 function safeSelectorNumber(value) {
   if (typeof value !== "number" || !Number.isFinite(value) || Number.isInteger(value) && !Number.isSafeInteger(value)) return false;
   const [mantissa, exponent = "0"] = String(value).split("e");
