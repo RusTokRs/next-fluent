@@ -230,3 +230,36 @@ test('fatal resolver budgets stop nested callbacks even in diagnostic mode', () 
   assert.equal(t('safe'), 'called');
   assert.equal(outer, 1);
 });
+
+test('omitted term selector parameters remain distinct from missing external arguments', () => {
+  let calls = 0;
+  const functions = { TOUCH: () => { calls++; return 'default'; } };
+  const bundle = createFluentBundle('en', `
+select = { $value ->
+    [yes] Yes
+   *[other] { TOUCH() }
+}
+interpolate = { $value }
+-optional = { $value ->
+    [yes] Yes
+   *[other] { TOUCH() }
+}
+optional = { -optional }
+`, { functions });
+  const t = createTranslator(bundle, {
+    onError: () => {},
+    getMessageFallback: () => 'fallback',
+  });
+
+  // An invalid or absent external argument is an error, not an optional
+  // term-local parameter. A valid outer argument is not inherited by a term.
+  for (const key of ['select', 'interpolate']) {
+    assert.equal(t(key), 'fallback', key);
+    assert.equal(t(key, { value: null }), 'fallback', key);
+    assert.equal(calls, 0, key);
+  }
+  assert.equal(t('optional', { value: 'yes' }), 'default');
+  assert.equal(calls, 1);
+  assert.equal(t('select', { value: 'yes' }), 'Yes');
+  assert.equal(calls, 1);
+});
