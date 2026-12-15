@@ -1926,3 +1926,43 @@ bad-numeric = { RELATIVETIME($n, unit: "day", numeric: "invalid") }
     }
   }
 });
+
+
+test('LIST matches portable Rust localized list types and widths', async () => {
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const source = `
+empty = { LIST() }
+single = { LIST($a) }
+and = { LIST($a, $b, $c) }
+or = { LIST($a, $b, type: "disjunction") }
+unit = { LIST($a, $b, type: "unit", style: "short") }
+short = { LIST($a, $b, style: "short") }
+narrow = { LIST($a, $b, style: "narrow") }
+bad-type = { LIST($a, type: "invalid") }
+bad-style = { LIST($a, style: "invalid") }
+`;
+  for (const disableCache of [false, true]) {
+    const t = createTranslator(createFluentBundle('en-US', source, { disableCache, useIsolating: false }), {
+      onError: () => {},
+      getMessageFallback: () => 'fallback',
+    });
+    for (const [key, expected] of [
+      ['empty', ''],
+      ['single', 'A'],
+      ['and', 'A, B, and C'],
+      ['or', 'A or B'],
+      ['unit', 'A, B'],
+      ['short', 'A & B'],
+      ['narrow', 'A, B'],
+    ]) {
+      assert.equal(t(key, { a: 'A', b: 'B', c: 'C' }), expected, key);
+    }
+    for (const key of ['bad-type', 'bad-style']) {
+      assert.equal(t(key, { a: 'A' }), 'fallback');
+    }
+    assert.equal(t('single', { a: 1 }), 'fallback');
+    assert.equal(t('single', { a: 'é'.repeat(8193) }), 'fallback');
+    const es = createTranslator(createFluentBundle('es', source, { disableCache, useIsolating: false }));
+    assert.equal(es('short', { a: 'España', b: 'Italia' }), 'España e Italia');
+  }
+});

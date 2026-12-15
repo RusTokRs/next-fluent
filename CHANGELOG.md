@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Add portable Fluent LIST with bounded variadic string arguments, localized conjunction/disjunction/unit lists, three widths and catalog validation.
+
 - Add portable Fluent RELATIVETIME with eight units, three styles, numeric auto/always modes and bounded numeric input validation; reject display-only relative time as a selector.
 
 ### Added

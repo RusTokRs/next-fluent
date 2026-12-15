@@ -1274,3 +1274,13 @@ Numeric modes: always (default), auto. The portable Fluent subset accepts
 safe numeric operands with at most three meaningful fractional digits;
 authored trailing zeroes are ignored, decimal strings are rejected. It does
 not read the host clock, convert units, or return a numeric selector.
+
+### Portable localized list display
+
+`LIST($first, $second, type: "conjunction", style: "long")` formats 0–32
+string arguments, up to 16 KiB total UTF-8 text, through Intl.ListFormat.
+Types: conjunction (default), disjunction, unit; styles long (default),
+short, narrow. The Fluent contract rejects numeric operands, direct nested
+built-ins and direct selector use. Pass preformatted strings as arguments;
+arrays are not implicitly coerced or split. The standalone formatter still
+supports arrays via its existing list method.

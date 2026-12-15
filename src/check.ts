@@ -107,11 +107,12 @@ function checkBuiltinCalls(
   // Repeated literal configurations are common in large catalogs. Bound the
   // memo and avoid constructing Intl formatters repeatedly for the same probe.
   const probes = new Map<string, boolean>();
-  const dimensionStyle = (node: FunctionReference): 'currency' | 'percent' | 'unit' | 'relative' | undefined => {
+  const dimensionStyle = (node: FunctionReference): 'currency' | 'percent' | 'unit' | 'relative' | 'list' | undefined => {
     if (node.id.name === 'CURRENCY') return 'currency';
     if (node.id.name === 'PERCENT') return 'percent';
     if (node.id.name === 'UNIT') return 'unit';
     if (node.id.name === 'RELATIVETIME') return 'relative';
+    if (node.id.name === 'LIST') return 'list';
     if (node.id.name !== 'NUMBER') return undefined;
     const style = node.arguments.named.find(arg => arg.name.name === 'style')?.value;
     if (style?.type !== 'StringLiteral') return undefined;
@@ -125,7 +126,23 @@ function checkBuiltinCalls(
       const name = node.id.name;
       if (Object.hasOwn(defaults, name) && !customFunctions.has(name)) {
         const { positional, named } = node.arguments;
-        if (positional.length !== 1) {
+        if (name === 'LIST') {
+          if (positional.length > 32 || positional.some(item =>
+            item.type === 'NumberLiteral' || item.type === 'FunctionReference') ||
+            named.some(arg => arg.value.type !== 'StringLiteral')) {
+            this.report(name);
+          } else {
+            const options = Object.create(null) as Record<string, FluentValue>;
+            for (const arg of named) {
+              if (arg.value.type === 'StringLiteral') options[arg.name.name] = arg.value.parse().value;
+            }
+            try {
+              defaults[name](positional.map(item => item.type === 'StringLiteral' ? item.parse().value : ''), options);
+            } catch {
+              this.report(name);
+            }
+          }
+        } else if (positional.length !== 1) {
           this.report(name);
         } else {
           const input = positional[0];

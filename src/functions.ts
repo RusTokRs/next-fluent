@@ -498,6 +498,36 @@ function createRelativeTimeFunction(locale: string): FluentFunction {
   };
 }
 
+function createListFunction(locale: string): FluentFunction {
+  return (positional, named) => {
+    if (positional.length > 32 || positional.some(value => typeof value !== 'string')) {
+      throw new TypeError('LIST requires up to 32 text arguments');
+    }
+    const items = positional as string[];
+    const encoder = new TextEncoder();
+    let bytes = 0;
+    for (const item of items) {
+      // UTF-8 byte bound shared with Rust; avoid allocating for oversized text.
+      if (item.length > 16 * 1024) throw new RangeError('LIST text exceeds input limit');
+      bytes += encoder.encode(item).length;
+      if (bytes > 16 * 1024) throw new RangeError('LIST text exceeds input limit');
+    }
+    let type: Intl.ListFormatType = 'conjunction';
+    let style: Intl.ListFormatStyle = 'long';
+    for (const [key, wrapped] of Object.entries(named)) {
+      const raw = unwrapFluentValue(wrapped);
+      if (key === 'type' && (raw === 'conjunction' || raw === 'disjunction' || raw === 'unit')) {
+        type = raw;
+      } else if (key === 'style' && (raw === 'long' || raw === 'short' || raw === 'narrow')) {
+        style = raw;
+      } else {
+        throw new TypeError('Invalid LIST option');
+      }
+    }
+    return new Intl.ListFormat(locale, { type, style }).format(items);
+  };
+}
+
 /**
  * Creates standard built-in Intl formatter functions for FluentBundle.
  */
@@ -522,5 +552,6 @@ export function createDefaultFunctions(locale: string, timeZone?: string): Recor
     PERCENT: percent,
     UNIT: unit,
     RELATIVETIME: createRelativeTimeFunction(locale),
+    LIST: createListFunction(locale),
   };
 }
