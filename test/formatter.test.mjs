@@ -1610,3 +1610,42 @@ decimal = { NUMBER($n, style: "decimal") }
   assert.equal(t('money', { n: '9007199254740993.2500' }), '$9,007,199,254,740,993.2500');
   assert.equal(t('ratio', { n: '-0.12505' }), '-12.51%');
 });
+
+
+test('explicit Fluent time components and fractional seconds match portable Rust vectors', async () => {
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const source = `
+minutes = { DATETIME($date, hour: "2-digit", minute: "2-digit", hourCycle: "h23") }
+seconds = { DATETIME($date, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23") }
+one = { DATETIME($date, hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: 1, hourCycle: "h23") }
+two = { DATETIME($date, hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: 2, hourCycle: "h23") }
+three = { DATETIME($date, hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: 3, hourCycle: "h23") }
+nested = { DATETIME(DATETIME($date, hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: 1, hourCycle: "h23", timeZone: "Asia/Tokyo"), fractionalSecondDigits: 3, timeZone: "UTC") }
+bad-zero = { DATETIME($date, hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: 0) }
+bad-four = { DATETIME($date, hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: 4) }
+bad-string = { DATETIME($date, hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: "2") }
+bad-fraction = { DATETIME($date, hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: 1.5) }
+bad-style = { DATETIME($date, hour: "2-digit", minute: "2-digit", timeStyle: "short") }
+`;
+  const args = { date: '2025-01-15T09:04:05.987654321Z' };
+  for (const disableCache of [false, true]) {
+    const t = createTranslator(createFluentBundle('en-GB', source, { disableCache }), {
+      onError: () => {},
+      getMessageFallback: () => 'fallback',
+    });
+    for (const [key, expected] of [
+      ['minutes', '09:04'],
+      ['seconds', '09:04:05'],
+      ['one', '09:04:05.9'],
+      ['two', '09:04:05.98'],
+      ['three', '09:04:05.987'],
+      ['nested', '09:04:05.987'],
+    ]) {
+      assert.equal(t(key, args).replace(/[\u2068\u2069]/g, ''), expected, key);
+    }
+    for (const key of ['bad-zero', 'bad-four', 'bad-string', 'bad-fraction', 'bad-style']) {
+      assert.equal(t(key, args), 'fallback', key);
+    }
+    assert.equal(t('three', { date: '2025-01-15' }), 'fallback');
+  }
+});

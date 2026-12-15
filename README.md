@@ -732,7 +732,15 @@ their own semantics. Native Temporal objects retain Fluent's native handling.
 
 Both Fluent runtimes default to a medium date when no presentation fields
 are provided. An implicit default is not inherited as an explicit style by
-nested DATETIME calls. Explicit Intl component fields remain a Next extension.
+nested DATETIME calls. The portable Rust/Next time-only component subset is
+`hour` ("numeric" or "2-digit"), required `minute: "2-digit"`, optional
+`second: "2-digit"`, and optional integer `fractionalSecondDigits` from 1 to 3
+when seconds are selected. Use explicit `hourCycle` and an explicit zone for
+instant inputs. Components cannot be mixed with date/time style shortcuts.
+For example, `DATETIME($instant, hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: 3, hourCycle: "h23")`.
+Other Intl component combinations and localized time-zone names remain Next
+extensions. Locale data can differ between ICU4X and Intl; these shared options
+do not guarantee identical punctuation or spacing in every locale.
 For instant inputs specify the intended zone when portable output is required.
 Civil inputs cannot be zoned in either Fluent runtime; the direct Rust
 wall-time formatter is a separate API. Rust catalog identity strips Unicode
