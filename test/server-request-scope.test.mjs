@@ -231,3 +231,24 @@ test('instance formatters never invoke a foreign global request loader', async (
     server.setRequestConfig(previous ?? undefined);
   }
 });
+
+
+test('request-config and explicit translator catalogs reject FTL accessors before reading them', async () => {
+  const server = await import('../dist/server.js');
+  const previous = server.getRequestConfig();
+  let reads = 0;
+  const accessor = [];
+  Object.defineProperty(accessor, 0, {
+    get() { reads++; return 'title = Unexpected'; },
+  });
+  try {
+    server.setRequestConfig(async () => ({ locale: 'en', messages: accessor }));
+    await assert.rejects(server.getTranslations({ locale: 'en' }), /own FTL source strings/);
+    await assert.rejects(server.getTranslations({ locale: 'en', messages: accessor }), /own FTL source strings/);
+    server.setRequestConfig(async () => ({ locale: 'en', messages: 'title = OK', fallbackMessages: accessor }));
+    await assert.rejects(server.getTranslations({ locale: 'en' }), /own FTL source strings/);
+    assert.equal(reads, 0);
+  } finally {
+    server.setRequestConfig(previous ?? undefined);
+  }
+});

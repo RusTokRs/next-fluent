@@ -201,3 +201,21 @@ test('low-level bundle cache normalizes locale aliases and snapshots source arra
   }
   assert.throws(() => getCachedFluentBundle('../outside', 'msg = Invalid'), /Invalid Fluent bundle locale/);
 });
+
+
+test('public catalog normalization rejects FTL accessors without invoking them', async () => {
+  const { isFluentSourceArray, toFluentSource } = await import('../dist/catalog.js');
+  let reads = 0;
+  const accessor = [];
+  Object.defineProperty(accessor, 0, {
+    get() { reads++; return 'title = Unexpected'; },
+  });
+  assert.equal(isFluentSourceArray(accessor), false);
+  assert.throws(() => toFluentSource(accessor), /own FTL source strings/);
+  assert.throws(() => createFluentBundle('en', accessor), /own FTL source strings/);
+  assert.equal(reads, 0);
+  const source = ['title = Original'];
+  const snapshot = toFluentSource(source);
+  source[0] = 'title = Changed';
+  assert.deepEqual(snapshot, ['title = Original']);
+});

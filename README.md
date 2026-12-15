@@ -429,7 +429,11 @@ Provider `now` changes are visible immediately, and recreating a Date with the
 same timestamp does not reset a running clock. Only positive integer update
 intervals up to 2,147,483,647 ms start a timer. `useMessages()` returns a detached,
 frozen snapshot of FTL source arrays; replace provider catalog props rather than
-mutating them in place. Without a provider, navigation uses its configured
+mutating them in place. Catalog normalization and server request configuration also
+reject sparse, inherited or accessor-backed FTL arrays before reading their values.
+Translator defaults are captured once (including Date values); explicit per-call
+arguments override defaults consistently across plain, rich, raw and attribute APIs.
+Without a provider, navigation uses its configured
 default locale, while standalone `useLocale()` still defaults to `en`.
 
 ### Rich Text & React Node Interpolation

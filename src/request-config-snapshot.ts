@@ -1,4 +1,4 @@
-import { isJsonCatalog } from './catalog';
+import { isJsonCatalog, toFluentSource } from './catalog';
 import type { Formats, RichTranslationValues } from './types';
 import { snapshotFallbackLocales, snapshotFluentFunctions, snapshotRichTranslationValues } from './translation-options';
 
@@ -39,7 +39,12 @@ function cloneCatalogValue(value: unknown, seen: WeakMap<object, unknown>): unkn
 
 function snapshotCatalogSource(value: unknown): unknown {
   if (typeof value === 'string') return value;
-  if (Array.isArray(value) || isJsonCatalog(value)) {
+  if (Array.isArray(value)) {
+    // A top-level catalog array is FTL, not arbitrary JSON. Validate before
+    // cloning so accessors cannot be materialized into apparently valid data.
+    return toFluentSource(value);
+  }
+  if (isJsonCatalog(value)) {
     return cloneCatalogValue(value, new WeakMap());
   }
   return value;

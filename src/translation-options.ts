@@ -14,19 +14,7 @@ interface TranslationOptions {
 /** Convert mutable catalog objects to a stable source and copy source arrays. */
 function snapshotMessageSource(source: MessageSource | undefined): MessageSource | undefined {
   if (source === undefined) return undefined;
-  const normalized = toFluentSource(source);
-  if (!Array.isArray(normalized)) return normalized;
-
-  const entries: readonly unknown[] = normalized;
-  const snapshot: string[] = [];
-  for (let index = 0; index < entries.length; index++) {
-    const entry = entries[index];
-    if (!Object.hasOwn(entries, index) || typeof entry !== 'string') {
-      throw new TypeError('[next-fluent] Catalog source arrays must contain only own FTL source strings.');
-    }
-    snapshot.push(entry);
-  }
-  return snapshot;
+  return toFluentSource(source);
 }
 
 /** Validate a single fallback tag without changing its loader-facing spelling. */

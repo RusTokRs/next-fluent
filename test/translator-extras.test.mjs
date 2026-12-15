@@ -173,3 +173,45 @@ test('CURRENCY and PERCENT retain huge bigint values instead of rounding or rend
     }).format(value));
   }
 });
+
+
+test('all translator render modes capture the same defaults and honor explicit overrides', () => {
+  const defaults = { name: 'Ada', at: new Date('2024-03-01T12:00:00Z') };
+  const errors = [];
+  const t = createTranslator(createFluentBundle('en', [
+    'field = { $name }\n    .label = { $name }',
+    'when = { DATETIME($at, year: "numeric", timeZone: "UTC") }',
+  ], { useIsolating: false }), {
+    defaultTranslationValues: defaults,
+    onError: (error) => errors.push(error),
+  });
+  defaults.name = 'Grace';
+  defaults.at.setUTCFullYear(2030);
+  assert.equal(t('field'), 'Ada');
+  assert.equal(t.raw('field'), 'Ada');
+  assert.equal(t.plain('field'), 'Ada');
+  assert.equal(t.rich('field'), 'Ada');
+  assert.deepEqual(t.attrs('field'), { label: 'Ada' });
+  assert.equal(t('when'), '2024');
+  assert.equal(t.plain('when'), '2024');
+  assert.equal(t('field', { name: 'Lin' }), 'Lin');
+  assert.equal(t.plain('field', { name: 'Lin' }), 'Lin');
+  assert.notEqual(t('field', { name: null }), 'Ada');
+  assert.notEqual(t.raw('field', { name: null }), 'Ada');
+  assert.notEqual(t.plain('field', { name: null }), 'Ada');
+  assert.deepEqual(t.attrs('field', { name: null }), {});
+  assert.ok(errors.some((error) => error.code === FluentErrorCode.INVALID_ARGUMENT));
+});
+
+test('fallback messages and attributes use their own locale for plural rules', () => {
+  const ru = createFluentBundle('ru', 'item = Товар', { useIsolating: false });
+  const en = createFluentBundle('en', [
+    'count = { $n ->\n    [one] One item\n   *[other] Many items\n}',
+    'item = Item\n    .label = { $n ->\n        [one] One item\n       *[other] Many items\n    }',
+  ], { useIsolating: false });
+  const t = createTranslator(ru, { fallbackBundle: en });
+  // Russian selects "one" for 21; English selects "other".
+  assert.equal(t('count', { n: 21 }), 'Many items');
+  assert.equal(t('item.label', { n: 21 }), 'Many items');
+  assert.deepEqual(t.attrs('item', { n: 21 }), { label: 'Many items' });
+});

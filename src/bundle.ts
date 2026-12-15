@@ -25,6 +25,7 @@ import {
   type CreateFluentBundleOptions,
 } from './cache';
 import { clearFunctionsCache } from './functions';
+import { snapshotRichTranslationValues } from './translation-options';
 import {
   FluentErrorCode,
   FluentError,
@@ -259,7 +260,13 @@ export function createTranslator(
   }
 
   const report = createErrorReporter({ onError, getMessageFallback, debug });
-  const defaults = buildFluentArgs(defaultTranslationValues);
+  const defaults = snapshotRichTranslationValues(defaultTranslationValues);
+
+  // Merge the original values before conversion. An explicit unsupported value
+  // must not silently resurrect a default, and every rendering mode must see
+  // the same snapshot (including Date-valued defaults).
+  const mergeValues = (values?: RichTranslationValues): RichTranslationValues | undefined =>
+    defaults || values ? { ...defaults, ...values } : undefined;
 
   const bundleLocale = (targetBundle: FluentBundle): string | undefined =>
     targetBundle.locales?.[0];
@@ -323,20 +330,12 @@ export function createTranslator(
     rejectedArgs: readonly string[],
     markup?: RichMarkupContext
   ): string => {
-    // Rich/plain callers already merged defaults before assigning provenance.
-    const mergedArgs = markup ? args :
-      Object.keys(defaults.args).length > 0 || Object.keys(args ?? {}).length > 0
-        ? Object.assign(Object.create(null) as FluentArgs, defaults.args, args)
-        : undefined;
-    const rejected = markup ? (rejectedArgs.length ? rejectedArgs : undefined) :
-      defaults.rejected.length > 0 || rejectedArgs.length > 0
-        ? [...defaults.rejected, ...rejectedArgs]
-        : undefined;
+    const rejected = rejectedArgs.length > 0 ? rejectedArgs : undefined;
     const candidates = buildKeyCandidates(namespace, key, { strictNamespace });
 
     for (const b of allBundles) {
       for (const candidate of candidates) {
-        const formatted = formatCandidate(b, candidate, mergedArgs, markup);
+        const formatted = formatCandidate(b, candidate, args, markup);
         if (formatted.kind === 'error') {
           // Never expose Fluent's partially formatted output. A message that
           // exists but cannot be formatted is a terminal resolution failure
@@ -369,7 +368,7 @@ export function createTranslator(
     // Plain `t()` interpolations may contain React elements only by mistake —
     // resolve them to tokens first so a clear error can be raised, instead of
     // leaking placeholder tokens into strings or failing deep inside Fluent.
-    const built = buildFluentArgs(args);
+    const built = buildFluentArgs(mergeValues(args));
     const formatted = formatKey(key, built.args, built.rejected);
     if (formatted.includes(REACT_ELEMENT_TOKEN_PREFIX)) {
       const fallbackKey = namespace ? `${namespace}.${key}` : key;
@@ -458,15 +457,11 @@ export function createTranslator(
   };
 
   tFn.raw = ((key: string, args?: FluentArgs): string[] | string => {
-    const built = buildFluentArgs(args);
-    const mergedArgs =
-      Object.keys(defaults.args).length > 0 || Object.keys(built.args).length > 0
-        ? Object.assign(Object.create(null) as FluentArgs, defaults.args, built.args)
-        : undefined;
+    const built = buildFluentArgs(mergeValues(args));
     const candidates = buildKeyCandidates(namespace, key, { strictNamespace });
     for (const b of allBundles) {
       for (const candidate of candidates) {
-        const res = getRawValue(b, candidate, mergedArgs);
+        const res = getRawValue(b, candidate, built.args);
         if (res !== null && res !== undefined) return res;
       }
     }
@@ -475,10 +470,7 @@ export function createTranslator(
   });
 
   tFn.rich = (key: string, values?: RichTranslationValues): React.ReactNode => {
-    const mergedValues =
-      defaultTranslationValues || values
-        ? { ...(defaultTranslationValues ?? {}), ...(values ?? {}) }
-        : undefined;
+    const mergedValues = mergeValues(values);
 
     const markup = createRichMarkupContext();
     const built = buildFluentArgs(mergedValues, markup);
@@ -498,11 +490,7 @@ export function createTranslator(
    * attributes, where invisible characters are a bug rather than a feature.
    */
   tFn.attrs = ((key: string, args?: FluentArgs): Record<string, string> => {
-    const built = buildFluentArgs(args);
-    const mergedArgs =
-      Object.keys(defaults.args).length > 0 || Object.keys(built.args).length > 0
-        ? Object.assign(Object.create(null) as FluentArgs, defaults.args, built.args)
-        : undefined;
+    const built = buildFluentArgs(mergeValues(args));
     const candidates = buildKeyCandidates(namespace, key, { strictNamespace });
     const seenAttributes = new Set<string>();
     const result: Array<[string, string]> = [];
@@ -522,7 +510,7 @@ export function createTranslator(
           seenAttributes.add(attrKey);
 
           const attributeErrors: Error[] = [];
-          const formatted = b.formatPattern(pattern, mergedArgs, attributeErrors);
+          const formatted = b.formatPattern(pattern, built.args, attributeErrors);
           if (attributeErrors.length > 0) {
             errorBundle ??= b;
             errors.push(...attributeErrors);
@@ -545,7 +533,7 @@ export function createTranslator(
     if (errors.length > 0) {
       // A present attribute that fails formatting is terminal, rather than
       // silently replaced by a lower-priority locale.
-      const unsupported = [...defaults.rejected, ...built.rejected];
+      const unsupported = built.rejected;
       report(
         unsupported.length > 0
           ? {
@@ -584,7 +572,7 @@ export function createTranslator(
    */
   tFn.plain = ((key: string, args?: FluentArgs): string => {
     const markup = createRichMarkupContext();
-    const built = buildFluentArgs({ ...defaultTranslationValues, ...args }, markup);
+    const built = buildFluentArgs(mergeValues(args), markup);
     return markup.plain(formatKey(key, built.args, built.rejected, markup));
   });
 

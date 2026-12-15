@@ -44,13 +44,23 @@ export function isJsonCatalog(value: unknown): value is JsonCatalog {
 }
 
 /** Runtime guard for arrays of FTL source strings, including readonly arrays. */
-export function isFluentSourceArray(value: unknown): value is readonly string[] {
+// Validate and optionally copy the exact own data entries. Never execute
+// caller getters or array methods while checking an FTL source.
+function readFluentSourceArray(value: unknown, snapshot?: string[]): boolean {
   if (!Array.isArray(value)) return false;
-  const items: readonly unknown[] = value;
-  for (let index = 0; index < items.length; index++) {
-    if (!Object.hasOwn(items, index) || typeof items[index] !== 'string') return false;
+  const length: unknown = Object.getOwnPropertyDescriptor(value, 'length')?.value;
+  if (typeof length !== 'number') return false;
+  for (let index = 0; index < length; index++) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+    const entry: unknown = descriptor && 'value' in descriptor ? descriptor.value : undefined;
+    if (typeof entry !== 'string') return false;
+    snapshot?.push(entry);
   }
   return true;
+}
+
+export function isFluentSourceArray(value: unknown): value is readonly string[] {
+  return readFluentSourceArray(value);
 }
 
 function invalid(message: string, key = '<catalog>'): FluentError {
@@ -327,13 +337,16 @@ export function jsonToFluent(catalog: unknown): string {
 
 /**
  * Normalizes any accepted catalog shape to what a `FluentBundle` can consume.
- * JSON objects are converted; strings and arrays pass through untouched.
+ * JSON objects are converted; FTL arrays become independent data snapshots.
  */
 export function toFluentSource(messages: MessageSource): string | readonly string[] {
   if (typeof messages === 'string') return messages;
-  if (isFluentSourceArray(messages)) return messages;
   if (Array.isArray(messages)) {
-    throw invalid('Catalog arrays must contain only FTL source strings.');
+    const snapshot: string[] = [];
+    if (!readFluentSourceArray(messages, snapshot)) {
+      throw invalid('Catalog arrays must contain only own FTL source strings.');
+    }
+    return snapshot;
   }
   if (isPlainObject(messages)) return jsonToFluent(messages);
   throw invalid(
