@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { FluentProvider, useNow, useTranslations, useMessages, useLocale } from '../dist/client.js';
+import { FluentProvider, useNow, useTranslations, useMessages, useLocale, useFormatter } from '../dist/client.js';
 import { createNavigation } from '../dist/navigation.js';
 import { createFluentBundle } from '../dist/bundle.js';
 
@@ -132,4 +132,42 @@ test('nested providers keep their own time, locale and catalog snapshots', () =>
       React.createElement(FluentProvider, { locale: 'de', messages: 'msg = Inner', now: new Date(84) }, React.createElement(Read)),
       React.createElement(Read)));
   assert.equal(renderToStaticMarkup(tree), '<output>en:42:Outer</output><output>de:84:Inner</output><output>en:42:Outer</output>');
+});
+
+
+test('provider snapshots defaults, formats and instant before rendering siblings', () => {
+  const now = new Date('2024-03-01T12:00:00Z');
+  const defaults = { name: 'Ada' };
+  const formats = { number: { price: { style: 'currency', currency: 'USD' } } };
+  function MutateProps() {
+    now.setUTCFullYear(2030);
+    defaults.name = 'Grace';
+    formats.number.price.currency = 'EUR';
+    return null;
+  }
+  function Read() {
+    const t = useTranslations();
+    const formatter = useFormatter();
+    return React.createElement('output', null,
+      t('hello') + '|' + useNow().getUTCFullYear() + '|' + formatter.number(12, 'price'));
+  }
+  const tree = React.createElement(FluentProvider, {
+    locale: 'en-US', messages: 'hello = { $name }', now, timeZone: 'UTC',
+    defaultTranslationValues: defaults, formats, useIsolating: false,
+  }, React.createElement(React.Fragment, null, React.createElement(MutateProps), React.createElement(Read)));
+  assert.equal(renderToStaticMarkup(tree), '<output>Ada|2024|$12.00</output>');
+});
+
+test('provider rejects invalid instants and reads function entries only once per render', () => {
+  assert.throws(() => renderToStaticMarkup(React.createElement(FluentProvider,
+    { locale: 'en', messages: '', now: new Date(NaN) }, null)), /now.*valid Date/);
+  let reads = 0;
+  const functions = { get MARKER() { return ++reads === 1 ? () => 'first' : () => 'second'; } };
+  function Read() {
+    return React.createElement('output', null, useTranslations()('marker'));
+  }
+  const markup = renderToStaticMarkup(React.createElement(FluentProvider,
+    { locale: 'en', messages: 'marker = { MARKER() }', functions }, React.createElement(Read)));
+  assert.equal(markup, '<output>first</output>');
+  assert.equal(reads, 1);
 });

@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed (Provider and request snapshot consistency)
+
+- Detach provider defaults and named formats, store an immutable clock instant, and capture function entries once per render. Use the active request's defaults in the serializable configuration snapshot with the same locale and revision checks as server translators; preserve side-query isolation.
+
 ### Fixed (SSR configuration generations and function ownership)
 
 - Include the request locale revision in React request-config memoization, so a locale ABA switch cannot reuse a previous generation's catalog snapshot. Keep loaded fallback functions locale-local unless explicitly overridden per call, and capture the bundle cache's function table and bypass option once.

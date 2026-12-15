@@ -8,6 +8,9 @@ export default setRequestConfig(({ locale }) => {
     const revision = getRequestStore().localeRevision ?? 0;
     return { locale: resolvedLocale, messages: ['hello = Revision ' + revision] };
   }
+  if (resolvedLocale === 'en-x-ctx') {
+    return { locale: resolvedLocale, messages: ['hello = Hello { $appName }'] };
+  }
   if (resolvedLocale === 'en-x-snap') {
     return {
       locale: 'fr',

@@ -32,6 +32,25 @@ export default async function ResolvedLocaleProbe() {
       data-instance-global-before={globalBefore} data-instance-pinned={pinned}>instance isolation</main>;
   }
 
+  if (probe === 'provider-defaults') {
+    setRequestLocale('en-x-ctx', ['en-x-ctx']);
+    const store = getRequestStore();
+    store.defaultTranslationValues = { appName: 'Ambient' };
+    store.formats = { number: { price: { style: 'currency', currency: 'USD' } } };
+    store.useIsolating = false;
+    store.strictNamespace = true;
+    const snapshot = await getRequestConfigSnapshot('en-x-ctx');
+    const t = await getTranslations();
+    const side = await getRequestConfigSnapshot('en-x-fmt');
+    return <main data-provider-default={String(snapshot.defaultTranslationValues?.appName)}
+      data-provider-format={snapshot.formats?.number?.price?.currency}
+      data-provider-isolating={String(snapshot.useIsolating)}
+      data-provider-strict={String(snapshot.strictNamespace)}
+      data-provider-translation={t('hello')}
+      data-provider-side-isolated={String(side.defaultTranslationValues === undefined && side.formats === undefined &&
+        side.useIsolating === undefined && side.strictNamespace === undefined)}>provider defaults</main>;
+  }
+
   if (probe === 'snapshot') {
     setRequestLocale('en-x-snap', ['en-x-snap']);
     const snapshot = await getRequestConfigSnapshot('en-x-snap');

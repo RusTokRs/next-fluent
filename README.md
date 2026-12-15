@@ -433,6 +433,10 @@ mutating them in place. Catalog normalization and server request configuration a
 reject sparse, inherited or accessor-backed FTL arrays before reading their values.
 Translator defaults are captured once (including Date values); explicit per-call
 arguments override defaults consistently across plain, rich, raw and attribute APIs.
+Provider defaults and named formats are detached on prop changes; replace these
+objects instead of mutating them. The clock stores a numeric instant and rejects
+invalid dates. The active server request snapshot inherits the same request-store
+defaults as server translators and formatters; side-locale snapshots never do.
 Without a provider, navigation uses its configured
 default locale, while standalone `useLocale()` still defaults to `en`.
 

@@ -636,9 +636,17 @@ async function readConfigSnapshot(
   }
   return {
     ...result,
-    defaultTranslationValues: snapshotRichTranslationValues(result.defaultTranslationValues),
+    // Match getTranslations/getFormatter: only the active locale and current
+    // config generation can inherit request-store defaults.
+    defaultTranslationValues: snapshotRichTranslationValues(
+      result.defaultTranslationValues ?? (belongsToRequest ? store.defaultTranslationValues : undefined)
+    ),
     functions: result.functions ? { ...result.functions } : undefined,
-    formats: cloneFormats(result.formats),
+    formats: cloneFormats(result.formats ?? (belongsToRequest ? store.formats : undefined)),
+    useIsolating: result.useIsolating ?? (belongsToRequest ? store.useIsolating : undefined),
+    strictNamespace: result.strictNamespace ?? (belongsToRequest ? store.strictNamespace : undefined),
+    onError: result.onError ?? (belongsToRequest ? store.onError : undefined),
+    getMessageFallback: result.getMessageFallback ?? (belongsToRequest ? store.getMessageFallback : undefined),
     locale,
     timeZone,
     now,

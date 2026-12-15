@@ -341,6 +341,23 @@ async function checkLocaleDetection(base, output) {
     throw new Error(`Resolved-locale formatter/translator borrowed active-locale defaults.\n${formatterHtml.slice(0, 1000)}\n${output}`);
   }
 
+  const providerProbe = await fetch(`${base}/probe/override`, {
+    redirect: 'manual',
+    headers: { 'x-probe-resolved-locale': 'provider-defaults' },
+  });
+  const providerHtml = await providerProbe.text();
+  const providerMarkers = [
+    'data-provider-default="Ambient"',
+    'data-provider-format="USD"',
+    'data-provider-isolating="false"',
+    'data-provider-strict="true"',
+    'data-provider-translation="Hello Ambient"',
+    'data-provider-side-isolated="true"',
+  ];
+  if (providerProbe.status !== 200 || providerMarkers.some((marker) => !providerHtml.includes(marker))) {
+    throw new Error(`Provider snapshot disagrees with server request defaults.\n${providerHtml.slice(0, 1000)}\n${output}`);
+  }
+
   const changeProbe = await fetch(`${base}/probe/override`, {
     redirect: 'manual',
     headers: { 'x-probe-resolved-locale': 'locale-change' },

@@ -18,7 +18,9 @@ import type {
 } from './types';
 import { createFluentBundle, createTranslator } from './bundle';
 import { warnAboutDroppedEntries } from './catalog-integrity';
-import { isFluentSourceArray, isJsonCatalog, jsonToFluent, type MessageSource } from './catalog';
+import { isFluentSourceArray, isJsonCatalog, toFluentSource, type MessageSource } from './catalog';
+import { snapshotRichTranslationValues } from './translation-options';
+import { cloneFormats } from './request-config-snapshot';
 import { createFormatter } from './formatter';
 import { resolveLocalizedPathname, switchLocaleHref } from './nav-url';
 import type { LocalizedLinkConfig, NavigationHref } from './types';
@@ -34,7 +36,7 @@ interface FluentContextValue {
   fallbackBundle: FluentBundle | null;
   fallbackBundles?: readonly FluentBundle[];
   timeZone?: string;
-  now?: Date;
+  now?: number;
   functions?: Record<string, FluentFunction>;
   defaultTranslationValues?: RichTranslationValues;
   debug?: boolean;
@@ -75,17 +77,18 @@ function useStableFunctions(
   }
 
   const keys = Object.keys(functions).sort();
+  const values = keys.map((key) => functions[key]);
   const current = ref.current;
   if (
     current &&
     current.keys.length === keys.length &&
-    keys.every((key, index) => current.keys[index] === key && current.values[index] === functions[key])
+    keys.every((key, index) => current.keys[index] === key && current.values[index] === values[index])
   ) {
     return current.stable;
   }
 
-  const stable = { ...functions };
-  ref.current = { keys, values: keys.map((key) => functions[key]), stable };
+  const stable = Object.freeze(Object.fromEntries(keys.map((key, index) => [key, values[index]])));
+  ref.current = { keys, values, stable };
   return stable;
 }
 
@@ -111,25 +114,10 @@ function normalizeProviderSource(
 ): string | readonly string[] | FluentBundle | undefined {
   if (source === undefined) return undefined;
   if (Array.isArray(source)) {
-    // Read own data descriptors instead of indexing the caller's array:
-    // getters can otherwise run twice (validation + snapshot) and return
-    // different catalogs, and inherited/sparse entries must never be copied.
-    const length: unknown = Object.getOwnPropertyDescriptor(source, 'length')?.value;
-    if (typeof length !== 'number') {
-      throw new TypeError('[next-fluent] Catalog arrays must contain only FTL source strings.');
-    }
-    const snapshot: string[] = [];
-    for (let index = 0; index < length; index++) {
-      const descriptor = Object.getOwnPropertyDescriptor(source, String(index));
-      const entry: unknown = descriptor && 'value' in descriptor ? descriptor.value : undefined;
-      if (typeof entry !== 'string') {
-        throw new TypeError('[next-fluent] Catalog arrays must contain only own FTL source strings.');
-      }
-      snapshot.push(entry);
-    }
-    return Object.freeze(snapshot);
+    const snapshot = toFluentSource(source);
+    return typeof snapshot === 'string' ? snapshot : Object.freeze(snapshot);
   }
-  return isJsonCatalog(source) ? jsonToFluent(source) : source;
+  return isJsonCatalog(source) ? toFluentSource(source) : source;
 }
 
 function isFluentBundleArray(
@@ -203,7 +191,13 @@ export function FluentProvider({
   );
 
   const stableFunctions = useStableFunctions(functions);
-
+  const stableDefaults = useMemo(() => snapshotRichTranslationValues(defaultTranslationValues), [defaultTranslationValues]);
+  const stableFormats = useMemo(() => cloneFormats(formats), [formats]);
+  // Store the immutable instant rather than a mutable Date from props.
+  const nowInstant = now?.getTime();
+  if (nowInstant !== undefined && !Number.isFinite(nowInstant)) {
+    throw new Error('[next-fluent] Provider "now" must be a valid Date.');
+  }
 
   const bundle = useMemo<FluentBundle | null>(() => {
     if (normalizedMessages === undefined) return null;
@@ -265,12 +259,12 @@ export function FluentProvider({
       fallbackBundle,
       fallbackBundles: resolvedFallbackBundles,
       timeZone,
-      now,
+      now: nowInstant,
       functions: stableFunctions,
-      defaultTranslationValues,
+      defaultTranslationValues: stableDefaults,
       debug,
       strictNamespace,
-      formats,
+      formats: stableFormats,
       onError,
       getMessageFallback,
     }),
@@ -282,12 +276,12 @@ export function FluentProvider({
       fallbackBundle,
       resolvedFallbackBundles,
       timeZone,
-      now,
+      nowInstant,
       stableFunctions,
-      defaultTranslationValues,
+      stableDefaults,
       debug,
       strictNamespace,
-      formats,
+      stableFormats,
       onError,
       getMessageFallback,
     ]
@@ -332,7 +326,7 @@ export function useFormatter(): Formatter {
 
 export function useNow(options?: { updateInterval?: number }): Date {
   const context = useContext(FluentContext);
-  const seed = context.now?.getTime();
+  const seed = context.now;
   // Compare instants, not Date identities. Recreating the same Date prop
   // must not reset a running clock. New provider instants are visible in
   // the render that receives them, not only after an effect.
