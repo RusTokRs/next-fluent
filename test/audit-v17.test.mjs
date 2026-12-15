@@ -94,10 +94,10 @@ test('V17-01: t.attrs and t() classify the same message and the same error alike
   assert.equal(viaKey.code, 'INVALID_ARGUMENT');
   assert.equal(viaAttrs.code, viaKey.code, 'one message must not be reported two ways');
   assert.deepEqual(viaAttrs.cause.unsupportedArguments, viaKey.cause.unsupportedArguments);
-  // `t()` formats one pattern, `t.attrs` both attributes — the codes and the
-  // named argument match, the raw error count is not the same measurement.
+  // Both modes stop at the first formatting error. Aggregate attributes
+  // must not evaluate later callbacks after a failed pattern.
   assert.equal(viaKey.cause.errors.length, 1);
-  assert.equal(viaAttrs.cause.errors.length, 2);
+  assert.equal(viaAttrs.cause.errors.length, 1);
 });
 
 test('V17-01: a real formatting error is still reported as one', () => {

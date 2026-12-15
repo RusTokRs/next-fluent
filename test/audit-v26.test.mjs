@@ -26,7 +26,7 @@ test('V26-02 sparse catalog and locale arrays are rejected instead of silently s
   catalogSources[0] = 'greeting = Hello';
   assert.throws(
     () => createFluentBundle('en', catalogSources),
-    /Catalog arrays must contain only FTL source strings/
+    /Catalog arrays must contain only own FTL source strings/
   );
 
   const locales = new Array(2);

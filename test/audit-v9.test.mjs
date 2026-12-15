@@ -313,7 +313,7 @@ test('V8-08: an unknown zone is still reported as such', () => {
   const warnings = captureWarnings(() => {
     const formatter = createFormatter({ locale: 'en-GB', timeZone: 'Mars/Olympus' });
     const out = formatter.dateTime(new Date('2026-01-02T03:04:05Z'), { dateStyle: 'short' });
-    assert.equal(out, '02/01/2026', 'the retry without the zone still renders localized text');
+    assert.equal(out, '2026-01-02T03:04:05.000Z', 'an invalid explicit zone must not fall back to the host zone');
   });
   assert.equal(warnings.length, 1, warnings.join('\n'));
   assert.match(warnings[0], /Unknown time zone "Mars\/Olympus"/);

@@ -88,7 +88,8 @@ test('formatter has deterministic fallbacks when Intl refuses values after const
     valueOf() { throw new Error('cannot coerce date'); }
   }
   const instant = new NonCoercibleDate('2026-01-02T03:04:05.000Z');
-  assert.equal(formatter.dateTime(instant), '2026-01-02T03:04:05.000Z');
+  // Snapshot the Date's internal instant without calling a hostile valueOf.
+  assert.equal(formatter.dateTime(instant), new Intl.DateTimeFormat('en', { timeZone: 'UTC' }).format(new Date('2026-01-02T03:04:05.000Z')));
   assert.equal(formatter.number(Symbol('number')), 'Symbol(number)');
   assert.equal(formatter.relativeTime(2, 'invalid-unit'), '2 invalid-unit');
 });

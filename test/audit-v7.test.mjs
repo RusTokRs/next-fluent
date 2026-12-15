@@ -117,7 +117,7 @@ test('V6-02: numeric ports are honoured, everything else is rejected', () => {
 // ---------------------------------------------------------------------------
 // V6-03: an unknown timeZone silently produced ISO strings
 // ---------------------------------------------------------------------------
-test('V6-03: an unknown timeZone is reported and still formats locally', () => {
+test('V6-03: an unknown timeZone is reported and preserves the UTC instant', () => {
   clearFormatterCache();
   const formatter = createFormatter({ locale: 'en', timeZone: 'Not/AZone' });
   const warnings = captureWarnings(() => {
@@ -132,8 +132,7 @@ test('V6-03: an unknown timeZone is reported and still formats locally', () => {
     const first = formatter.dateTime(new Date('2026-01-02T03:04:05Z'), options);
     const second = formatter.dateTime(new Date('2026-01-02T03:04:05Z'), options);
     assert.equal(first, second);
-    assert.ok(!first.includes('.000Z'), `fell back to ISO output: ${first}`);
-    assert.match(first, /2026/);
+    assert.equal(first, '2026-01-02T03:04:05.000Z');
   });
   assert.equal(warnings.filter((w) => w.includes('Unknown time zone')).length, 1, warnings.join('\n'));
 });
@@ -167,7 +166,7 @@ test('V6-03: a per-call timeZone is validated as well', () => {
       timeZone: 'Bogus/Zone',
       dateStyle: 'short',
     });
-    assert.ok(!out.includes('.000Z'), out);
+    assert.equal(out, '2026-01-02T03:04:05.000Z');
   });
   assert.equal(warnings.filter((w) => w.includes('Bogus/Zone')).length, 1, warnings.join('\n'));
 });

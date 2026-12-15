@@ -1,6 +1,6 @@
 import { FluentBundle, FluentResource, FluentNumber, FluentNone, FluentType, type FluentFunction } from '@fluent/bundle';
 import { createDefaultFunctions } from './functions';
-import { ScopedFluentBundle } from './fluent-resolver';
+import { ScopedFluentBundle, SELECT_GUARD, VALUE_GUARD } from './fluent-resolver';
 import { stripCatalogBom } from './catalog';
 import { checkFtlDepth, checkSourceEnvelope, MAX_FTL_RESOURCES, resourceBytes } from './catalog-limits';
 import { canonicalizeLocale } from './utils';
@@ -154,8 +154,6 @@ function sameSource(a: string | readonly string[], b: string | readonly string[]
 // unlike the source-preserving CLI parser. Validate the parsed domain and
 // guard selection (including nested/term/custom function selectors) without
 // adding the full reference parser to browser bundles.
-const SELECT_GUARD = '#next-fluent-numeric-selector';
-const VALUE_GUARD = '#next-fluent-required-value';
 type RuntimePattern = NonNullable<FluentResource['body'][number]['value']>;
 type RuntimeExpression = Exclude<Extract<RuntimePattern, unknown[]>[number], string>;
 

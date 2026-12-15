@@ -135,7 +135,8 @@ interface Arguments {
 /** Helper: resolve arguments to a call expression. */
 function getArguments(
   scope: Scope,
-  args: Array<Expression | NamedArgument>
+  args: Array<Expression | NamedArgument>,
+  chargeStrings = true
 ): Arguments {
   const positional: Array<FluentValue> = [];
   const named = Object.create(null) as Record<string, FluentValue>;
@@ -143,7 +144,7 @@ function getArguments(
   for (const arg of args) {
     scope.consumeStep();
     const value = resolveExpression(scope, arg.type === "narg" ? arg.value : arg);
-    if (typeof value === "string") scope.chargeArgument(value);
+    if (chargeStrings && typeof value === "string") scope.chargeArgument(value);
     if (arg.type === "narg") named[arg.name] = value;
     else positional.push(value);
   }
@@ -316,9 +317,14 @@ function resolveFunctionReference(
   }
 
   try {
-    const resolved = getArguments(scope, args);
+    // Internal guards are identity checks, not user callbacks or new string
+    // materializations. Interpolation is already charged by the output
+    // writer; selector arguments still use the cumulative argument budget.
+    const interpolationGuard = name === VALUE_GUARD;
+    const internalGuard = interpolationGuard || name === SELECT_GUARD;
+    const resolved = getArguments(scope, args, !interpolationGuard);
     const value = func(resolved.positional, resolved.named);
-    if (typeof value === "string") scope.chargeArgument(value);
+    if (!internalGuard && typeof value === "string") scope.chargeArgument(value);
     return value;
   } catch (err) {
     scope.reportError(err);
@@ -498,6 +504,11 @@ class Scope {
   }
 }
 
+
+// These names cannot be authored by the FTL parser. Keep them shared with
+// cache.ts, which inserts the checks into the parsed runtime AST.
+export const SELECT_GUARD = '#next-fluent-numeric-selector';
+export const VALUE_GUARD = '#next-fluent-required-value';
 
 /** Only library-created bundles use this pinned resolver patch. */
 export class ScopedFluentBundle extends FluentBundle {

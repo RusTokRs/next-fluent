@@ -74,8 +74,8 @@ test('provider memoization does not trust a colliding 32-bit catalog hash', asyn
   assert.equal(createTranslator(bundleB)('msg'), 'C9FaoSyP');
 
   const implementation = FluentProvider.toString();
-  assert.match(implementation, /\[locale,\s*normalizedMessages,\s*stableFunctions,\s*useIsolating\]/);
-  assert.match(implementation, /\[fallbackLocale,\s*normalizedFallbackMessages,\s*stableFunctions,\s*useIsolating\]/);
+  assert.match(implementation, /\[locale,\s*normalizedMessages,\s*stableFunctions,\s*useIsolating,\s*timeZone\]/);
+  assert.match(implementation, /\[fallbackLocale,\s*normalizedFallbackMessages,\s*stableFunctions,\s*useIsolating,\s*timeZone\]/);
   assert.doesNotMatch(implementation, /computeSourceHash|bundleIdentity/);
 });
 

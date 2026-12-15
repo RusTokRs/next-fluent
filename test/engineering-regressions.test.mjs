@@ -140,7 +140,7 @@ test('JSON catalogs reject null and undefined message values and attributes', ()
 test('FTL source arrays reject non-string entries', () => {
   assert.throws(
     () => createFluentBundle('en', ['valid = yes', null]),
-    /Catalog arrays must contain only FTL source strings/
+    /Catalog arrays must contain only own FTL source strings/
   );
 });
 
