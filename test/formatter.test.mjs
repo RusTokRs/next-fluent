@@ -666,3 +666,44 @@ safe = Safe
   assert.equal(t('safe'), 'Safe');
   assert.equal(errors.length, 2);
 });
+
+test('non-hour timezone transitions and strict ISO boundaries preserve instants', async () => {
+  const { parseTemporalInput } = await import('../dist/temporal.js');
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const formatter = createFormatter('en-GB');
+  const cases = [
+    ['Australia/Lord_Howe', '2025-10-04T15:29:59.999999999Z', '5 October 2025', '01:59:59'],
+    ['Australia/Lord_Howe', '2025-10-04T15:30:00Z', '5 October 2025', '02:30:00'],
+    ['Australia/Lord_Howe', '2025-04-05T14:59:59Z', '6 April 2025', '01:59:59'],
+    ['Australia/Lord_Howe', '2025-04-05T15:00:00Z', '6 April 2025', '01:30:00'],
+    ['Pacific/Apia', '2011-12-30T09:59:59Z', '29 December 2011', '23:59:59'],
+    ['Pacific/Apia', '2011-12-30T10:00:00Z', '31 December 2011', '00:00:00'],
+  ];
+  for (const [zone, instant, date, time] of cases) {
+    const source = 'date = { DATETIME($instant, dateStyle: "long") }\n'
+      + 'time = { DATETIME($instant, timeStyle: "medium", hourCycle: "h23") }';
+    const t = createTranslator(createFluentBundle('en-GB', source, { timeZone: zone }), {
+      onError: () => {}, getMessageFallback: () => 'fallback',
+    });
+    assert.equal(t('date', { instant }), date);
+    assert.equal(t('time', { instant }), time);
+    assert.equal(formatter.dateTime(instant, { dateStyle: 'long', timeZone: zone }), date);
+    assert.equal(formatter.dateTime(instant, {
+      timeStyle: 'medium', hourCycle: 'h23', timeZone: zone,
+    }), time);
+    // Next requires an explicit instant for any zoned input, unlike Rust's
+    // unambiguous local-wall-time API. Neither silently resolves a gap/overlap.
+    const wall = zone === 'Pacific/Apia' ? '2011-12-30T12:00:00' : '2025-04-06T01:45:00';
+    assert.equal(t('time', { instant: wall }), 'fallback');
+  }
+  assert.equal(parseTemporalInput('2000-02-29').kind, 'date');
+  assert.equal(parseTemporalInput('2024-02-29T23:59:59.999999999Z').date.toISOString(),
+    '2024-02-29T23:59:59.999Z');
+  for (const invalid of [
+    '1900-02-29', '2100-02-29', '2024-02-29T23:59:60Z',
+    '2024-02-29T23:59:59-00:00', '0001-01-01T00:00:00+00:01',
+    '9999-12-31T23:59:59-00:01',
+  ]) {
+    assert.equal(parseTemporalInput(invalid), undefined, invalid);
+  }
+});
