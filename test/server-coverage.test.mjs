@@ -274,6 +274,15 @@ test('stored request locale resolution honours aliases and per-call allow-lists'
   assert.equal(resolveStoredRequestLocale('ru', ['en', 'ru']), 'ru');
   assert.equal(resolveStoredRequestLocale('ru', ['en', 'ru'], ['en', 'ru']), 'ru');
   assert.equal(resolveStoredRequestLocale('ru', ['en']), 'ru');
+  // Explicit private-use/extension tags are not language-negotiation input:
+  // they must not collapse to a configured base language such as "en".
+  assert.equal(resolveStoredRequestLocale('en-x-ctx', ['en', 'ru']), 'en-x-ctx');
+  assert.equal(resolveStoredRequestLocale('en-u-ca-gregory', ['en', 'ru']), 'en-u-ca-gregory');
+  assert.equal(resolveStoredRequestLocale('EN-x-CTX', ['en', 'ru']), 'en-x-ctx');
+  assert.throws(
+    () => resolveStoredRequestLocale('en-x-ctx', ['en', 'ru'], ['en', 'ru']),
+    /Unsupported request locale: en-x-ctx/
+  );
   assert.throws(
     () => resolveStoredRequestLocale('ru', ['en'], ['en']),
     /Unsupported request locale: ru/
