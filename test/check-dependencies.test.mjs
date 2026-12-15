@@ -47,3 +47,28 @@ test('check evaluates only effective reference definitions and detects duplicate
   ]);
   assert.equal(report.keyCount, 1);
 });
+
+test('private term graph validation does not export caller variables', async () => {
+  const { extractMessagesFromFtl } = await import('../dist/typegen.js');
+  // Mirrors the Rust regression for large private graphs. Terms must not
+  // inherit or export the public base schema as external caller requirements.
+  const names = Array.from({ length: 64 }, (_, i) => '{ $var-' + i + ' }').join(' ');
+  const terms = Array.from({ length: 4000 }, (_, i) => '-term-' + i + ' = { base }');
+  const source = ['base = ' + names, ...terms, 'public = { -term-0 }'].join('\n') + '\n';
+  const report = checkCatalogs({ en: source, fr: source });
+  assert.equal(report.keyCount, 2);
+  assert.deepEqual(report.issues, []);
+  const messages = new Map(extractMessagesFromFtl(source).map(message => [message.id, message]));
+  assert.equal(messages.size, 2);
+  assert.equal(messages.get('base').valueVariables.length, 64);
+  assert.deepEqual(messages.get('public').valueVariables, []);
+
+  const missing = checkCatalogs({ en: source + '-unused = { absent }\n' });
+  assert.deepEqual(missing.issues.map(issue => [issue.kind, issue.key]), [
+    ['missing-reference', '-unused'],
+  ]);
+  const cycle = checkCatalogs({ en: source + '-unused = { -unused }\n' });
+  assert.deepEqual(cycle.issues.map(issue => [issue.kind, issue.key]), [
+    ['cyclic-reference', '-unused'],
+  ]);
+});
