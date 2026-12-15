@@ -19,6 +19,8 @@ export { LRUCache };
 
 const MAX_RESOURCE_CACHE = 1000;
 const MAX_BUNDLE_CACHE = 500;
+// Source bytes are a conservative retention proxy, not a JS heap measurement.
+const MAX_CACHED_SOURCE_BYTES = 32 * 1024 * 1024;
 
 /**
  * Fast 32-bit FNV-1a hash without heap allocations (no BigInt).
@@ -59,15 +61,16 @@ export function computeSourceHash(source: string | readonly string[]): string {
   return `${source.length}:${totalLen}:${(combinedHash >>> 0).toString(16).padStart(8, '0')}`;
 }
 
-const resourceCache = new LRUCache<{ source: string; resource: FluentResource }>(MAX_RESOURCE_CACHE);
+const resourceCache = new LRUCache<{ source: string; resource: FluentResource }>(MAX_RESOURCE_CACHE, MAX_CACHED_SOURCE_BYTES);
 const bundleCache = new LRUCache<{
   source: string | readonly string[];
   bundle: FluentBundle;
-}>(MAX_BUNDLE_CACHE);
+}>(MAX_BUNDLE_CACHE, MAX_CACHED_SOURCE_BYTES);
 
 interface CachedBundle {
   source: string | readonly string[];
   bundle: FluentBundle;
+  sourceBytes: number;
 }
 
 /**
@@ -81,7 +84,8 @@ interface FunctionCacheBucket {
 }
 
 let functionBundleCaches = new WeakMap<object, FunctionCacheBucket>();
-const functionCacheIndex = new Map<string, WeakRef<FunctionCacheBucket>>();
+const functionCacheIndex = new Map<string, { bucket: WeakRef<FunctionCacheBucket>; sourceBytes: number }>();
+let functionCacheBytes = 0;
 let nextBucketIdentity = 0;
 
 const functionIdentities = new WeakMap<FluentFunction, number>();
@@ -91,7 +95,12 @@ function getFunctionSignature(
   functions: Record<string, FluentFunction>
 ): string | undefined {
   const entries: [string, number][] = [];
-  for (const name of Object.keys(functions).sort()) {
+  const names = Object.keys(functions);
+  if (names.length > 64) return undefined;
+  let keyLength = 0;
+  for (const name of names.sort()) {
+    keyLength += name.length;
+    if (keyLength > 4096) return undefined;
     const fn = functions[name];
     if (typeof fn !== 'function') return undefined;
     let identity = functionIdentities.get(fn);
@@ -101,7 +110,8 @@ function getFunctionSignature(
     }
     entries.push([name, identity]);
   }
-  return JSON.stringify(entries);
+  const signature = JSON.stringify(entries);
+  return signature.length <= 4096 ? signature : undefined;
 }
 
 function getFunctionBundleCache(functions: object): FunctionCacheBucket {
@@ -113,17 +123,23 @@ function getFunctionBundleCache(functions: object): FunctionCacheBucket {
   return bucket;
 }
 
-function touchFunctionCache(bucket: FunctionCacheBucket, key: string): void {
-  // The key includes the bucket identity, so separate tables never share
-  // a bundle even if their current function signatures are identical.
+function touchFunctionCache(bucket: FunctionCacheBucket, key: string, sourceBytes: number): void {
+  // The global index retains only a weak bucket reference and a byte charge.
+  // Replacing a colliding source or touching an existing hit must not double
+  // charge the key. Dead weak entries may be charged until evicted or cleared.
+  const previous = functionCacheIndex.get(key);
+  if (previous) functionCacheBytes -= previous.sourceBytes;
   functionCacheIndex.delete(key);
-  functionCacheIndex.set(key, new WeakRef(bucket));
-  if (functionCacheIndex.size > MAX_BUNDLE_CACHE) {
+  functionCacheIndex.set(key, { bucket: new WeakRef(bucket), sourceBytes });
+  functionCacheBytes += sourceBytes;
+  while (functionCacheIndex.size > MAX_BUNDLE_CACHE ||
+         functionCacheBytes > MAX_CACHED_SOURCE_BYTES) {
     const oldest = functionCacheIndex.keys().next().value;
-    if (oldest !== undefined) {
-      functionCacheIndex.get(oldest)?.deref()?.entries.delete(oldest);
-      functionCacheIndex.delete(oldest);
-    }
+    if (oldest === undefined) break;
+    const entry = functionCacheIndex.get(oldest)!;
+    entry.bucket.deref()?.entries.delete(oldest);
+    functionCacheBytes -= entry.sourceBytes;
+    functionCacheIndex.delete(oldest);
   }
 }
 
@@ -265,12 +281,12 @@ function validatedResource(source: string): FluentResource {
 
 export function getOrCreateResource(source: string): FluentResource {
   const normalized = stripCatalogBom(source);
-  resourceBytes(normalized);
+  const sourceBytes = resourceBytes(normalized);
   const hash = `${normalized.length}:${fnv1a32(normalized)}`;
   const cached = resourceCache.get(hash);
   if (cached?.source === normalized) return cached.resource;
   const res = validatedResource(normalized);
-  resourceCache.set(hash, { source: normalized, resource: res });
+  resourceCache.set(hash, { source: normalized, resource: res }, sourceBytes);
   return res;
 }
 
@@ -284,7 +300,7 @@ export function getCachedFluentBundle(
   const canonicalLocale = canonicalizeLocale(locale);
   if (!canonicalLocale) throw new Error('[next-fluent] Invalid Fluent bundle locale.');
   const ftlSource = normalizeSource(rawSource);
-  checkSourceEnvelope(ftlSource);
+  const sourceBytes = checkSourceEnvelope(ftlSource);
   const useIsolating = options.useIsolating ?? true;
   const timeZone = options.timeZone;
   if (timeZone !== undefined && typeof timeZone !== 'string') {
@@ -312,7 +328,7 @@ export function getCachedFluentBundle(
     ? undefined
     : bucket ? bucket.entries.get(cacheKey) : bundleCache.get(cacheKey);
   if (cached && sameSource(cached.source, ftlSource)) {
-    if (bucket) touchFunctionCache(bucket, cacheKey);
+    if (bucket) touchFunctionCache(bucket, cacheKey, sourceBytes);
     return cached.bundle;
   }
 
@@ -347,12 +363,12 @@ export function getCachedFluentBundle(
   }
 
   if (cacheEnabled) {
-    const entry = { source: ftlSource, bundle };
+    const entry = { source: ftlSource, bundle, sourceBytes };
     if (bucket) {
       bucket.entries.set(cacheKey, entry);
-      touchFunctionCache(bucket, cacheKey);
+      touchFunctionCache(bucket, cacheKey, sourceBytes);
     } else {
-      bundleCache.set(cacheKey, entry);
+      bundleCache.set(cacheKey, entry, sourceBytes);
     }
   }
 
@@ -364,6 +380,7 @@ export function clearBundleCache(): void {
   // Live function tables must not retain old bundles after a clear.
   functionBundleCaches = new WeakMap();
   functionCacheIndex.clear();
+  functionCacheBytes = 0;
   resourceCache.clear();
   bundleCache.clear();
 }

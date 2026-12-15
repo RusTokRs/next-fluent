@@ -315,3 +315,55 @@ test('ordinary catalog and parsed resource caches evict independently at their l
     clearBundleCache();
   }
 });
+
+test('weighted LRU evicts by total weight and accounts for replacements and clear', async () => {
+  const { LRUCache } = await import('../dist/lru.js');
+  const cache = new LRUCache(4, 10);
+  cache.set('a', 1, 4);
+  cache.set('b', 2, 4);
+  assert.equal(cache.get('a'), 1);
+  cache.set('c', 3, 4);
+  assert.equal(cache.has('b'), false);
+  cache.set('a', 4, 2);
+  cache.set('d', undefined, 4);
+  assert.equal(cache.has('d'), true);
+  assert.equal(cache.size, 3);
+  cache.set('a', 5, 11);
+  assert.equal(cache.has('a'), false);
+  assert.equal(cache.size, 2);
+  cache.delete('c');
+  cache.set('e', 6, 6);
+  assert.equal(cache.has('d'), true);
+  cache.clear();
+  cache.set('full', 7, 10);
+  assert.equal(cache.size, 1);
+});
+
+test('resource and bundle caches share bounded source-byte policies without mutating retained bundles', async () => {
+  const { getOrCreateResource } = await import('../dist/cache.js');
+  const { createFluentBundle, createTranslator, clearBundleCache, getBundleCacheStats } = await import('../dist/bundle.js');
+  // Comments dominate size without creating a huge rendered translation.
+  const padding = '# ' + 'x'.repeat(4 * 1024 * 1024 - 64) + '\n';
+  const source = index => padding + 'value = Value ' + index;
+  clearBundleCache();
+  try {
+    const firstResource = getOrCreateResource(source(0));
+    const firstBundle = createFluentBundle('en', source(0));
+    for (let index = 1; index <= 8; index++) createFluentBundle('en', source(index));
+    assert.deepEqual(getBundleCacheStats(), { resourceCount: 8, bundleCount: 8 });
+    assert.notEqual(getOrCreateResource(source(0)), firstResource);
+    assert.notEqual(createFluentBundle('en', source(0)), firstBundle);
+    assert.equal(createTranslator(firstBundle)('value'), 'Value 0');
+
+    clearBundleCache();
+    const tables = Array.from({ length: 9 }, () => ({ WORD: () => 'word' }));
+    const firstCustom = createFluentBundle('en', source(0), { functions: tables[0] });
+    for (let index = 1; index <= 8; index++) {
+      createFluentBundle('en', source(index), { functions: tables[index] });
+    }
+    assert.notEqual(createFluentBundle('en', source(0), { functions: tables[0] }), firstCustom);
+    assert.equal(createTranslator(firstCustom)('value'), 'Value 0');
+  } finally {
+    clearBundleCache();
+  }
+});

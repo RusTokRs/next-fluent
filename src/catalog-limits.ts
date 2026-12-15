@@ -22,10 +22,9 @@ export function resourceBytes(source: string): number {
   return bytes;
 }
 
-export function checkSourceEnvelope(source: string | readonly string[]): void {
+export function checkSourceEnvelope(source: string | readonly string[]): number {
   if (typeof source === 'string') {
-    resourceBytes(source);
-    return;
+    return resourceBytes(source);
   }
   if (source.length > MAX_FTL_RESOURCES) {
     throw new RangeError('[next-fluent] FTL catalog exceeds the 512-resource limit.');
@@ -37,6 +36,7 @@ export function checkSourceEnvelope(source: string | readonly string[]): void {
       throw new RangeError('[next-fluent] FTL catalog exceeds the 33554432-byte limit.');
     }
   }
+  return total;
 }
 
 // Lexical preflight, not an FTL parser. Only count expression delimiters:
