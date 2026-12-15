@@ -1846,3 +1846,39 @@ invalid-currency-grouping = { CURRENCY($n, currency: "USD", useGrouping: 0) }
     assert.equal(t('invalid-currency-grouping', { n: '1234.00' }), 'fallback');
   }
 });
+
+
+test('UNIT and NUMBER unit aliases preserve exact decimal scale and localized widths', async () => {
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const source = `
+long = { UNIT($n, unit: "meter", unitDisplay: "long") }
+short = { UNIT($n, unit: "meter", unitDisplay: "short") }
+narrow = { UNIT($n, unit: "meter", unitDisplay: "narrow") }
+alias = { NUMBER($n, style: "unit", unit: "meter", unitDisplay: "long") }
+signed = { UNIT($n, unit: "meter", signDisplay: "always") }
+missing = { UNIT($n) }
+invalid = { UNIT($n, unit: "unknown") }
+bad-width = { UNIT($n, unit: "meter", unitDisplay: "invalid") }
+rounding = { UNIT($n, unit: "meter", maximumFractionDigits: 2) }
+`;
+  for (const disableCache of [false, true]) {
+    const t = createTranslator(createFluentBundle('en-US', source, { disableCache, useIsolating: false }), {
+      onError: () => {},
+      getMessageFallback: () => 'fallback',
+    });
+    for (const [key, n, expected] of [
+      ['long', '1', '1 meter'],
+      ['long', '2.00', '2.00 meters'],
+      ['short', '12345.6700', '12,345.6700 m'],
+      ['narrow', '2', '2m'],
+      ['alias', '9007199254740993.2500', '9,007,199,254,740,993.2500 meters'],
+      ['signed', '2.00', '+2.00 m'],
+      ['long', 2, '2 meters'],
+    ]) {
+      assert.equal(t(key, { n }), expected, key);
+    }
+    for (const key of ['missing', 'invalid', 'bad-width', 'rounding']) {
+      assert.equal(t(key, { n: '2.00' }), 'fallback', key);
+    }
+  }
+});

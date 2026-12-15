@@ -1251,3 +1251,16 @@ separate aggregate source-byte or resource-count check for that combination.
 Keep the combined input within the same resource-array limits in callers
 until that tooling gap is closed. The graph expansion limit still applies to
 the combined graph.
+
+### Portable measurement unit display
+
+`UNIT($amount, unit: "meter", unitDisplay: "long")` and
+`NUMBER($amount, style: "unit", unit: "meter")` share the exact display path.
+Supported simple units: byte, celsius, centimeter, day, fahrenheit, gigabyte,
+gram, hour, kilobyte, kilogram, kilometer, liter, megabyte, meter, milliliter,
+millimeter, millisecond, minute, second, week. Widths: long/short/narrow
+(default short). Sign display uses the same five dimension modes. Exact
+strings preserve authored scale within Intl's precision limit; bounded numeric
+operands are also portable. No conversion, precision override, disabled grouping,
+compound units, or direct selector use is supported by this Fluent subset.
+The direct Intl-based formatter retains its broader native unit API.

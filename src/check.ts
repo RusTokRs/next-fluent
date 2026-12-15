@@ -107,14 +107,15 @@ function checkBuiltinCalls(
   // Repeated literal configurations are common in large catalogs. Bound the
   // memo and avoid constructing Intl formatters repeatedly for the same probe.
   const probes = new Map<string, boolean>();
-  const dimensionStyle = (node: FunctionReference): 'currency' | 'percent' | undefined => {
+  const dimensionStyle = (node: FunctionReference): 'currency' | 'percent' | 'unit' | undefined => {
     if (node.id.name === 'CURRENCY') return 'currency';
     if (node.id.name === 'PERCENT') return 'percent';
+    if (node.id.name === 'UNIT') return 'unit';
     if (node.id.name !== 'NUMBER') return undefined;
     const style = node.arguments.named.find(arg => arg.name.name === 'style')?.value;
     if (style?.type !== 'StringLiteral') return undefined;
     const value = style.parse().value;
-    return value === 'currency' || value === 'percent' ? value : undefined;
+    return value === 'currency' || value === 'percent' || value === 'unit' ? value : undefined;
   };
   class BuiltinAdmission extends Visitor {
     constructor(private readonly key: string) { super(); }
@@ -139,7 +140,7 @@ function checkBuiltinCalls(
           // A neutral operand checks only explicitly authored options.
           // It does not evaluate references or assume any inherited state.
           // This also catches malformed options on nested calls and terms.
-          if (literal || named.length > 0 || name === 'CURRENCY') {
+          if (literal || named.length > 0 || name === 'CURRENCY' || name === 'UNIT') {
             const toValue = (value: Extract<typeof input, { type: 'NumberLiteral' | 'StringLiteral' }>): FluentValue =>
               value.type === 'NumberLiteral'
                 ? new FluentNumber(Number(value.value), { minimumFractionDigits: value.value.split('.')[1]?.length ?? 0 })

@@ -1333,3 +1333,5 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and Fluent string literals instead of matching to the first `}`.
 - The CLI no longer falls through into the `pseudo` branch when `typegen --watch`
   keeps the process alive.
+
+- Add portable Fluent UNIT and NUMBER unit aliases, exact scale, localized widths and signs, and catalog admission for display-only unit calls.

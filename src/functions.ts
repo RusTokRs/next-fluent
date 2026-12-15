@@ -25,7 +25,7 @@ export function clearFunctionsCache(): void {
 function getCachedNumberFormat(locale: string, options: Intl.NumberFormatOptions): Intl.NumberFormat {
   const cacheKey = JSON.stringify([
     locale, options.style, options.currency, options.currencyDisplay,
-    options.useGrouping, options.signDisplay,
+    options.useGrouping, options.signDisplay, options.unit, options.unitDisplay,
     options.minimumFractionDigits === undefined ? undefined : String(options.minimumFractionDigits),
     options.maximumFractionDigits === undefined ? undefined : String(options.maximumFractionDigits),
   ]);
@@ -96,7 +96,14 @@ function formatDisplayNumber(formatter: Intl.NumberFormat, value: number | bigin
   return formatter.format(value as number | bigint);
 }
 
-function createDimensionFunction(locale: string, style: 'currency' | 'percent'): FluentFunction {
+// Keep the portable unit set in sync with rustok-ui-i18n.
+const supportedUnits = new Set([
+  'byte', 'celsius', 'centimeter', 'day', 'fahrenheit', 'gigabyte', 'gram',
+  'hour', 'kilobyte', 'kilogram', 'kilometer', 'liter', 'megabyte', 'meter',
+  'milliliter', 'millimeter', 'millisecond', 'minute', 'second', 'week',
+]);
+
+function createDimensionFunction(locale: string, style: 'currency' | 'percent' | 'unit'): FluentFunction {
   return (positional, named) => {
     if (positional.length !== 1) throw new TypeError('Display formatting requires one argument');
     const { value, scale } = displayNumber(positional[0]);
@@ -110,8 +117,20 @@ function createDimensionFunction(locale: string, style: 'currency' | 'percent'):
           }
           options.currency = raw;
           break;
+        case 'unit':
+          if (style !== 'unit' || typeof raw !== 'string' || !supportedUnits.has(raw)) {
+            throw new RangeError('Invalid or unsupported unit');
+          }
+          options.unit = raw;
+          break;
+        case 'unitDisplay':
+          if (style !== 'unit' || (raw !== 'long' && raw !== 'short' && raw !== 'narrow')) {
+            throw new TypeError('Invalid unit display option');
+          }
+          options.unitDisplay = raw;
+          break;
         case 'currencyDisplay':
-          // Keep explicitly requested Intl display styles as a Next extension.
+          // Code-only currency display remains a Next extension.
           if (style !== 'currency' || (raw !== 'symbol' && raw !== 'narrowSymbol' && raw !== 'code' && raw !== 'name')) {
             throw new TypeError('Invalid currency display option');
           }
@@ -119,6 +138,7 @@ function createDimensionFunction(locale: string, style: 'currency' | 'percent'):
           break;
         case 'minimumFractionDigits':
         case 'maximumFractionDigits':
+          if (style === 'unit') throw new TypeError('UNIT preserves authored precision');
           options[key] = numberOptionInteger(raw, 0, MAX_NUMBER_FRACTION_DIGITS);
           break;
         case 'useGrouping':
@@ -137,6 +157,9 @@ function createDimensionFunction(locale: string, style: 'currency' | 'percent'):
         default:
           throw new TypeError('Unsupported display formatting option');
       }
+    }
+    if (style === 'unit' && options.unit === undefined) {
+      throw new TypeError('UNIT requires an explicit unit');
     }
     if (style === 'currency' && options.currency === undefined) {
       throw new TypeError('CURRENCY requires an explicit currency code');
@@ -429,20 +452,22 @@ function checkedNumber(positional: FluentValue[], named: Record<string, FluentVa
 export function createDefaultFunctions(locale: string, timeZone?: string): Record<string, FluentFunction> {
   const currency = createDimensionFunction(locale, 'currency');
   const percent = createDimensionFunction(locale, 'percent');
+  const unit = createDimensionFunction(locale, 'unit');
   return {
     DATETIME: createDateTimeFunction(locale, timeZone),
     NUMBER: (positional, named) => {
       const style = unwrapFluentValue(named.style);
-      if (style === 'currency' || style === 'percent') {
+      if (style === 'currency' || style === 'percent' || style === 'unit') {
         // NUMBER dimension styles are display-only aliases. Do not feed
         // exact decimal strings through the numeric selector normalizer.
         const options = Object.assign(Object.create(null) as Record<string, FluentValue>, named);
         delete options.style;
-        return (style === 'currency' ? currency : percent)(positional, options);
+        return (style === 'currency' ? currency : style === 'percent' ? percent : unit)(positional, options);
       }
       return checkedNumber(positional, named);
     },
     CURRENCY: currency,
     PERCENT: percent,
+    UNIT: unit,
   };
 }
