@@ -1500,6 +1500,36 @@ nested = { DATETIME(DATETIME($date, dateStyle: "long", calendar: "buddhist", num
   }
 });
 
+test('DATETIME inherited date components suppress the implicit medium style', async () => {
+  const { FluentDateTime } = await import('@fluent/bundle');
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const date = new Date('2025-01-15T16:09:00Z');
+  const errors = [];
+  const t = createTranslator(createFluentBundle(
+    'en-US',
+    'value = { DATETIME($date) }',
+    { useIsolating: false, timeZone: 'UTC' }
+  ), {
+    onError: error => errors.push(error),
+    getMessageFallback: () => 'fallback',
+  });
+  for (const options of [
+    { weekday: 'long' },
+    { era: 'short' },
+    { year: 'numeric' },
+    { month: 'long' },
+    { day: '2-digit' },
+  ]) {
+    const expected = new Intl.DateTimeFormat('en-US', {
+      ...options,
+      timeZone: 'UTC',
+    }).format(date);
+    assert.equal(t('value', { date: new FluentDateTime(date, options) }), expected,
+      JSON.stringify(options));
+  }
+  assert.deepEqual(errors, []);
+});
+
 test('DATETIME rejects unknown inherited and non-string formatting options', async () => {
   const { FluentDateTime } = await import('@fluent/bundle');
   const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');

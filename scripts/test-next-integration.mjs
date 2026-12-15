@@ -506,7 +506,12 @@ async function checkRuntime(nextCli) {
         liveHtml.includes('data-side-snapshot-now="2024-02-01T00:00:00.000Z"') ||
         liveHtml.includes('data-side-formatter-timezone="Europe/Moscow"') ||
         !liveHtml.includes('data-side-formatter-price="1,234.5"')) {
-      throw new Error(`A snapshot for another locale changed the active request state (${live.status}).\n${liveHtml.slice(0, 700)}\n${output}`);
+      const observedAttributes = [...liveHtml.matchAll(/\bdata-[\w-]+="[^"]*"/g)]
+        .map(([attribute]) => attribute);
+      throw new Error(
+        `A snapshot for another locale changed the active request state (${live.status}).\n` +
+        `Observed data attributes: ${observedAttributes.join(', ') || '(none)'}\n${output}`
+      );
     }
     // Concurrent requests for different locales: React's request scope is
     // per-request, so neither the memoized store nor the bundle cache of one
