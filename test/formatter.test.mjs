@@ -955,3 +955,71 @@ raw = { $n }
   }
   assert.equal(t('value', { n: 1 }), '1');
 });
+
+test('NUMBER preserves signed zero and nested precision transitions with Rust', async () => {
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const source = `
+zero = { NUMBER($n) }
+rounded = { NUMBER($n, maximumFractionDigits: 0) }
+fixed = { NUMBER($n, minimumFractionDigits: 2, maximumFractionDigits: 2) }
+nested-zero = { NUMBER(NUMBER($n, maximumFractionDigits: 0), minimumFractionDigits: 2) }
+exact-zero = { NUMBER($n, maximumFractionDigits: 0) ->
+    [0] exact
+   *[other] other
+}
+literal-zero = { NUMBER(-0.00) }
+significant-to-fraction = { NUMBER(NUMBER($n, minimumSignificantDigits: 3), maximumFractionDigits: 2) }
+fraction-to-significant = { NUMBER(NUMBER($n, minimumFractionDigits: 3), maximumSignificantDigits: 2) }
+nested-fraction-category = { NUMBER(NUMBER($n, minimumSignificantDigits: 3), maximumFractionDigits: 2) ->
+    [one] one
+   *[other] other
+}
+nested-significant-category = { NUMBER(NUMBER($n, minimumFractionDigits: 3), maximumSignificantDigits: 2) ->
+    [one] one
+   *[other] other
+}
+nested-padding = { NUMBER(NUMBER($n, minimumIntegerDigits: 4, useGrouping: 0), minimumFractionDigits: 2) }
+`;
+  const errors = [];
+  const t = createTranslator(createFluentBundle('en-US', source, { useIsolating: false }), {
+    onError: error => errors.push(error),
+    getMessageFallback: () => 'fallback',
+  });
+  for (const [key, n, expected] of [
+    ['zero', -0, '-0'],
+    ['zero', 0, '0'],
+    ['rounded', -0.4, '-0'],
+    ['rounded', -0.5, '-1'],
+    ['rounded', 0.4, '0'],
+    ['fixed', -0.004, '-0.00'],
+    ['nested-zero', -0.4, '-0.00'],
+    ['exact-zero', -0.4, 'exact'],
+    ['literal-zero', 0, '-0.00'],
+    ['significant-to-fraction', 1, '1.00'],
+    ['fraction-to-significant', 1, '1'],
+    ['nested-fraction-category', 1, 'other'],
+    ['nested-significant-category', 1, 'one'],
+    ['nested-padding', 1, '0001.00'],
+  ]) {
+    assert.equal(t(key, { n }), expected, key);
+  }
+  assert.deepEqual(errors, []);
+});
+
+test('NUMBER rejects conflicting precision modes in a single call', async () => {
+  const { createFluentBundle, createTranslator } = await import('../dist/bundle.js');
+  const source = `
+mixed = { NUMBER($n, minimumFractionDigits: 2, maximumSignificantDigits: 3) }
+reversed = { NUMBER($n, minimumSignificantDigits: 2, maximumFractionDigits: 3) }
+valid = { NUMBER($n, maximumFractionDigits: 2) }
+`;
+  const errors = [];
+  const t = createTranslator(createFluentBundle('en-US', source, { useIsolating: false }), {
+    onError: error => errors.push(error),
+    getMessageFallback: () => 'fallback',
+  });
+  assert.equal(t('mixed', { n: 1.234 }), 'fallback');
+  assert.equal(t('reversed', { n: 1.234 }), 'fallback');
+  assert.equal(errors.length, 2);
+  assert.equal(t('valid', { n: 1.234 }), '1.23');
+});
