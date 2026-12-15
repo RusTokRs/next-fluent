@@ -1192,3 +1192,61 @@ money-exact = { CURRENCY($amount, currency: "USD", minimumFractionDigits: 4, max
   assert.equal(t('money-exact', { amount: '9007199254740993.2500' }), '$9,007,199,254,740,993.2500');
   assert.deepEqual(errors, []);
 });
+
+test('strict NUMBER and DATETIME failures are terminal even with a fallback catalog', async () => {
+  const { createFluentBundle, createTranslator, FluentErrorCode } = await import('../dist/bundle.js');
+  const primary = createFluentBundle('de', `
+number = Prefix { NUMBER($n) } suffix
+date = Prefix { DATETIME($n) } suffix
+field = Field
+    .label = Prefix { NUMBER($n) } suffix
+`, { useIsolating: false });
+  const fallback = createFluentBundle('en', `
+number = Fallback { $n }
+date = Fallback { $n }
+field = Field
+    .label = Fallback { $n }
+missing = Missing only in fallback
+`, { useIsolating: false });
+  const errors = [];
+  const t = createTranslator(primary, {
+    fallbackBundle: fallback,
+    onError: error => errors.push(error),
+    getMessageFallback: () => 'terminal fallback',
+  });
+  for (const key of ['number', 'date', 'field.label']) {
+    const before = errors.length;
+    assert.equal(t(key, { n: 'invalid' }), 'terminal fallback', key);
+    assert.equal(errors.length, before + 1);
+    assert.equal(errors.at(-1).code, FluentErrorCode.FORMATTING_ERROR);
+  }
+  assert.equal(t('missing'), 'Missing only in fallback');
+  assert.equal(t('number', { n: 1 }), 'Prefix 1 suffix');
+  assert.equal(errors.length, 3);
+});
+
+test('NUMBER and DATETIME reject invalid explicit options without leaking partial text', async () => {
+  const { createFluentBundle, createTranslator, FluentErrorCode } = await import('../dist/bundle.js');
+  const source = `
+number-unknown = Prefix { NUMBER($n, unknownOption: "x") } suffix
+number-type = Prefix { NUMBER($n, maximumFractionDigits: "2") } suffix
+number-arity = Prefix { NUMBER($n, $n) } suffix
+date-unknown = Prefix { DATETIME($n, unknownOption: "x") } suffix
+date-zone = Prefix { DATETIME($n, timeZone: "Invalid/Zone") } suffix
+date-arity = Prefix { DATETIME($n, $n) } suffix
+valid = { NUMBER($n) }
+`;
+  const errors = [];
+  const t = createTranslator(createFluentBundle('en', source, { useIsolating: false }), {
+    onError: error => errors.push(error),
+    getMessageFallback: () => 'terminal fallback',
+  });
+  for (const key of ['number-unknown', 'number-type', 'number-arity', 'date-unknown', 'date-zone', 'date-arity']) {
+    const before = errors.length;
+    assert.equal(t(key, { n: 1 }), 'terminal fallback', key);
+    assert.equal(errors.length, before + 1);
+    assert.equal(errors.at(-1).code, FluentErrorCode.FORMATTING_ERROR);
+  }
+  assert.equal(t('valid', { n: 1 }), '1');
+  assert.equal(errors.length, 6);
+});
