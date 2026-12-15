@@ -215,3 +215,18 @@ test('public selector schemas retain all branch variables but exclude private te
   assert.match(declarations, /'app-label': \{ 'choice': string \| number \| Date; 'name': string \| number \| Date \};/);
   assert.match(declarations, /'brand-label'\?: Record<string, never>;/);
 });
+
+test('locale caller compatibility permits subsets but diagnoses new requirements and missing patterns separately', () => {
+  const en = 'base = { $name } { $group }\napp = { base }\nfield = Field\n    .label = { $caption } { $detail }\n    .hint = Hint\n';
+  const ru = 'base = { $name }\napp = { base }\nfield = Поле\n    .label = { $caption }\n';
+  assert.deepEqual(checkCatalogs({ en, ru }).issues.map(({ kind, key }) => [kind, key]), [
+    ['missing', 'field.hint'],
+  ]);
+  const invalid = ru.replace('{ $name }', '{ $name } { $new }').replace('{ $caption }', '{ $caption } { $unknown }');
+  assert.deepEqual(checkCatalogs({ en, ru: invalid }).issues.map(({ kind, key }) => [kind, key]), [
+    ['argument-mismatch', 'app'],
+    ['argument-mismatch', 'base'],
+    ['missing', 'field.hint'],
+    ['argument-mismatch', 'field.label'],
+  ]);
+});
